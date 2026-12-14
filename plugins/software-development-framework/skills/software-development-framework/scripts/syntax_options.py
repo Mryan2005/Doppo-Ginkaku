@@ -1,6 +1,6 @@
 """Keep the parser CLI, independent syntax checks and save receipts in sync."""
 
-FORMATS = ("markdown", "pseudocode", "python", "sql", "sql-like", "ui", "uml")
+FORMATS = ("markdown", "pseudocode", "python", "sql", "sql-like", "ui", "uml", "theme")
 DETAIL_CHECKS = {"format": "markdown", "dialect": None, "require_tests": True, "require_behavior": True}
 NATIVE_CHECKS = {"format": "native", "dialect": None, "require_tests": False, "require_behavior": False}
 

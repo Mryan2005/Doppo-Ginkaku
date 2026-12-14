@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Framework pseudocode, Python source, and SQL without executing them."""
+"""Check Framework design blocks, themes and source skeletons without executing them."""
 
 import argparse
 import sys

@@ -37,7 +37,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### Codex 桌面端
 
-通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。两个 Skill 分别是 `$software-development-framework` 和 `$agent-rules`。
+通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。三个 Skill 分别是 `$software-development-framework`、`$theme-design` 和 `$agent-rules`。
 
 ### 开始设计
 
@@ -48,6 +48,14 @@ codex plugin add software-development-framework@mryan2005-framework
 保存前核对需求覆盖，并通过独立语法与逻辑审查。检查入口需要 Python 3.10 或以上，SQL 检查另需安装随 Skill 提供的依赖，独立审查需要可运行且能登录的 Codex CLI。[独立审查与环境要求](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md)
 
 用 `$agent-rules` 维护项目共享规则及其适用范围。独立审查使用专属配置和隔离会话。[Agent 规则 Skill](plugins/software-development-framework/skills/agent-rules/SKILL.md)
+
+### 项目主题和设计经验
+
+用 [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md) 描述项目界面的配色、字体、间距和明暗模式。Framework 也识别 `/theme show`、`preview`、`set` 和 `reset`。预览只展示方案，设置只修改本地偏好。`/wish` 保留视觉目标，`/design` 将采用的[主题配置](plugins/software-development-framework/skills/software-development-framework/references/design-theme.md)和组件映射写入设计并检查文字对比度。`/dev` 使用已审查的版本。
+
+界面主题和通用 `/design` 分开记录用户明确的取舍和可复核的验收结果。借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检索与相对收益排序，设计者可用过去的失败场景补充测试。当前要求优先，评分仅供参考。插件不训练模型或修改模型输出概率，独立评审不读取这些记录。
+
+主题和反馈按项目根目录保存在本机 Codex 状态目录，独立克隆和工作树之间不共享。可用自然语言查看、更正或清除指定项目的某类[设计经验](plugins/software-development-framework/skills/software-development-framework/references/design-experience.md)。重置主题会保留经验。`no-save` 不写入偏好或反馈。
 
 ## 反馈
 

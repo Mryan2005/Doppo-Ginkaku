@@ -9,16 +9,15 @@ import sys
 from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
-from review_io import digest, has_text_fields
+from project_state import project_directory
+from review_io import has_text_fields
 
 
 STATUSES = {"confirmed", "pending", "excluded", "deferred"}
 
 
 def task_directory(project, task):
-    key = digest(os.fsencode(project.resolve()))
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
-    return home / "software-development-framework" / "intake" / key / str(UUID(task))
+    return project_directory(project, "intake") / str(UUID(task))
 
 
 def read_checkpoint(directory):

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.1.2",
-  "description": "Capture software requirements, generate and review design pseudocode and source skeletons, and guide implementation and acceptance.",
+  "version": "0.2.0",
+  "description": "Capture requirements, set project UI themes, use project feedback in design, review pseudocode and source skeletons, and verify implementation.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
   "repository": "https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework",
@@ -11,7 +11,7 @@
       "interface": {
         "displayName": "Software Development Framework",
         "shortDescription": "Design and verify software",
-        "longDescription": "Preserve requirements through guided design, generate pseudocode and source skeletons, and independently review syntax and behavior.",
+        "longDescription": "Preserve requirements, set UI themes, compare designs using project feedback, generate pseudocode and source skeletons, and independently review syntax and behavior.",
         "developerName": "Mryan2005",
         "category": "Productivity",
         "capabilities": ["Interactive"]

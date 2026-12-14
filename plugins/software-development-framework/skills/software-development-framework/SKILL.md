@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Guide software requirements, design, implementation, verification, handoff and releases. 用于 Framework 命令、需求澄清、设计评审、按范围开发、验收、断点恢复或「报告SoftwareDevelopmentFramework插件问题」。
+description: Guide software requirements, design, implementation, verification, handoff and releases. 用于 Framework 命令、需求澄清、设计评审、项目设计经验、按范围开发、验收、断点恢复或「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -12,6 +12,8 @@ description: Guide software requirements, design, implementation, verification, 
 | 入口 | 操作 |
 | --- | --- |
 | `/init` | 找到项目指令、运行与测试入口、需求和发布规则，只补缺失的协作资料。 |
+| `/theme`、`$theme-design` | 用[项目主题设计](../theme-design/SKILL.md)查看、预览、设置或重置界面主题。 |
+| 反馈或管理项目设计经验 | 按[设计经验](references/design-experience.md)区分主题和通用设计，核对反馈来源与范围。 |
 | `/wish` | 每轮先更新[需求清单](references/intake.md)，交付愿望初稿。明确要求详细设计时继续下一步。 |
 | `/design`、`/design review` | 先查项目已有能力，再对照清单[设计或评审](references/planning.md)复用边界、行为、骨架与验收。保存前必须通过[需求覆盖、独立语法与逻辑审查](references/syntax-review.md)。 |
 | `/approve <需求或设计>` | 按项目约定记录用户明确批准的范围和唯一修订，歧义先确认。 |

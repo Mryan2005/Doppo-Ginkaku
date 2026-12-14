@@ -6,6 +6,7 @@ import re
 
 from design_pseudocode import validate_pseudocode
 from design_sql import validate_sql, validate_sql_like
+from design_theme import validate_theme
 from design_ui import validate_ui
 from design_uml import validate_uml
 
@@ -46,6 +47,8 @@ def validate_fragment(language, content, dialect=None, filename="<source>"):
         validate_uml(content)
     elif language == "ui":
         validate_ui(content)
+    elif language == "theme":
+        validate_theme(content)
     else:
         raise ValueError(f"unsupported fragment: {language}")
 
@@ -55,7 +58,7 @@ def validate_fence(info, content):
     language = info[0].lower() if info else ""
     if language in {"sql", "sql-like"} and len(info) > 2:
         raise SyntaxError("expected at most one SQL dialect in the code fence")
-    if language in {"ui", "uml", "sql", "sql-like", "python", "python3", "py"}:
+    if language in {"ui", "uml", "theme", "sql", "sql-like", "python", "python3", "py"}:
         dialect = info[1].lower() if len(info) == 2 else None
         validate_fragment(language, content, dialect)
         return language not in {"python", "python3", "py"}
@@ -119,7 +122,7 @@ def validate_markdown(parts, *, require_tests=False, require_behavior=False):
             line = part.start + (1 if error.lineno is None else error.lineno)
             raise SyntaxError(error.msg, ("", line, 1, "")) from error
     if not has_design:
-        raise SyntaxError("no pseudocode, ui, uml, or SQL code fence found")
+        raise SyntaxError("no pseudocode, ui, uml, theme, or SQL code fence found")
     if require_tests and not cases:
         raise SyntaxError("design needs at least one pseudocode test case")
     if require_behavior and not has_behavior:

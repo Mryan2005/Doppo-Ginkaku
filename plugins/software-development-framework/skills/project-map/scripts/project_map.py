@@ -36,16 +36,26 @@ def coverage(data):
                 conflicts=[e for e in data["edges"] if e.get("state") == "conflict"])
 
 
-def render(data, live=False):
+def github_source(value):
+    """Use only an explicit repository and fixed revision, never a project's remote URL."""
+    match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[\w.-]{1,100})@([0-9a-fA-F]{40})", value, re.ASCII)
+    if not match or match[1].split("/")[1] in (".", ".."):
+        raise argparse.ArgumentTypeError("use OWNER/REPO@FULL_COMMIT_SHA for GitHub source links")
+    return f"https://github.com/{match[1]}/blob/{match[2].lower()}"
+
+
+def render(data, live=False, *, github=None):
     def asset(name):
         return (ASSETS / name).read_text(encoding="utf-8")
 
     report = report_data(data)
+    if github:
+        report["sourceBase"] = github
     payload = json.dumps({"data": report, "live": live}, ensure_ascii=True, separators=(",", ":"))
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -135,10 +145,10 @@ def default_output(project):
     return project_directory(project, "maps") / "project-map.html"
 
 
-def export(snapshot, output):
+def export(snapshot, output, *, github=None):
     if output.suffix.lower() != ".html":
         raise ValueError("output must be an .html file")
-    page = render(snapshot.data)
+    page = render(snapshot.data, github=github)
     if output.exists() and 'name="generator" content="Framework Project Map"' not in output.read_text(encoding="utf-8")[:512]:
         raise ValueError("choose a different path to preserve the existing HTML file")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -162,6 +172,8 @@ def main():
     explain.add_argument("--limit", type=int, default=20)
     save = actions.add_parser("export")
     save.add_argument("--output", type=Path)
+    save.add_argument("--github", type=github_source, metavar="OWNER/REPO@SHA",
+                      help="link source locations to an explicitly verified GitHub commit (no lookup)")
     serve = actions.add_parser("serve")
     serve.add_argument("--port", type=int, default=0)
     for action in (save, serve):
@@ -195,7 +207,7 @@ def main():
                 server.serve_forever()
         else:
             output = args.output or default_output(root)
-            export(snapshot, output)
+            export(snapshot, output, github=args.github)
             print(output.absolute())
             if args.open:
                 webbrowser.open(output.absolute().as_uri())

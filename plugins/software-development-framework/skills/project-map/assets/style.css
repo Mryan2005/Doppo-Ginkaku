@@ -86,10 +86,24 @@ small{font-size:12px;line-height:1.6;color:var(--dim)}
 .alert:hover{color:#a81f28;background:#ffefed}
 .alert strong{font-size:13px;display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .alert .meta{color:#a14b53}
-.tabs{gap:14px;border-bottom:1px solid var(--line);margin:2px 0 10px}
+.tabs{position:sticky;top:0;z-index:1;background:white;gap:clamp(6px,1vw,14px);flex-wrap:wrap;border-bottom:1px solid var(--line);margin:2px 0 10px}
 .tabs button{font-size:13px;color:var(--dim);padding:10px 0;gap:5px;border-bottom:2px solid transparent;border-radius:0}
 .tabs button.active{background:none;border-color:var(--blue);color:var(--blue)}
 .tabs b{font-size:11px;background:var(--soft);border-radius:5px;padding:1px 5px}
+.tabs .active b{background:#eaf1ff}
+.code-file{border:1px solid var(--line);border-radius:9px;margin:12px 0;overflow:hidden;background:#f7f9fc}
+.code-file .row{font-size:13px;padding:10px 12px;gap:7px}
+.code-file .row svg{color:var(--blue)}
+.code-file .path{padding:0 12px 10px;margin-top:-4px;font-size:11.5px;color:var(--dim)}
+.code-site{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto auto;background:white;border-top:1px solid #e8eef6;padding:6px 7px 6px 11px;font-size:12.5px}
+.code-site b{color:#275dc5;background:#edf3ff;padding:3px 6px;border-radius:5px;font:600 11.5px ui-monospace,monospace;margin-right:9px}
+.code-site button,.code-site a{display:grid;place-items:center;width:30px;height:32px;padding:0;color:#627895;border-radius:6px}
+.code-site svg{width:15px;height:15px}
+.code-site small{display:block;margin-top:2px;font-size:11.5px}
+.code-site a:hover,.code-site button:hover{color:var(--blue);background:#eaf0fb}
+.code-site .copied{color:#087757;background:#dcf9ec}
+.code-site input{grid-column:1/-1;border:1px solid var(--line);margin-top:6px;border-radius:5px;padding:6px;font:12px ui-monospace,monospace}
+@media(max-width:1120px){.tabs{gap:8px}.tabs button{gap:3px;font-size:12px}.tabs b{padding:1px 4px}}
 .linkrow,.lineitem{border-bottom:1px solid #eef2f7;padding:11px 2px;gap:10px}
 .linkrow{width:100%;font-size:13px;justify-content:start;white-space:normal;text-align:left}
 .linkrow svg:last-child{margin-left:auto;color:#7286a3}

@@ -1,4 +1,5 @@
 """Exercise the static scanner, SQL display, AI annotations and local viewer protocol."""
+import argparse
 import http.client
 import json
 import os
@@ -14,7 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-fr
 sys.path.insert(0, str(SCRIPTS))
 
 from pm_graph import annotate, explain_inputs, graph
-from project_map import Snapshot, coverage, export, make_server, render
+from project_map import Snapshot, coverage, export, github_source, make_server, render
 
 
 class ProjectMapTests(unittest.TestCase):
@@ -315,6 +316,20 @@ INSERT INTO dbo.invoice VALUES (1, 1, 'private-row');
         self.assertEqual(self.data["edges"][0]["target"], "table:account")
         self.assertNotIn("private", json.dumps(self.data))
 
+    def test_source_locations_track_physical_sql_lines(self):
+        self.save("schema.sql", """CREATE TABLE account (id INT PRIMARY KEY);
+CREATE TABLE address (
+    owner INT,
+    FOREIGN KEY (owner)
+        REFERENCES account(id)
+);
+""")
+        self.save("lookup.py", r'query = "SELECT id\nFROM account"')
+        self.save("search.py", 'query = """SELECT id\nFROM account"""')
+        self.nodes()
+        links = {e["file"]: e["line"] for e in self.data["edges"] if e["target"] == "table:account"}
+        self.assertEqual(links, {"schema.sql": 5, "lookup.py": 1, "search.py": 2})
+
     def test_real_main_guard_ddl_and_multiple_definitions(self):
         self.save("run.py", """if __name__ == "__main__":
     conn.execute("CREATE TABLE people(id INT, name TEXT)")
@@ -348,7 +363,7 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
 
     def test_composite_jpa_keys_and_explicit_cascades(self):
         self.save("User.java", '@Entity @Table(name="users") class User { @Id private Long id; }')
-        self.save("Key.java", '@Embeddable class Key { private Long userId; private String stamp; }')
+        self.save("Key.java", '@Embeddable\n@Data\npublic class Key { private Long userId; private String stamp; }')
         self.save("Note.java", """@Entity @Table(name="notes") class Note {
     @EmbeddedId private Key key;
     @MapsId("userId") @JoinColumn(name = "user_id")
@@ -361,7 +376,7 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
         self.assertIn("title VARCHAR(48)", n["ddl"])
         self.assertIn("FOREIGN KEY (user_id)\n    REFERENCES users(id)\n    ON DELETE CASCADE", n["ddl"])
         self.assertEqual(n["layers"], [2])
-        self.assertTrue(any(e["file"] == "Key.java" for e in n["evidence"]))
+        self.assertIn(dict(file="Key.java", line=3, role="嵌入式主键"), n["evidence"])
 
     def test_flow_links_and_stale_evidence(self):
         self.save("app.py", "@app.post('/save')\ndef save():\n    return 1\n")
@@ -399,6 +414,26 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
         with self.assertRaises(ValueError):
             export(snapshot, target)
         self.assertEqual(target.read_text(), "<p>original</p>")
+
+    def test_pinned_source_links_are_export_only_and_opt_in(self):
+        self.save("server.py", "import os\n")
+        self.save(".git/config", 'url = https://private-token@example.invalid/secret/project')
+        snapshot = Snapshot(self.root, set(), None)
+        target = self.root.parent / "snapshot.html"
+        sha = "a1" * 20
+        base = github_source("example/map@" + sha)
+        self.assertEqual(base, "https://github.com/example/map/blob/" + sha)
+        export(snapshot, target, github=base)
+        page = target.read_text(encoding="utf-8")
+        self.assertIn(base, page)
+        self.assertNotIn("private-token", page)
+        self.assertNotIn(str(self.root), page)
+        self.assertNotIn(base, render(snapshot.data))
+        self.assertNotIn(base, render(snapshot.data, live=True))
+        for ref in ("name/map@main", "name/map@abc", "../repo@" + sha, "user/..@" + sha,
+                    "https://example.invalid/map@" + sha, "user/repo?a=b@" + sha):
+            with self.subTest(ref=ref), self.assertRaises(argparse.ArgumentTypeError):
+                github_source(ref)
 
     def test_live_poll_export_and_invalid_paths(self):
         self.save("app.py", "import os")

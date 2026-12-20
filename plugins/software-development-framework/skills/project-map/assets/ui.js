@@ -21,6 +21,9 @@ const paths={
   ai:"M10 4q0 8 8 8-8 0-8 9 0-9-8-9 8 0 8-8Z M19 2v6m-3-3h6",
   right:"m9 5 7 7-7 7",left:"m15 5-7 7 7 7",
   close:"m6 6 12 12M18 6 6 18",check:"m4 12 5 5L20 6",arrow:"M4 12h16m-6-6 6 6-6 6",
+  file:"M6 2h8l5 5v15H5V2h1 M14 2v6h5 M9 12h6 M9 16h4",
+  external:"M14 3h7v7 M21 3 10 14 M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
+  copy:"M8 8h13v13H8z M16 5V3H3v13h2",
   pin:"M12 22s8-8.5 8-13a8 8 0 0 0-16 0c0 4.5 8 13 8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
 };
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"/></svg>`;
@@ -28,6 +31,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const dot=k=>`<span class="dot" style="--tone:${tones[k]}"></span>`;
 const at=e=>esc(e.file)+(e.line?":"+e.line:"");
 const inspector=createInspector(esc,at);
+const locations=createLocations(esc,icon);
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
 function tool(id,ico,label,action,only=false){
@@ -95,10 +99,13 @@ function tabs(n){
   const link=links.get(n.id);
   const sources=uniq([...link.used,...link.deps].filter(e=>e.kind==="import").map(at));
   const evidence=n.evidence||[],files=n.files||[];
+  const code=locations.collect(n,link,byId);
   const sections=[["used","被引用",uniq(link.used.map(e=>e.source)).length],
-    ["deps","依赖",uniq(link.deps.map(e=>e.target)).length],["refs","依据",sources.length+n.declarations.length+files.length+evidence.length]];
-  if(!sections.some(s=>s[0]===tab))tab="used";
-  const head=`<div class="tabs">${sections.map(([k,t,len])=>`<button data-tab="${k}" class="${k===tab?"active":""}">${t} <b>${len}</b></button>`).join("")}</div>`;
+    ["deps","依赖",uniq(link.deps.map(e=>e.target)).length],["refs","依据",sources.length+n.declarations.length+files.length+evidence.length],
+    ["code","相关代码",code.count]];
+  if(!sections.some(s=>s[0]===tab))tab=code.count?"code":"refs";
+  const head=`<div class="tabs">${sections.map(([k,t,len])=>`<button data-tab="${k}" aria-pressed="${k===tab}" class="${k===tab?"active":""}">${t} <b>${len}</b></button>`).join("")}</div>`;
+  if(tab==="code")return head+locations.render(code,data.sourceBase);
   if(tab==="refs"){
     const items=n.declarations.map(d=>`<div class="lineitem">${esc(d.name+" "+d.spec)} <small>${{installed:"环境记录",locked:"锁文件",declared:"清单声明"}[d.kind]||esc(d.kind)}${d.public?" · PyPI":""} ${esc(d.marker)}</small><div class="path">${at(d)}</div></div>`)
       .concat(evidence.map(e=>`<div class="lineitem">${esc(e.role)}<small>${at(e)}</small></div>`))
@@ -121,10 +128,10 @@ function tabs(n){
 }
 function detail(n){
   const link=links.get(n.id),imports=link.used.filter(e=>e.kind==="import");
-  const locations=uniq(imports.map(e=>e.file)).length;
+  const importCount=uniq(imports.map(e=>e.file)).length;
   const what=n.ai?.what||n.summary||({local:"本项目定义的 Python 模块或包。",stdlib:"随 Python 提供的标准库模块。",unknown:"该导入名可能对应多个发行包。"}[n.kind]||"未提供该包的公开简介。");
-  const role=n.ai?.role||(n.declaredOnly?"只发现依赖清单记录，未确认具体使用位置。":locations?
-    `${locations} 个项目文件导入了它。请从引用位置核对具体用途。`:link.used.length?"由其他包声明为依赖，未发现项目直接导入。":"请查看下方静态分析依据。");
+  const role=n.ai?.role||(n.declaredOnly?"只发现依赖清单记录，未确认具体使用位置。":importCount?
+    `${importCount} 个项目文件导入了它。可从「相关代码」核对具体用途。`:link.used.length?"由其他包声明为依赖，未发现项目直接导入。":"请查看下方静态分析依据。");
   const alert=conflicts.filter(e=>e.source===n.id||e.target===n.id).map(e=>conflictCard(e,true)).join("");
   const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${n.ai?"AI 解释":"包说明"}</h2>
     <p>${esc(what)}</p><h3>在本项目中</h3><p>${esc(role)}</p></div>`:"";
@@ -205,7 +212,8 @@ function select(key,e,fromBox=false){
   const exit=inside&&!inRoom(byId.get(key));
   if(exit)inside=null;
   connected=fromBox;selected=key;view=e?.state==="conflict"?"edge:"+conflicts.indexOf(e):"package";
-  tab=links.get(key).used.length?"used":"deps";
+  const link=links.get(key);
+  tab=link.used.length?"used":link.deps.length?"deps":null;
   if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
   closePop();$("query").value="";render(!!exit);
   if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
@@ -280,7 +288,14 @@ document.addEventListener("click",evt=>{
     if(selected&&!matches(byId.get(selected)))unselect();else render();
     if(b.closest("#pop"))filterPop();
   }
-  if("tab" in d){tab=d.tab;$("refs").innerHTML=tabs(byId.get(selected))}
+  if("copySite" in d)locations.copy(b);
+  if("tab" in d){
+    tab=d.tab;
+    const refs=$("refs");
+    refs.innerHTML=tabs(byId.get(selected));
+    refs.querySelector(".active").focus({preventScroll:true});
+    if(tab==="code")refs.scrollIntoView({block:"start",inline:"nearest"});
+  }
   if("edge" in d)showPage("edge:"+d.edge);
   if("home" in d)unselect();
   if("back" in d){

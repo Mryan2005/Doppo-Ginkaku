@@ -29,7 +29,8 @@ def embedded_keys(files):
     for file, text in files.items():
         cls = re.search(rf"@Embeddable\b.*?\bclass\s+({ID})", text, re.S)
         if cls:
-            result.setdefault(cls[1], []).append((file, list(fields(text))))
+            site = dict(file=file, line=text.count("\n", 0, cls.start(1)) + 1, role="嵌入式主键")
+            result.setdefault(cls[1], []).append((site, list(fields(text))))
     return result
 
 
@@ -42,14 +43,14 @@ def jpa_entity(text, embedded):
     schema = re.search(rf'@Table\s*\([^)]*?\bschema\s*=\s*"({ID})"', text)
     if schema and "." not in table_name:
         table_name = schema[1] + "." + table_name
-    columns, joins, mapped, embedded_files = {}, [], {}, []
+    columns, joins, mapped, key_sites = {}, [], {}, []
     composite, unresolved = [], False
     for attrs, match, name, typ in fields(text):
         if "@EmbeddedId" in attrs:
             choices = embedded.get(match[1], [])
             if len(choices) == 1 and choices[0][1]:
                 source, keys = choices[0]
-                embedded_files.append(source)
+                key_sites.append(source)
                 for _, field, key, key_type in keys:
                     composite.append((field[2], key, key_type))
             else:
@@ -87,7 +88,7 @@ def jpa_entity(text, embedded):
         result.append("PRIMARY KEY (" + ", ".join(pk) + ")")
     if unresolved:
         result.append("/* 未找到唯一的嵌入式主键定义 */")
-    return cls[1], table_name, text.count("\n", 0, table.start()) + 1, result, joins, embedded_files
+    return cls[1], table_name, text.count("\n", 0, table.start()) + 1, result, joins, key_sites
 
 
 def java_models(root, files, warn):

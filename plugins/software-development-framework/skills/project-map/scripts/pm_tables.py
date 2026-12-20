@@ -8,6 +8,7 @@ ACTION = {"create": "建表", "insert": "新增", "update": "更新", "delete": 
 TOKEN = rf'(?:{ID}|"[\w$]+"|\[[\w$]+\]|`[\w$]+`)'
 QUALIFIED = rf"{TOKEN}(?:\s*\.\s*{TOKEN})?"
 TABLE_USE = re.compile(rf"\b(create\s+table(?:\s+if\s+not\s+exists)?|insert\s+into|update|delete\s+from|from|join)\s+({QUALIFIED})(?=\s|$|[;(,])", re.I)
+REFERENCE = re.compile(rf"\bREFERENCES\s+({QUALIFIED})", re.I)
 LITERALS = re.compile(r"'(?:''|[^'])*'|/\*.*?\*/|--[^\n]*", re.S)
 
 
@@ -40,13 +41,19 @@ def definitions(body, original, start):
         elif token == ")":
             depth -= 1
         if depth == 0 or (token == "," and depth == 1):
-            yield sanitized(original[pos:match.start()]), depth == 0
+            yield sanitized(original[pos:match.start()]), depth == 0, pos, match.start()
             pos = match.end()
         if depth == 0:
             break
 
 
-def sql_records(body, line):
+def sql_records(body, line, end_line=None):
+    # Escaped newlines in a Python string do not add physical source lines.
+    exact = end_line is None or end_line == line + body.count("\n")
+
+    def location(offset):
+        return line + body.count("\n", 0, offset) if exact else line
+
     original = body
     body = LITERALS.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), body)
     if not re.search(r"\b(select|update|delete|insert|create)\s", body, re.I):
@@ -58,17 +65,17 @@ def sql_records(body, line):
             continue
         if name.lower() == "sysobjects" or name.lower().startswith(("information_schema.", "sys.")):
             continue
-        at = line + body.count("\n", 0, match.start())
+        at = location(match.start())
         columns, related, ddl = [], [], ""
         if op == "create":
             opening = re.compile(r"\s*\(").match(body, match.end())
             if opening:
-                for field, last in definitions(body, original, opening.end()-1):
+                for field, last, start, stop in definitions(body, original, opening.end()-1):
                     if field:
                         columns.append(field)
-                    ref = re.search(rf"\bREFERENCES\s+({QUALIFIED})", field, re.I)
+                    ref = REFERENCE.search(body, start, stop)
                     if ref:
-                        related.append((re.sub(r'[\s\[\]"`]', "", ref[1]), "外键"))
+                        related.append((re.sub(r'[\s\[\]"`]', "", ref[1]), location(ref.start())))
                     if last:
                         header = sanitized(original[match.start():match.end()])
                         ddl = format_ddl(header, columns)
@@ -118,7 +125,7 @@ def python_tables(tree, file, warn, source=""):
             continue
         if isinstance(item, ast.Constant) and isinstance(item.value, str):
             if re.match(r"\s*(IF\s+NOT\s+EXISTS|SELECT|CREATE\s+TABLE|UPDATE(?=\s+[\w.\[\]]+\s+SET\b)|DELETE\s+FROM|INSERT\s+INTO)\s+", item.value, re.I):
-                yield from sql_records(item.value, item.lineno)
+                yield from sql_records(item.value, item.lineno, item.end_lineno)
         if isinstance(item, ast.ClassDef):
             name, columns = "", []
             for statement in item.body:

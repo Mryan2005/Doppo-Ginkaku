@@ -56,8 +56,8 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
             n.update(ddl="\n\n".join(options), ddlType=source)
         if file.endswith(".py"):
             relate("local:" + units[file[:-3]], key, "access", file, line, op)
-        for target, label in related:
-            pending.append((key, target, file, line, label, False, False))
+        for target, at in related:
+            pending.append((key, target, file, at, "外键", False, False))
         return key
 
     def owner(file):
@@ -80,11 +80,10 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
             if file.endswith(".java"):
                 entity = models.get(file)
                 if entity:
-                    cls, name, line, cols, joins, key_files = entity
+                    cls, name, line, cols, joins, key_sites = entity
                     key = table(name, "JPA 映射", line, cols, [])
                     entities.setdefault(cls, set()).add(key)
-                    for source in key_files:
-                        nodes[key]["evidence"].append(dict(file=source, line=0, role="嵌入式主键"))
+                    nodes[key]["evidence"].extend(key_sites)
                     for other, column, at, cascade in joins:
                         pending.append((key, other, file, at, column, True, cascade))
                 continue

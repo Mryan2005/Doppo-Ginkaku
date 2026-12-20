@@ -1,0 +1,89 @@
+/* Derive navigable locations from the same evidence as the model, without embedding source. */
+function createLocations(esc,icon){
+  function collect(n,links,byId){
+    const files=new Map();
+    function add(site,role){
+      if(!site.file)return;
+      const line=Number.isInteger(site.line)&&site.line>0?site.line:0;
+      if(!files.has(site.file))files.set(site.file,new Map());
+      const lines=files.get(site.file);
+      if(!lines.has(line))lines.set(line,new Set());
+      lines.get(line).add(role);
+    }
+    for(const site of n.evidence||[]){
+      const fn=n.api?.handler||n.handle?.handler;
+      const suffix=fn&&site===n.evidence[0]?" · "+fn+"()":"";
+      add(site,site.role+suffix);
+    }
+    for(const e of [...links.used,...links.deps]){
+      const from=byId.get(e.source),to=byId.get(e.target);
+      switch(e.kind){
+        case "import": add(e,"导入 · "+(e.module||to.name));break;
+        case "route": add(e,"路由注册 · "+from.name);break;
+        case "receiver": if(n!==from)add(e,"接收消息 · "+from.name);break;
+        case "access": if(n!==to)add(e,e.label+" · "+to.name);break;
+        case "relation":{
+          const column=e.label==="外键"?"":"."+e.label;
+          add(e,"外键 · "+from.name+column+" → "+to.name);
+          break;
+        }
+        case "business":{
+          const flow=from.kind==="flow"?from:to;
+          if(n!==flow)add(e,"业务步骤 · "+flow.name+" · "+e.label);
+          break;
+        }
+        case "dependency": break; // Version records belong in the evidence tab.
+      }
+    }
+    for(const file of n.files||[])if(!files.has(file))add({file},"项目文件");
+    const count=[...files.values()].reduce((total,lines)=>total+lines.size,0);
+    return {files,count,declaredOnly:n.declaredOnly};
+  }
+
+  function render({files,count,declaredOnly},base){
+    if(!count)return declaredOnly?
+      "<p>未找到可定位的项目代码。仅发现依赖声明，可在「依据」中查看。</p>":
+      "<p>未找到可定位的项目代码。可在「被引用」中查看引入此包的依赖方。</p>";
+    return [...files].map(([file,lines])=>{
+      const split=file.lastIndexOf("/")+1;
+      const url=base?base+"/"+file.split("/").map(encodeURIComponent).join("/"):"";
+      const sites=[...lines].sort(([a],[b])=>a-b).map(([line,roles])=>{
+        const [primary,...other]=roles;
+        const position=esc(file+(line?":"+line:""));
+        const href=esc(url+(line?"#L"+line:""));
+        const open="在 GitHub 查看 "+position;
+        return `<div class="code-site">
+          <b>${line?"L"+line:"文件"}</b><span>${esc(primary)}${other.map(s=>`<small>${esc(s)}</small>`).join("")}</span>
+          ${base?`<a href="${href}" title="${open}" aria-label="${open}" target="_blank" rel="noopener noreferrer">${icon("external")}</a>`:""}
+          <button data-copy-site="${position}" title="复制位置 ${position}" aria-label="复制位置 ${position}">${icon("copy")}</button>
+        </div>`;
+      }).join("");
+      return `<section class="code-file">
+        <div class="row">${icon("file")}<strong>${esc(file.slice(split))}</strong></div>
+        ${split?`<div class="path">${esc(file.slice(0,split)).replaceAll("/","/<wbr>")}</div>`:""}${sites}
+      </section>`;
+    }).join("");
+  }
+
+  async function copy(button){
+    const position=button.dataset.copySite;
+    try{
+      await navigator.clipboard.writeText(position);
+      button.innerHTML=icon("check");button.classList.add("copied");
+      button.title="已复制 "+position;
+      setTimeout(()=>{
+        button.innerHTML=icon("copy");button.classList.remove("copied");
+        button.title=button.getAttribute("aria-label");
+      },1600);
+    }catch{
+      const site=button.parentElement;
+      let field=site.querySelector("input");
+      if(!field){
+        field=document.createElement("input");field.readOnly=true;field.value=position;
+        field.setAttribute("aria-label","请手动复制代码位置");site.append(field);
+      }
+      field.focus();field.select();
+    }
+  }
+  return {collect,render,copy};
+}

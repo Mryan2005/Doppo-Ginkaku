@@ -36,7 +36,8 @@ def add_note(key):
 def read_note(key):
     return jsonify({'ok':True}), 200
 `);
-  fs.writeFileSync(path.join(root,"tables.sql"),"CREATE TABLE notes(id INTEGER PRIMARY KEY,title TEXT NOT NULL);");
+  fs.writeFileSync(path.join(root,"requirements.txt"),"only-declared==1.2.3");
+  fs.writeFileSync(path.join(root,"schema #1 & 2.sql"),"CREATE TABLE notes(id INTEGER PRIMARY KEY,title TEXT NOT NULL);");
   fs.writeFileSync(path.join(root,"bridge.cpp"),`bool Window::nativeEvent(const QByteArray &type, void *message, qintptr *result) {
     auto msg = static_cast<MSG *>(message);
     if (msg->message == WM_COPYDATA) return true;
@@ -46,12 +47,15 @@ Q_DECL_EXPORT BookHandle book_create();
 Q_DECL_EXPORT int book_query(BookHandle h, const char *key);
 Q_DECL_EXPORT void book_close(BookHandle h);
 `);
-  const out=path.join(root,"page.html");
-  execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"export","--output",out]);
-  return pathToFileURL(out).href;
+  function page(name,...extra){
+    const out=path.join(root,name+".html");
+    execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"export","--output",out,...extra]);
+    return pathToFileURL(out).href;
+  }
+  return {url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
 }
 
-async function exercise(browser,url){
+async function exercise(browser,{url,offline}){
   const context=await browser.newContext({viewport:{width:1440,height:900},permissions:["clipboard-read","clipboard-write"]});
   const page=await context.newPage();
   page.setDefaultTimeout(7000);
@@ -65,6 +69,14 @@ async function exercise(browser,url){
     await find("#query").fill(text);
     await find("#pop [data-pick]").first().click();
   };
+  const codeSites=async expected=>{
+    const button=find('[data-tab="code"]');
+    await button.click();
+    assert.equal(await button.getAttribute("aria-pressed"),"true");
+    assert.equal(await button.locator("b").textContent(),String(expected.length));
+    const sites=await find("[data-copy-site]").evaluateAll(all=>all.map(b=>b.dataset.copySite));
+    assert.deepEqual(sites,expected);
+  };
   assert.equal(await attr("edges"),"0");
   const count=Number(await attr("boxes"));
   assert.ok(count>=6);
@@ -75,6 +87,14 @@ async function exercise(browser,url){
   await find("#copySql").click();
   await page.waitForFunction(()=>document.getElementById("copySql").textContent==="已复制");
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),sql);
+  await codeSites(["api.py:8","schema #1 & 2.sql:1"]);
+  assert.equal(await find(".code-site a").last().getAttribute("href"),
+    "https://github.com/example/demo/blob/"+"a".repeat(40)+"/schema%20%231%20%26%202.sql#L1");
+  await find("[data-copy-site]").last().click();
+  await find(".code-site .copied").waitFor();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"schema #1 & 2.sql:1");
+  assert.equal(await attr("edges"),"0");
+  await find('[data-tab="used"]').click();
   const roomCount=Number(await attr("rooms"));
   assert.ok(roomCount>=4);
   await find("#details [data-visit]").click();
@@ -115,7 +135,15 @@ async function exercise(browser,url){
   await find("#explode").click();
   await find("#reset").click();
   assert.equal(await attr("boxes"),String(count));
+  await search("dist:only-declared");
+  await codeSites([]);
+  assert.match(await find("#refs").textContent(),/未找到可定位的项目代码/);
+  await find('[data-tab="refs"]').click();
+  assert.match(await find("#refs").textContent(),/requirements.txt:1/);
+  await search("stdlib:sqlite3");
+  await codeSites(["api.py:1"]);
   await search("Window::nativeEvent");
+  await codeSites(["bridge.cpp:3"]);
   assert.equal(await find("#details h1").textContent(),"WM_COPYDATA");
   const receiver=await find("#handle-info").textContent();
   assert.match(receiver,/HWND/);
@@ -126,6 +154,8 @@ async function exercise(browser,url){
   assert.equal(await attr("boxes"),"3");
   assert.equal(await attr("rooms"),"1");
   await search("book_query");
+  await codeSites(["bridge.cpp:6","bridge.cpp:7","bridge.cpp:8"]);
+  assert.match(await find("#refs").textContent(),/book_create\(\).*book_query\(\).*book_close\(\)/s);
   assert.equal(await find("#handle-info pre").textContent(),"int book_query(\n  BookHandle h,\n  const char *key\n)");
   assert.match(await find("#handle-info").textContent(),/book_create\(\).*book_close\(\)/s);
   assert.equal(await find("#debug, #send").count(),0);
@@ -149,6 +179,9 @@ async function exercise(browser,url){
   await find("#qs").fill("mode=test");
   await find("#headers").fill('{"X-Demo":"private-header-42"}');
   await find("#body").fill('{"title":"private-value-42"}');
+  await codeSites(["api.py:2","api.py:3"]);
+  assert.match(await find("#refs").textContent(),/路由注册.*处理函数.*add_note\(\)/s);
+  assert.equal(await find("#body").inputValue(),'{"title":"private-value-42"}');
   assert.deepEqual(requests,[]);
   await find("#send").click();
   await find("#response").waitFor({state:"visible"});
@@ -163,18 +196,24 @@ async function exercise(browser,url){
   await page.setViewportSize({width:390,height:844});
   await search("table:notes");
   assert.equal(await find("#sql").textContent(),sql);
+  await codeSites(["api.py:8","schema #1 & 2.sql:1"]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.addInitScript(()=>{
+    Object.defineProperty(navigator,"clipboard",{value:undefined});
     const get=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(k,...args){
       return k.startsWith("webgl")?null:get.call(this,k,...args);
     };
   });
-  await page.reload();
+  await page.goto(offline);
   assert.ok(await find("#list").isVisible());
   assert.equal(await find("[data-visit]").count(),0);
   await find('#list [data-pick="table:notes"]').click();
   assert.equal(await find("#sql").textContent(),sql);
+  await codeSites(["api.py:8","schema #1 & 2.sql:1"]);
+  assert.equal(await find(".code-site a").count(),0);
+  await find("[data-copy-site]").first().click();
+  assert.equal(await find(".code-site input").inputValue(),"api.py:8");
   assert.deepEqual(errors,[]);
   await context.close();
 }
@@ -187,7 +226,7 @@ async function exercise(browser,url){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("3D, room navigation, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("3D, room navigation, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

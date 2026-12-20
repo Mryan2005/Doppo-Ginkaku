@@ -6,15 +6,16 @@ from pathlib import Path
 import sys
 
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
-from pm_sources import OTHER, index_sources, inventory, read_imports, resolve
+from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
 
 FRAMEWORKS = {"flask", "scrapy", "django", "fastapi", "tornado", "starlette", "twisted",
-              "pyramid", "sanic", "streamlit", "celery", "pytest", "pytorch", "torch", "tensorflow"}
+              "pyqt5", "pyqt6", "pyside2", "pyside6", "pyramid", "sanic", "streamlit",
+              "celery", "pytest", "pytorch", "torch", "tensorflow"}
 ALIASES = {"bs4": "beautifulsoup4", "PIL": "pillow", "cv2": "opencv-python", "sklearn": "scikit-learn",
            "yaml": "pyyaml", "flask_cors": "flask-cors", "dotenv": "python-dotenv", "jwt": "pyjwt"}
 LAYERS = ["界面接口", "业务逻辑", "数据访问", "基础设施"]
 KINDS = {"local": "自研包", "framework": "框架", "library": "第三方包", "stdlib": "标准库", "unknown": "待确认",
-         "api": "API", "handle": "资源句柄", "flow": "业务流程", "table": "数据表"}
+         "api": "API", "handle": "接口句柄", "flow": "业务流程", "table": "数据表"}
 
 
 def graph(root, *, files=None, allowed=(), cache=None):
@@ -33,7 +34,7 @@ def graph(root, *, files=None, allowed=(), cache=None):
         name = Path(file).name
         if name in OTHER:
             warn(file, 0, "仅提取 JPA 表映射，未分析 Java 包依赖" if name == "pom.xml" else f"已识别 {OTHER[name]}，未分析非 Python 依赖")
-        elif (not file.endswith((".py", ".java", ".sql")) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
+        elif (not file.endswith(SOURCES) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
             manifests.append(file)
     catalog, aliases, links = read_catalog(root, manifests, allowed, {} if cache is None else cache, warn)
 
@@ -145,7 +146,8 @@ def graph(root, *, files=None, allowed=(), cache=None):
         brief = [n, refs, outgoing[key], [(f, digests.get(f)) for f in sources]]
         n["stamp"] = sha256(json.dumps(brief, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     return dict(project=root.name, layers=LAYERS, kinds=KINDS, nodes=list(nodes.values()), edges=edges,
-                warnings=warnings, files=len(units), architecture=architecture)
+                warnings=warnings, files=len(units), nativeFiles=sum(f.endswith(NATIVE) for f in files),
+                architecture=architecture)
 
 
 def explain_inputs(data):
@@ -164,6 +166,7 @@ def explain_inputs(data):
         if n["kind"] == "flow":
             continue
         yield dict(id=key, stamp=n["stamp"], name=n["name"], kind=KINDS[n["kind"]],
+                   **({"handle": n["handle"]} if "handle" in n else {}),
                    summary=n["summary"], uses=uses[key][:4], depends=sorted(deps[key])[:10],
                    files=n.get("files", [])[:5], evidence=n.get("evidence", [])[:4],
                    declarations=sorted({d["file"] for d in n["declarations"]})[:4])

@@ -34,6 +34,10 @@ function tool(id,ico,label,action,only=false){
   const b=$(id);b.innerHTML=icon(ico)+(only?"":`<span>${label}</span>`);
   b.onclick=action;b.title=label;b.setAttribute("aria-label",label);
 }
+function availableKinds(){
+  const used=new Set(data.nodes.map(n=>n.kind));
+  return Object.keys(data.kinds).filter(k=>used.has(k));
+}
 function index(){
   byId=new Map(data.nodes.map(n=>[n.id,n]));
   links=new Map(data.nodes.map(n=>[n.id,{used:[],deps:[]}]));
@@ -44,12 +48,14 @@ function index(){
   if(selected&&!byId.has(selected)){selected=null;connected=false;view="overview"}
   document.title=data.project+" · 项目架构";
   $("project").textContent=data.project;
-  $("stats").innerHTML=`<span><b>${data.files}</b> Python 文件</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
+  const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
+  $("language").textContent=language;
+  $("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> ${data.nativeFiles?"源文件":"Python 文件"}</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
   tool("issues","warning",conflicts.length+" 处冲突",()=>showPage("issues"));
   $("issues").hidden=conflicts.length===0;
   tool("diagnostics","info",data.warnings.length+" 条提示",()=>showPage("warnings"));
   $("diagnostics").hidden=data.warnings.length===0;
-  $("legend").innerHTML=Object.keys(data.kinds).filter(k=>data.nodes.some(n=>n.kind===k))
+  $("legend").innerHTML=availableKinds()
     .map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}</button>`).join("");
 }
 function matches(n){
@@ -59,7 +65,7 @@ function summary(n){
   if(n.api)return n.api.handler+"()";
   if(n.ddl)return n.ddlType;
   if(n.kind==="flow")return n.room+" · "+n.evidence.length+" 个步骤";
-  if(n.kind==="handle")return n.evidence.length+" 个创建位置";
+  if(n.handle)return n.handle.mode==="window"?"HWND · "+n.handle.handler+"()":n.handle.type+" · 导出函数";
   const entries=n.declarations;
   const versions=uniq(entries.map(d=>d.spec).filter(Boolean));
   if(versions.length)return versions.join(" · ");
@@ -127,7 +133,7 @@ function detail(n){
   return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":"cube")}</div>
     <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:summary(n))}</div></div></div>
     <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${is3d&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
-    ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes):""}
+    ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes):""}${n.handle?inspector.handleInfo(n):""}
     ${intro}${process}${alert}
     ${!connected&&is3d?'<p class="meta">点击模型中高亮的对象即可显示连线。</p>':""}
     <div id="refs">${tabs(n)}</div>`;
@@ -247,12 +253,16 @@ function filterPop(){
   $("pop").innerHTML=`<button data-layer="-1">全部楼层<span class="grow"></span>${check(levels.size===4)}</button>`+
     data.layers.map((l,i)=>`<button data-multi="${i}">${l}<span class="grow"></span>${check(levels.has(i))}</button>`).join("")+
     '<div class="block" style="padding:0"></div>'+
-    Object.keys(data.kinds).map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}<span class="grow"></span>${check(kinds.has(k))}</button>`).join("");
+    availableKinds().map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}<span class="grow"></span>${check(kinds.has(k))}</button>`).join("");
   $("pop").hidden=false;
 }
 function search(){
   const q=$("query").value.toLowerCase().trim();
-  const filtered=pkgs().filter(n=>[n.name,n.id,n.room,n.api?.handler,...(n.evidence||[]).map(e=>e.file),...(n.files||[]),...n.declarations.map(d=>d.file),...links.get(n.id).used.map(e=>e.file)].some(t=>t?.toLowerCase().includes(q)));
+  const filtered=pkgs().filter(n=>[
+    n.name,n.id,n.room,n.api?.handler,n.handle?.handler,n.handle?.type,n.handle?.value,
+    ...(n.handle?.parameters||[]),...(n.evidence||[]).flatMap(e=>[e.file,e.role]),
+    ...(n.files||[]),...n.declarations.map(d=>d.file),...links.get(n.id).used.map(e=>e.file)
+  ].some(t=>t?.toLowerCase().includes(q)));
   $("pop").innerHTML=filtered.map(n=>row(n,summary(n))).join("")||"<p>未找到匹配项</p>";
   $("pop").hidden=false;
 }

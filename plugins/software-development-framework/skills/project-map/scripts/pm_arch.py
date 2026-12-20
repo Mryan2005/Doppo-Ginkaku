@@ -3,7 +3,10 @@ import ast
 from hashlib import sha256
 import json
 
-from pm_api import contract, resources, routes
+from pm_api import contract, routes
+from pm_messages import python_receivers
+from pm_native import native_interfaces
+from pm_sources import NATIVE, SOURCES
 from pm_tables import format_ddl, python_tables, sql_records
 from pm_java import java_models
 
@@ -11,6 +14,7 @@ from pm_java import java_models
 def inspect_architecture(root, files, units, nodes, edges, digests, warn):
     symbols, entities, pending, counts = [], {}, [], {}
     models = java_models(root, files, warn)
+    native = {}
     for n in nodes.values():
         n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
 
@@ -22,6 +26,21 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
 
     def relate(source, target, kind, file, line, label):
         edges.append(dict(source=source, target=target, kind=kind, file=file, line=line, label=label))
+
+    def handle(file, entry):
+        info, line = entry["handle"], entry["line"]
+        key = f'handle:{info["mode"]}:{file}:{line}:{entry["name"]}'
+        role = "接收消息" if info["mode"] == "window" else "导出操作"
+        n = item(key, entry["name"], "handle", 0, "接口句柄", file, line, role)
+        n["handle"] = info
+        for group, label in (("factories", "获取句柄"), ("releases", "释放句柄")):
+            for site in info.get(group, []):
+                if site["file"] == file and site["line"] == line and site["function"] == info["handler"]:
+                    continue
+                n["evidence"].append(dict(file=site["file"], line=site["line"],
+                                          role=label+" · "+site["function"]+"()"))
+        if file.endswith(".py"):
+            relate(key, owner(file), "receiver", file, line, info["handler"]+"()")
 
     def table(name, op, line, columns, related, ddl=""):
         key = "table:" + name.lower()
@@ -45,12 +64,15 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
         return "local:" + units[file[:-3]]
 
     for file in files:
-        if not file.endswith((".py", ".java", ".sql")):
+        if not file.endswith(SOURCES):
             continue
         try:
             raw = (root / file).read_bytes()
             counts[file] = len(raw.splitlines())
             digests[file] = sha256(raw).hexdigest()
+            if file.endswith(NATIVE):
+                native[file] = raw.decode("utf-8-sig")
+                continue
             if file.endswith(".sql"):
                 for record in sql_records(raw.decode("utf-8-sig"), 1):
                     table(*record)
@@ -76,19 +98,15 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
                     n = item(key, method+" "+path, "api", 0, "API", file, fn.lineno, "处理函数")
                     n["api"] = dict(contract(fn, path), method=method, registered=line)
                     relate(key, owner(file), "route", file, line, fn.name+"()")
-            for kind, op, line in resources(tree):
-                key = "handle:" + kind
-                item(key, kind, "handle", 0, "接口句柄", file, line, op+"()")
-                relate(key, owner(file), "resource", file, line, op+"()")
-                package = op.split(".")[0]
-                for target in ("dist:"+package, "stdlib:"+package):
-                    if target in nodes:
-                        relate(key, target, "provider", file, line, op+"()")
+            for entry in python_receivers(tree):
+                handle(file, entry)
             for record in python_tables(tree, file, warn, raw.decode("utf-8", errors="replace")):
                 table(*record)
         except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
             if not file.endswith(".py"):
-                warn(file, 0, "未能读取模型或 SQL 文件")
+                warn(file, 0, "未能读取源码或 SQL 文件")
+    for file, entry in native_interfaces(native):
+        handle(file, entry)
     for key, target, file, line, label, jpa, cascade in pending:
         choices = entities.get(target, set()) if jpa else {"table:" + target.lower()}
         if len(choices) == 1 and next(iter(choices)) in nodes:
@@ -115,7 +133,7 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
             n["ddlType"] = "按 " + ("JPA" if java else "ORM") + " 映射推导 · 非迁移脚本"
         else:
             n["ddlType"] = "结构不完整 · 仅供核对"
-    stamp = sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()[:16]
+    stamp = sha256(json.dumps(["receivers-v1", digests], sort_keys=True).encode()).hexdigest()[:16]
     return dict(stamp=stamp, symbols=symbols, lines=counts)
 
 
@@ -147,7 +165,7 @@ def add_business(data, annotations):
             for target in s.get("links", []):
                 if not isinstance(target, str) or target not in nodes:
                     raise ValueError(f"unrecognized business link: {target}")
-                a, b = (target, key) if nodes[target]["kind"] == "api" else (key, target)
+                a, b = (target, key) if nodes[target]["kind"] in ("api", "handle") else (key, target)
                 data["edges"].append(dict(source=a, target=b, kind="business", file=s["file"],
                                           line=s["line"], label=s["text"]))
         data["nodes"].append(dict(id=key, name=flow["name"], kind="flow", room=flow["room"],

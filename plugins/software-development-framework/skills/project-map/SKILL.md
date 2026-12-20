@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Analyze an existing Python project and visualize its architecture, API contracts, resource handles, business flows, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查看表结构和包的实际用途或定位依赖冲突。
+description: Analyze an existing Python project and visualize its architecture, API contracts, external window message and library handle interfaces, business flows, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查找外部应用通过句柄调用的接口、查看表结构和包的实际用途或定位依赖冲突。
 ---
 
 # 项目三维架构
@@ -18,7 +18,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" explain --start 0 --l
 
 - `business` 列出项目修订、符号位置和允许链接的对象。`explain` 按 `total` 分页取齐。需要具体上下游、SQL、路由签名或警告时用 `scan` 取 JSON，并按需过滤。
 - 同时看包清单、锁文件、本地环境元数据和直接导入。默认离线。需要公开依赖元数据时仅对已确认公开且精确固定的发行版在子命令前重复传 `--pypi NAME==VERSION`，各轮保持参数一致。禁止批量上传包清单、源码、私有地址、环境变量或凭据。
-- 分清静态发现、条件依赖、仅声明、间接依赖和版本冲突。标出未解析的动态导入、未覆盖的子项目及缺失依据。扫描 Python 和 SQL，Java 只补充显式 JPA 表映射。
+- 分清静态发现、条件依赖、仅声明、间接依赖和版本冲突。标出未解析的动态导入、未覆盖的子项目及缺失依据。扫描 Python 和 SQL，Java 只补充显式 JPA 表映射，C/C++ 只补充句柄接口。
 
 ## 由当前 Codex 会话解读
 
@@ -26,10 +26,16 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" explain --start 0 --l
 
 | 楼层 | 内容 |
 | --- | --- |
-| L4 界面接口 | API 区按方法和路径展示，处理函数、参数、响应和调试在路由详情。接口句柄区只放系统或框架获得的连接、窗口、文件等资源。 |
-| L3 业务逻辑 | 自行提炼有来源的业务流程，逐步说明触发条件、实际动作、失败和结果。链接涉及的 API、表、资源和底层包。证据不足时留空并说明。 |
+| L4 界面接口 | API 区按方法和路径展示，处理函数、参数、响应和调试在路由详情。「接口句柄」区只放其他应用能通过句柄调用的入口。没有证据时省略该区。 |
+| L3 业务逻辑 | 自行提炼有来源的业务流程，逐步说明触发条件、实际动作、失败和结果。链接涉及的 API、句柄接口、表和底层包。证据不足时留空并说明。 |
 | L2 数据访问 | 按业务分组。每张表优先展示源码 `CREATE TABLE`，其余按映射推导或注明字段未知。解释主外键、级联和读写依据。禁止猜默认 schema、展示行数据或执行 SQL。 |
 | L1 基础设施 | 包、框架、标准库和自研模块全部放在底层。逐包解释通用作用与项目实际用途。只发现间接引用时说明依赖方，不推断源码使用。 |
+
+核对两种句柄接口，按接收方解释调用方式和对应的业务操作。
+
+- 窗口消息。查看 Qt 的 `nativeEvent`、`nativeEventFilter` 或 Win32 窗口过程内的接收分支，写明 `HWND`、消息标识和接收函数。仅获取窗口 ID、普通信号槽、发送消息或处理绘制事件均不足以认定入口。
+- 库导出函数。核对导出声明和消费实例句柄的参数，写明签名和有依据的获取、释放方式。仅返回新句柄的工厂列在相关操作的详情。
+- 数据库连接、文件、进程和队列等内部资源不占接口房间。静态证据只能说明可能的入口，不能证明有外部调用。不要操作窗口、加载库或执行目标代码。
 
 用 [解释文件规范](references/notes.md) 编写当前项目 JSON。只记录必要的标识、相对路径、行号和解释。普通模式用项目外的专属目录或 `--notes -` 管道传入。网页不需要模型密钥。实际代码变化后核对变更并更新受影响的解释，禁止只替换修订值。
 

@@ -62,9 +62,9 @@ codex plugin add software-development-framework@mryan2005-framework
 
 用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 分析 Python 项目。Codex 读取调用位置，提炼业务流程，解释每个包的用途。默认生成可离线打开的 HTML，也可使用只监听本机的实时预览。`no-save` 只在回复里给出分析。
 
-三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和资源句柄分区展示，包只摆在底层。点击门牌可进入对应的小房间。点击箱子后出现关联线，其他箱子淡化。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可用依赖表查看详情。
+三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和外部应用通过句柄调用的接口分区展示。只有发现窗口消息接收分支或接收实例句柄的库导出函数，才显示「接口句柄」房间。数据库连接、文件流等内部资源留在业务说明中，所有包只摆在底层。点击门牌可进入对应的小房间。点击箱子后出现关联线，其他箱子淡化。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可用依赖表查看详情。
 
-解析需要 Python 3.10+ 和 [项目地图依赖](plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt)。默认只读本地文件，明确选用公开发行版时可补充 PyPI 元数据。Java 仅用于补充显式 JPA 表映射。导出文件包含代码位置和表结构，分享前请核对内容。[使用方法及限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map)
+解析需要 Python 3.10+ 和 [项目地图依赖](plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt)。默认只读本地文件，明确选用公开发行版时可补充 PyPI 元数据。Java 仅用于补充显式 JPA 表映射，C/C++ 仅用于补充句柄接口。导出文件包含代码位置和表结构，分享前请核对内容。[使用方法及限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map)
 
 ## 反馈
 

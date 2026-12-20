@@ -11,6 +11,23 @@ function createInspector(esc, at) {
       <small>${esc(n.ddlType)}</small>
       <pre id="sql" tabindex="0">${sql}</pre></section>`;
   }
+  function handleInfo(n){
+    const h=n.handle,windowEntry=h.mode==="window";
+    const related=sites=>sites.map(s=>esc(s.function)+"() · "+at(s)).join("<br>")||"未确认";
+    const rows=windowEntry?
+      [["窗口句柄","HWND"],["接收方式",esc(h.receiver)],["窗口消息",esc(h.message)],
+       ["消息标识",esc(h.value)],["接收函数",esc(h.handler)+"()"]]:
+      [["句柄类型",esc(h.type)],["句柄参数",esc(h.argument)],["返回类型",esc(h.result)],
+       ["获取句柄",related(h.factories)],["释放句柄",related(h.releases)]];
+    const signature=windowEntry?"":h.result+" "+h.handler+"(\n  "+h.parameters.join(",\n  ")+"\n)";
+    return `<section class="block" id="handle-info">
+      <h2>${windowEntry?"窗口消息接口":"库导出接口"}</h2>
+      <small class="source">${at(n.evidence[0])}</small>
+      ${signature?`<pre>${esc(signature)}</pre>`:""}
+      ${rows.map(([key,value])=>`<div class="field"><b>${key}</b><span>${value}</span></div>`).join("")}
+      <small>${windowEntry?"依据接收分支识别，未验证外部调用方或运行时可达性。":"依据源码导出声明识别。创建和释放关系按同类句柄匹配，未加载动态库。"}</small>
+      </section>`;
+  }
   function apiInfo(n,nodes){
     const a=n.api;
     const methods=nodes.filter(m=>m.api?.path===a.path).map(m=>
@@ -117,5 +134,5 @@ function createInspector(esc, at) {
       }
     };
   }
-  return {ddl,apiInfo,bind};
+  return {ddl,apiInfo,handleInfo,bind};
 }

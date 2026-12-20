@@ -37,6 +37,15 @@ def read_note(key):
     return jsonify({'ok':True}), 200
 `);
   fs.writeFileSync(path.join(root,"tables.sql"),"CREATE TABLE notes(id INTEGER PRIMARY KEY,title TEXT NOT NULL);");
+  fs.writeFileSync(path.join(root,"bridge.cpp"),`bool Window::nativeEvent(const QByteArray &type, void *message, qintptr *result) {
+    auto msg = static_cast<MSG *>(message);
+    if (msg->message == WM_COPYDATA) return true;
+    return false;
+}
+Q_DECL_EXPORT BookHandle book_create();
+Q_DECL_EXPORT int book_query(BookHandle h, const char *key);
+Q_DECL_EXPORT void book_close(BookHandle h);
+`);
   const out=path.join(root,"page.html");
   execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"export","--output",out]);
   return pathToFileURL(out).href;
@@ -106,6 +115,22 @@ async function exercise(browser,url){
   await find("#explode").click();
   await find("#reset").click();
   assert.equal(await attr("boxes"),String(count));
+  await search("Window::nativeEvent");
+  assert.equal(await find("#details h1").textContent(),"WM_COPYDATA");
+  const receiver=await find("#handle-info").textContent();
+  assert.match(receiver,/HWND/);
+  assert.match(receiver,/Window::nativeEvent\(\)/);
+  assert.match(receiver,/0x004A/);
+  assert.equal(await find("#debug, #send").count(),0);
+  await find("#details [data-visit]").click();
+  assert.equal(await attr("boxes"),"3");
+  assert.equal(await attr("rooms"),"1");
+  await search("book_query");
+  assert.equal(await find("#handle-info pre").textContent(),"int book_query(\n  BookHandle h,\n  const char *key\n)");
+  assert.match(await find("#handle-info").textContent(),/book_create\(\).*book_close\(\)/s);
+  assert.equal(await find("#debug, #send").count(),0);
+  await find("#leave-room").click();
+  await page.keyboard.press("Escape");
   await search("add_note");
   assert.equal(await find("#details h1").textContent(),"POST /notes/<key>");
   assert.equal(await find("#details code").textContent(),"add_note()");
@@ -162,7 +187,7 @@ async function exercise(browser,url){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("3D, room navigation, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("3D, room navigation, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

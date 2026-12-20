@@ -159,7 +159,7 @@ function createModel(host, onPick, onLevel, onRoom) {
     }
     pen.fillText(label.length>20?label.slice(0,18)+"…":label,192,90,314);
     const pin=n.declarations.find(d=>d.version);
-    const detail=({api:"API",table:"SQL",handle:"HANDLE",flow:"FLOW"})[n.kind] || pin?.version || n.declarations[0]?.spec || (n.kind==="local"?"LOCAL":n.kind==="stdlib"?"PYTHON":"PACKAGE");
+    const detail=({api:"API",table:"SQL",handle:n.handle?.mode==="window"?"HWND":"EXPORT",flow:"FLOW"})[n.kind] || pin?.version || n.declarations[0]?.spec || (n.kind==="local"?"LOCAL":n.kind==="stdlib"?"PYTHON":"PACKAGE");
     pen.font="bold 27px monospace";pen.fillStyle="white";pen.fillText(detail,192,155,228);
     if(n.declaredOnly){
       pen.strokeStyle="white";pen.lineWidth=6;pen.setLineDash([10,10]);

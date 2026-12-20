@@ -99,7 +99,7 @@ dependencies = [{name="alpha"},{name="sub"}]
         self.assertEqual(len(self.data["edges"]), 3)
         self.assertIn("dist:sub", nodes)
 
-    def test_api_methods_handlers_and_handles(self):
+    def test_api_methods_and_database_resources_are_separate(self):
         self.save("app.py", """import sqlite3 as db
 @app.route('/notes', methods=['POST'])
 def save():
@@ -128,9 +128,170 @@ def lookup(key):
         self.assertEqual(routes["GET /notes"]["query"], ["page"])
         self.assertEqual(routes["GET /notes/<int:key>"]["routeArgs"], ["key"])
         self.assertEqual(routes["GET /notes/<int:key>"]["headers"], ["Accept"])
-        self.assertEqual({n["name"] for n in nodes.values() if n["room"] == "接口句柄"},
-                         {"sqlite3 连接", "数据库游标"})
+        self.assertNotIn("接口句柄", {n["room"] for n in nodes.values()})
+        self.assertIn("stdlib:sqlite3", nodes)
         self.assertNotIn("private-host", render(self.data))
+
+    def test_only_receiving_window_contracts_are_interfaces(self):
+        self.save("viewer.py", """from PySide6.QtWidgets import QWidget
+from win32con import WM_COPYDATA
+class Search(QWidget):
+    def nativeEvent(self, event_type, message):
+        msg = MSG.from_address(int(message))
+        if msg.message == WM_COPYDATA:
+            return self.accept(msg)
+        if msg.message == WM_PAINT:
+            return False, 0
+
+def WndProc(hwnd, uMsg, wp, lp):
+    if uMsg == 0x4A:
+        return receive()
+""")
+        nodes = self.nodes()
+        windows = [n for n in nodes.values() if n["kind"] == "handle"]
+        self.assertEqual(len(windows), 2)
+        self.assertEqual({n["handle"]["handler"] for n in windows}, {"Search.nativeEvent", "WndProc"})
+        self.assertTrue(all(n["name"] == "WM_COPYDATA" and n["layers"] == [0]
+                            and n["room"] == "接口句柄" and n["handle"]["type"] == "HWND" for n in windows))
+        self.assertEqual(windows[0]["evidence"][0]["line"], 6)
+        self.assertIn("local:viewer", [e["target"] for e in self.data["edges"] if e["kind"] == "receiver"])
+        self.assertEqual(nodes["dist:pyside6"]["layers"], [3])
+        step = dict(file="viewer.py", line=7, text="接收查询", links=[windows[0]["id"]])
+        annotate(self.data, {"architecture": self.data["architecture"]["stamp"], "business": [
+            dict(name="查询", room="检索", summary="处理窗口请求", steps=[step])]})
+        self.assertEqual(self.data["edges"][-1]["source"], windows[0]["id"])
+        self.assertEqual(self.data["edges"][-1]["target"], "flow:0")
+
+    def test_ignore_outgoing_messages_internal_qt_and_os_resources(self):
+        self.save("ordinary.py", """from PyQt6.QtWidgets import QPushButton
+import multiprocessing, subprocess, sqlite3, pymssql, pyodbc, sqlalchemy, threading, socket
+btn = QPushButton("go")
+btn.clicked.connect(onClick)
+SendMessage(btn.winId(), WM_COPYDATA, 0, pointer)
+conn = sqlite3.connect('private')
+conn.cursor()
+pymssql.connect()
+pyodbc.connect()
+sqlalchemy.create_engine()
+multiprocessing.Queue()
+subprocess.Popen()
+open('a')
+socket.socket()
+threading.Lock()
+""")
+        self.save("sender.cpp", """void send() { SendMessage(hwnd, WM_COPYDATA, 0, p); }
+bool View::nativeEvent(QByteArray name, void *message, qintptr *result) {
+    if (m->message == WM_PAINT) return paint();
+    switch (state) { case WM_COPYDATA: return false; }
+    // if (msg->message == WM_COPYDATA) return true;
+    return false;
+}
+Q_INVOKABLE void changeState();
+extern "C" int private_fn(DocumentHandle h);
+__declspec(dllimport) void imported(DocumentHandle h);
+Q_DECL_EXPORT int ordinary(int value);
+Q_DECL_EXPORT void submit(const char *text, void *data);
+Q_DECL_EXPORT void callback(void *ctx);
+""")
+        self.assertFalse(any(n["kind"] == "handle" for n in self.nodes().values()))
+
+    def test_qt_and_win32_window_cases_use_receiving_branch_and_native_source(self):
+        self.save("protocol.h", "#define WM_LOOKUP (WM_APP + 7)\n")
+        self.save("bridge.cpp", """#include "protocol.h"
+bool Window::nativeEvent(const QByteArray &kind, void *message, qintptr *result) {
+    auto msg = static_cast<MSG *>(message);
+    switch (msg->message) {
+    case WM_COPYDATA: return true;
+    case WM_PAINT: return false;
+    }
+}
+LRESULT CALLBACK SearchWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_LOOKUP) return 1;
+    return 0;
+}
+""")
+        handles = {n["name"]: n for n in self.nodes().values() if n["kind"] == "handle"}
+        self.assertEqual(set(handles), {"WM_COPYDATA", "WM_LOOKUP"})
+        self.assertEqual(handles["WM_COPYDATA"]["handle"]["handler"], "Window::nativeEvent")
+        self.assertEqual(handles["WM_COPYDATA"]["evidence"][0]["line"], 5)
+        self.assertEqual(handles["WM_LOOKUP"]["handle"]["value"], "WM_APP + 7")
+        self.assertEqual(handles["WM_LOOKUP"]["handle"]["receiver"], "Win32")
+        self.assertEqual(self.data["nativeFiles"], 2)
+        self.assertEqual(coverage(self.data)["handles"], 2)
+
+    def test_object_exports_and_lifecycle_without_creating_a_library(self):
+        self.save("visibility.hpp", "#define BOOK_API Q_DECL_EXPORT\n")
+        self.save("book.h", """#include "visibility.hpp"
+typedef struct Book *BookHandle;
+extern "C" BOOK_API BookHandle book_create();
+BOOK_API int book_query(
+    BookHandle handle, const char *word);
+BOOK_API void book_destroy(BookHandle handle);
+__declspec(dllexport) int total(void* handle);
+__attribute__((visibility("default"))) int count(BookHandle handle);
+static const char *s = "BOOK_API void phantom(BookHandle h);";
+/* BOOK_API void hidden(BookHandle h); */
+""")
+        rows = {n["name"]: n for n in self.nodes().values()}
+        self.assertEqual(set(rows), {"book_query()", "book_destroy()", "total()", "count()"})
+        op = rows["book_query()"]["handle"]
+        self.assertEqual(op["mode"], "object")
+        self.assertEqual(op["argument"], "BookHandle handle")
+        self.assertEqual(op["parameters"], ["BookHandle handle", "const char *word"])
+        self.assertEqual(op["factories"], [dict(file="book.h", line=3, function="book_create")])
+        self.assertEqual(op["releases"][0]["function"], "book_destroy")
+        closing = rows["book_destroy()"]
+        self.assertEqual(closing["handle"]["releases"], op["releases"])
+        self.assertEqual(len(closing["evidence"]), 2)
+        self.assertEqual(coverage(self.data)["handles"], 4)
+        self.assertEqual(next(explain_inputs(self.data))["handle"]["type"], "BookHandle")
+        self.assertNotIn("phantom", render(self.data))
+
+    def test_exported_opaque_type_and_repeated_declaration(self):
+        self.save("include/api.h", """typedef struct Engine *engine_t;
+#define DICT_EXPORT __declspec(dllexport)
+DICT_EXPORT engine_t engine_open();
+DICT_EXPORT int lookup(engine_t engine, const char *word);
+DICT_EXPORT void engine_close(engine_t engine);
+""")
+        self.save("engine.cpp", """#include "api.h"
+DICT_EXPORT int lookup(engine_t instance, const char *name) { return 0; }
+DICT_EXPORT int extra(engine_t instance) { return 1; }
+""")
+        entries = [n for n in self.nodes().values() if n["kind"] == "handle"]
+        self.assertCountEqual([n["name"] for n in entries], ["lookup()", "engine_close()", "extra()"])
+        for n in entries:
+            self.assertEqual(n["handle"]["type"], "engine_t")
+            self.assertEqual(n["handle"]["factories"][0]["file"], "include/api.h")
+            self.assertEqual(n["handle"]["releases"][0]["function"], "engine_close")
+
+    def test_custom_window_contracts_hide_registration_strings_and_ignore_nested_switch(self):
+        self.save("window.py", """from PyQt6.QtCore import QAbstractNativeEventFilter
+from win32gui import RegisterWindowMessage
+LOOKUP = RegisterWindowMessage("private-app-name")
+class Filter(QAbstractNativeEventFilter):
+    def nativeEventFilter(self, kind, message):
+        msg = MSG.from_address(int(message))
+        if LOOKUP == msg.message: return True, 1
+        def unrelated():
+            return other.message == WM_COPYDATA
+        return False, 0
+""")
+        self.save("window.cpp", """bool Search::nativeEvent(QByteArray kind, void *message, qintptr *result) {
+    auto msg = static_cast<MSG *>(message);
+    switch (msg->message) {
+      case 0x004A: return true;
+      default: switch (state) { case WM_APP + 3: break; }
+    }
+    return false;
+}
+""")
+        entries = [n for n in self.nodes().values() if n["kind"] == "handle"]
+        self.assertCountEqual([n["name"] for n in entries], ["LOOKUP", "WM_COPYDATA"])
+        self.assertNotIn("private-app-name", render(self.data))
+        self.assertEqual({n["handle"]["receiver"] for n in entries}, {"Qt"})
+        self.assertEqual({n["handle"]["handler"] for n in entries},
+                         {"Filter.nativeEventFilter", "Search::nativeEvent"})
 
     def test_inline_ddl_is_multiline_and_does_not_split_nested_commas(self):
         self.save("schema.sql", """CREATE TABLE account (id INTEGER PRIMARY KEY);

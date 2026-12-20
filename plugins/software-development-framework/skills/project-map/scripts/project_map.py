@@ -30,6 +30,7 @@ def coverage(data):
     missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
     return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
                 flows=sum(n["kind"] == "flow" for n in nodes),
+                handles=sum(n["kind"] == "handle" for n in nodes),
                 tables=sum(n["kind"] == "table" for n in nodes),
                 edges=len(data["edges"]), missing=missing, warnings=data["warnings"],
                 conflicts=[e for e in data["edges"] if e.get("state") == "conflict"])

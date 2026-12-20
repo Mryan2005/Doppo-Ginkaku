@@ -1,19 +1,8 @@
-"""Read route declarations and resource acquisitions, without creating any resources."""
+"""Read HTTP route declarations and request contracts without running the application."""
 import ast
 import re
 
 METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
-RESOURCES = {
-    "open": "文件流", "io.open": "文件流", "os.open": "文件描述符", "socket.socket": "网络套接字",
-    "tkinter.Tk": "主窗口", "tkinter.Toplevel": "子窗口", "multiprocessing.Process": "子进程",
-    "multiprocessing.Queue": "进程队列", "subprocess.Popen": "子进程",
-    "threading.Event": "线程事件", "threading.Lock": "互斥锁", "asyncio.new_event_loop": "事件循环",
-    "sqlalchemy.create_engine": "数据库引擎", "win32gui.CreateWindow": "窗口句柄",
-    "win32gui.FindWindow": "窗口句柄", "win32file.CreateFile": "文件句柄",
-    "win32api.OpenProcess": "进程句柄", "ctypes.windll.user32.FindWindowW": "窗口句柄",
-}
-for db in ("pymssql", "pyodbc", "sqlite3", "psycopg2", "psycopg", "mysql.connector", "pymysql"):
-    RESOURCES[db + ".connect"] = db + " 连接"
 
 
 def dotted(expr):
@@ -24,17 +13,6 @@ def dotted(expr):
 
 def literal(expr):
     return expr.value if isinstance(expr, ast.Constant) else None
-
-
-def imports(tree):
-    result = {}
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            for alias in node.names:
-                prefix = (node.module + ".") if getattr(node, "module", "") else ""
-                key = alias.asname or alias.name.split(".")[0]
-                result[key] = prefix + (alias.name if prefix or alias.asname else key)
-    return result
 
 
 def routes(fn):
@@ -107,20 +85,3 @@ def contract(fn, path):
     return dict(path=path, handler=fn.name, routeArgs=[a or b for a, b in re.findall(r"<(?:\w+:)?(\w+)>|\{(\w+)\}", path)],
                 fields=sorted(body), types=types, required=sorted(required), query=sorted(query),
                 headers=sorted(headers), statuses=sorted(statuses), output=sorted(output))
-
-
-def resources(tree):
-    names = imports(tree)
-    for call in ast.walk(tree):
-        if not isinstance(call, ast.Call):
-            continue
-        raw = dotted(call.func)
-        first, _, rest = raw.partition(".")
-        op = names.get(first, first) + ("." + rest if rest else "")
-        kind = RESOURCES.get(op)
-        if re.search(r"(?:conn|connection|_conn)\.cursor$", op):
-            kind = "数据库游标"
-        if op.endswith("._engine.connect"):
-            kind = "引擎连接"
-        if kind:
-            yield kind, op, call.lineno

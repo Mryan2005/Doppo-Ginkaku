@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Analyze an existing Python project and visualize its architecture, API contracts, external window message and library handle interfaces, business flows, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查找外部应用通过句柄调用的接口、解释自研类的成员用途、追踪方法调用者和属性读写位置、表结构和包的实际用途或定位依赖冲突。
+description: Analyze an existing Python project and visualize its architecture, API contracts, external window message and library handle interfaces, interactive business flowcharts, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查看业务流程图、查找外部应用通过句柄调用的接口、解释自研类的成员用途、追踪方法调用者和属性读写位置、表结构和包的实际用途或定位依赖冲突。
 ---
 
 # 项目三维架构
@@ -27,9 +27,11 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" explain --start 0 --l
 | 楼层 | 内容 |
 | --- | --- |
 | L4 界面接口 | API 区按方法和路径展示，处理函数、参数、响应和调试在路由详情。「接口句柄」区只放其他应用能通过句柄调用的入口。没有证据时省略该区。 |
-| L3 业务逻辑 | 自行提炼有来源的业务流程，逐步说明触发条件、实际动作、失败和结果。链接涉及的 API、句柄接口、表和底层包。证据不足时留空并说明。 |
+| L3 业务逻辑 | 根据源码提炼交互式流程图，说明触发条件、动作、判断和结果。链接涉及的 API、句柄接口、表和底层包。证据不足时留空并说明。 |
 | L2 数据访问 | 按业务分组。每张表优先展示源码 `CREATE TABLE`，其余按映射推导或注明字段未知。解释主外键、级联和读写依据。禁止猜默认 schema、展示行数据或执行 SQL。 |
 | L1 基础设施 | 包、框架、标准库和自研模块全部放在底层。逐包解释通用作用与项目实际用途。只发现间接引用时说明依赖方，不推断源码使用。 |
+
+用 `business[].steps` 表示流程图。每步给出短标题、行为及对应源码位置。顺序步骤默认连到下一步。判断用带不同条件的 `next` 分支，提前返回用 `next: []` 明确终止。汇合指向同一目标，重试和翻页回到实际继续执行的步骤。按[解释文件规范](references/notes.md)核对每条路径，不要凭文案推断连线或将独立请求串成一次执行。
 
 有自研 Python 类时，按包筛选 `scan` 的 `classes`，结合定义与引用位置写用途说明。
 
@@ -43,7 +45,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" explain --start 0 --l
 - 库导出函数。核对导出声明和消费实例句柄的参数，写明签名和有依据的获取、释放方式。仅返回新句柄的工厂列在相关操作的详情。
 - 数据库连接、文件、进程和队列等内部资源不占接口房间。静态证据只能说明可能的入口，不能证明有外部调用。不要操作窗口、加载库或执行目标代码。
 
-用 [解释文件规范](references/notes.md) 编写当前项目 JSON。只记录必要的标识、相对路径、行号和解释。普通模式用项目外的专属目录或 `--notes -` 管道传入。网页不需要模型密钥。实际代码变化后核对变更并更新受影响的解释，禁止只替换修订值。
+按上述规范编写当前项目 JSON。只记录必要的标识、相对路径、行号和解释。普通模式用项目外的专属目录或 `--notes -` 管道传入。网页不需要模型密钥。实际代码变化后核对变更并更新受影响的解释，禁止只替换修订值。
 
 ## 校验与交付
 
@@ -54,6 +56,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" serv
 ```
 
 - 核对 `check` 的缺漏、过期解释和分析提示。补齐 `missing`、`missingClasses` 和 `missingMembers` 中的解释。有自研类时展开属性和方法，抽查用途、调用方或读写方与「相关代码」的行号，并核对一条业务路径和相关建表语句。按用户选择运行 `export` 或 `serve`。默认文件按项目根目录隔离保存在 Codex 状态目录，`--output PATH.html` 可指定位置。`serve` 仅监听本机，提供带随机路径的预览地址。需要自动打开时在子命令后加 `--open`。
+- 有业务流程时点开流程图，沿正常和异常分支核对条件、终点与代码位置。遇到循环时检查回到哪一步和如何退出。
 - 在详情的「相关代码」里抽查文件路径、行号和用途。相同位置合并显示。区分直接读写和业务步骤，依赖清单保留在「依据」。只有文件级证据时保留文件名，避免猜测行号。
 - 默认可离线复制位置。导出已确认的公开 GitHub 仓库时，可在 `export` 后加 `--github OWNER/REPO@完整提交哈希` 生成源码链接。先核对仓库根目录、版本和工作区，存在未提交差异或无法确认时省略。不要读取私有远程地址作为网页链接。
 - 确认网页能打开，初始无连线。点门牌进入小房间。直接点击对象才画关联线，其余对象变为虚影。返回整栋楼时核对跨房间连线、搜索、楼层和详情。没有 WebGL 时使用依赖表。

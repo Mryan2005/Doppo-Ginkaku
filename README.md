@@ -8,7 +8,7 @@
 | --- | --- |
 | [Wiki 首页](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki) | Framework 概览和文档目录。 |
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
-| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 解析 Python 项目，查看 API、业务流程、建表语句、自研类和依赖。 |
+| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 解析 Python 项目，查看 API、业务流程图、建表语句、自研类和依赖。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
 | [语句手册](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Statement-Reference) | 按语句查阅写法、示例与检查规则，包括 P/V 操作和 SQL 增删改查。 |
@@ -63,6 +63,8 @@ codex plugin add software-development-framework@mryan2005-framework
 用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 分析 Python 项目。Codex 读取调用位置，提炼业务流程，解释每个包的用途。默认生成可离线打开的 HTML，也可使用只监听本机的实时预览。`no-save` 只在回复里给出分析。
 
 三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和外部应用通过句柄调用的接口分区展示。只有发现窗口消息接收分支或接收实例句柄的库导出函数，才显示「接口句柄」房间。数据库连接、文件流等内部资源留在业务说明中，所有包只摆在底层。点击门牌可进入对应的小房间。点击箱子后出现关联线，其他箱子淡化。详情中的「相关代码」按文件列出用途和行号，支持复制位置。导出时可关联公开 GitHub 仓库的固定提交，点击即可跳到对应源码行。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可用依赖表查看详情。
+
+点开三层的业务流程，按箭头查看处理步骤、条件分支和结果。点击节点可查看说明、源码行号和相关对象。选择「放大查看」可缩放流程图，沿分支逐步核对失败、重试和汇合路径。
 
 自研包详情可切换查看各个类的用途、父类、属性和方法签名。点击成员或搜索 `类名.成员名` 展开用途说明。方法区分直接调用者和回调等函数引用，属性列出谁读取、写入或修改内容。点调用方可继续查看对应成员，点行号可在「相关代码」中定位。静态分析可能遗漏运行时才确定的调用。
 

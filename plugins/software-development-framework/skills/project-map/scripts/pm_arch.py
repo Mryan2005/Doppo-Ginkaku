@@ -146,37 +146,82 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
     return dict(stamp=stamp, symbols=symbols, lines=counts)
 
 
+def chart_steps(steps, lines):
+    """Normalize 1-based transitions. Old, ordered notes describe a linear path."""
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("a business flow needs source-backed steps")
+    result = []
+    for number, step in enumerate(steps, 1):
+        if (not isinstance(step, dict) or not isinstance(step.get("file"), str)
+                or type(step.get("line")) is not int or not 0 < step["line"] <= lines.get(step["file"], 0)
+                or not isinstance(step.get("text"), str) or not step["text"].strip()):
+            raise ValueError(f"step {number} needs text, a project file and a valid line")
+        title = step.get("title", step["text"])
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f"step {number} needs a nonempty title")
+        links = step.get("links", [])
+        if not isinstance(links, list):
+            raise ValueError("business links must be an array")
+        paths = step.get("next", [{"to": number + 1}] if number < len(steps) else [])
+        if not isinstance(paths, list):
+            raise ValueError(f"step {number} next must be an array")
+        outcome = step.get("outcome")
+        if "outcome" in step and (paths or outcome not in ("success", "failure")):
+            raise ValueError(f"step {number} outcome requires a terminal success or failure")
+        outgoing, labels, targets = [], set(), set()
+        for path in paths:
+            target = path.get("to") if isinstance(path, dict) else None
+            if type(target) is not int or not 1 <= target <= len(steps) or target in targets:
+                raise ValueError(f"step {number} needs distinct targets in 1..{len(steps)}")
+            label = path.get("label", "")
+            if (not isinstance(label, str) or label.strip() in labels
+                    or (len(paths) > 1 or target <= number) and not label.strip()):
+                raise ValueError(f"step {number} needs distinct labels for branches and loops")
+            labels.add(label.strip())
+            targets.add(target)
+            outgoing.append(dict(to=target, label=label.strip()))
+        result.append(dict(file=step["file"], line=step["line"], role=step["text"], title=title.strip(),
+                           next=outgoing, links=links, outcome=outcome))
+
+    seen, pending = set(), [1]
+    while pending:
+        number = pending.pop()
+        if number not in seen:
+            seen.add(number)
+            pending.extend(path["to"] for path in result[number - 1]["next"])
+    if len(seen) != len(steps):
+        raise ValueError(f"unreachable business steps: {sorted(set(range(1, len(steps) + 1)) - seen)}")
+    return result
+
+
 def add_business(data, annotations):
     """Only Codex-authored, source-backed descriptions may become business rooms."""
     arch = data["architecture"]
     groups = annotations.get("business", [])
+    if not isinstance(groups, list):
+        raise ValueError("business must be an array of flows")
     if not groups:
         return
     if annotations.get("architecture") != arch["stamp"]:
         data["warnings"].append(dict(file="AI", line=0, message="项目代码已变，需重新提炼业务流程"))
         return
     nodes = {n["id"]: n for n in data["nodes"]}
+    additions, edges = [], []
     for index, flow in enumerate(groups):
         if not isinstance(flow, dict) or not all(isinstance(flow.get(f), str) and flow[f].strip()
                                                 for f in ("room", "name", "summary")):
             raise ValueError("business requires room, name and summary")
-        steps = flow.get("steps")
-        if not isinstance(steps, list) or not steps:
-            raise ValueError("a business flow needs source-backed steps")
+        steps = chart_steps(flow.get("steps"), arch["lines"])
         key = "flow:" + str(index)
         for s in steps:
-            if (not isinstance(s, dict) or not isinstance(s.get("file"), str)
-                    or type(s.get("line")) is not int or not 0 < s["line"] <= arch["lines"].get(s["file"], 0)
-                    or not isinstance(s.get("text"), str) or not s["text"].strip()):
-                raise ValueError("each step needs text, a project file and a valid line")
-            if not isinstance(s.get("links", []), list):
-                raise ValueError("business links must be an array")
-            for target in s.get("links", []):
+            for target in s["links"]:
                 if not isinstance(target, str) or target not in nodes:
                     raise ValueError(f"unrecognized business link: {target}")
                 a, b = (target, key) if nodes[target]["kind"] in ("api", "handle") else (key, target)
-                data["edges"].append(dict(source=a, target=b, kind="business", file=s["file"],
-                                          line=s["line"], label=s["text"]))
-        data["nodes"].append(dict(id=key, name=flow["name"], kind="flow", room=flow["room"],
-                                  layers=[1], declarations=[], declaredOnly=False, summary=flow["summary"],
-                                  evidence=[dict(file=s["file"], line=s["line"], role=s["text"]) for s in steps]))
+                edges.append(dict(source=a, target=b, kind="business", file=s["file"],
+                                  line=s["line"], label=s["role"]))
+        additions.append(dict(id=key, name=flow["name"], kind="flow", room=flow["room"],
+                              layers=[1], declarations=[], declaredOnly=False, summary=flow["summary"],
+                              evidence=steps))
+    data["nodes"].extend(additions)
+    data["edges"].extend(edges)

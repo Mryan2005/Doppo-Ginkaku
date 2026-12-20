@@ -73,9 +73,19 @@ class Loader:
   const scan=JSON.parse(execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"scan"]));
   const book=scan.nodes.find(n=>n.id==="local:book");
   const notes=path.join(root,"classes.json");
-  fs.writeFileSync(notes,JSON.stringify([{id:book.id,stamp:book.stamp,what:"书本",role:"记录页面",
+  const step=(line,title,extra={})=>({file:"api.py",line,title,text:title,...extra});
+  const business=[{room:"笔记",name:"保存笔记",summary:"校验标题后写入笔记。",steps:[
+    step(3,"提交笔记"),
+    step(5,"有标题？",{text:"检查 <b>标题</b>",next:[{to:3,label:"无"},{to:4,label:"有"}]}),
+    step(6,"拒绝保存",{next:[],outcome:"failure"}),
+    step(8,"写入笔记",{links:["table:notes"]}),
+    step(9,"保存成功",{outcome:"success"})
+  ]},{room:"笔记",name:"循环示例",summary:"测试回边",steps:[
+    step(1,"检查"),step(2,"还有？",{next:[{to:1,label:"继续"},{to:3,label:"完成"}]}),step(3,"结束")
+  ]}];
+  fs.writeFileSync(notes,JSON.stringify({architecture:scan.architecture.stamp,business,notes:[{id:book.id,stamp:book.stamp,what:"书本",role:"记录页面",
     classes:{"book.py:1":"保存记录的主键。","book.py:4":"按页码查阅 <b>正文</b>。"},
-    members:{"book.py:7:get_page":"返回指定页的 <em>正文</em>。","book.py:6:pages":"保存全部页面。"}}]));
+    members:{"book.py:7:get_page":"返回指定页的 <em>正文</em>。","book.py:6:pages":"保存全部页面。"}}]}));
   function page(name,...extra){
     const out=path.join(root,name+".html");
     execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
@@ -164,6 +174,36 @@ async function exercise(browser,{url,offline}){
   await find("#explode").click();
   await find("#reset").click();
   assert.equal(await attr("boxes"),String(count));
+  await search("保存笔记");
+  assert.equal(await find(".flow-node").count(),5);
+  assert.equal(await find(".flow-edge").count(),4);
+  assert.equal(await find(".flow-edge[data-from='3']").count(),0);
+  await find(".flow-node.decision").click();
+  assert.equal(await find(".flow-info p").textContent(),"检查 <b>标题</b>");
+  assert.equal(await find(".flow-info p b").count(),0);
+  assert.equal(await find(".flow-edge.current").count(),2);
+  await find("[data-expand-flow]").click();
+  assert.equal(await find("#flow-dialog[open] .flow-node").count(),5);
+  const zoom=await find("[data-zoom=fit]").textContent();
+  await find("[data-zoom=in]").click();
+  assert.notEqual(await find("[data-zoom=fit]").textContent(),zoom);
+  await find("[data-zoom=fit]").click();
+  assert.equal(await find("[data-zoom=fit]").textContent(),zoom);
+  await find("[data-go-step='3']").click();
+  assert.equal(await find(".flow-node.failure").getAttribute("aria-pressed"),"true");
+  await page.keyboard.press("Escape");
+  await find("#flow-slot .flow-node.failure").waitFor();
+  assert.equal(await attr("selected"),"flow:0");
+  await find(".flow-node.decision").press("Enter");
+  await find("[data-go-step='4']").click();
+  await find(".flow-targets button").click();
+  assert.equal(await attr("selected"),"table:notes");
+  await find("[data-back]").click();
+  assert.equal(await find(".flow-info strong").textContent(),"写入笔记");
+  await find("[data-expand-flow]").click();
+  await find(".flow-site").click();
+  assert.equal(await find(".code-site.matched button").getAttribute("data-copy-site"),"api.py:8");
+  assert.equal(await find("#flow-dialog[open]").count(),0);
   await search("Notebook.get_page");
   assert.equal(await attr("selected"),"local:book");
   assert.equal(await attr("edges"),"0");
@@ -284,6 +324,14 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".code-site a").count(),0);
   await find("[data-copy-site]").first().click();
   assert.equal(await find(".code-site input").inputValue(),"api.py:8");
+  await search("循环示例");
+  await find("[data-expand-flow]").click();
+  assert.equal(await find(".flow-edge.loop[data-to='1']").count(),1);
+  await find("[data-step='2']").click();
+  await find("[data-go-step='1']").click();
+  assert.equal(await find(".flow-info strong").textContent(),"检查");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await find("[data-close-flow]").click();
   await search("Notebook");
   assert.equal(await find(".methods .class-member").count(),2);
   await find(".attributes .class-member").click();
@@ -302,7 +350,7 @@ async function exercise(browser,{url,offline}){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("3D, room navigation, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

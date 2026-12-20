@@ -8,6 +8,7 @@ let inside=null;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
 const tones={api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
+  flow:"M8 2h8v5H8z M2 17h8v5H2z M14 17h8v5h-8z M12 7v5M6 17v-5h12v5",
   cube:"M12 2 22 7v10l-10 5L2 17V7Z M2 7l10 5 10-5M12 12v10M7 4.5l10 5",
   table:"M3 4h18v16H3z M3 9h18M3 14h18M10 9v11",
   search:"M20.5 20.5 16 16 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",
@@ -33,6 +34,7 @@ const at=e=>esc(e.file)+(e.line?":"+e.line:"");
 const inspector=createInspector(esc,at);
 const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
+const flowView=createFlowView(esc,icon);
 let classFocus={},memberTargets;
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
@@ -143,9 +145,8 @@ function detail(n){
   const alert=conflicts.filter(e=>e.source===n.id||e.target===n.id).map(e=>conflictCard(e,true)).join("");
   const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${n.ai?(n.classes?"包的用途":"AI 解释"):"包说明"}</h2>
     <p>${esc(what)}</p><h3>在本项目中</h3><p>${esc(role)}</p></div>`:"";
-  const process=n.kind==="flow"?`<div class="block"><h2 class="row ai">${icon("ai")}业务流程</h2><p>${esc(n.summary)}</p>
-    <ol>${n.evidence.map(s=>`<li>${esc(s.role)}<small class="source">${at(s)}</small></li>`).join("")}</ol></div>`:"";
-  return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":"cube")}</div>
+  const process=n.kind==="flow"?'<div class="block" id="flow-slot"></div>':"";
+  return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":n.kind==="flow"?"flow":"cube")}</div>
     <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:n.classes?n.id.slice(6):summary(n))}</div></div></div>
     <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${is3d&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
     ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes):""}${n.handle?inspector.handleInfo(n):""}
@@ -208,6 +209,7 @@ function inspect(keepScroll=false){
   panel.innerHTML=(view==="overview"?"":heading)+html;
   memberCaption();
   inspector.bind(panel,byId.get(selected));
+  flowView.bind(panel,byId.get(selected),byId);
   if(!keepScroll)aside.scrollTop=0;
 }
 function closePop(){$("pop").hidden=true}
@@ -281,7 +283,7 @@ function search(){
   const all=pkgs();
   const filtered=all.filter(n=>[
     n.name,n.id,n.room,n.api?.handler,n.handle?.handler,n.handle?.type,n.handle?.value,
-    ...(n.handle?.parameters||[]),...(n.evidence||[]).flatMap(e=>[e.file,e.role]),
+    ...(n.handle?.parameters||[]),...(n.evidence||[]).flatMap(e=>[e.file,e.role,e.title]),
     ...(n.files||[]),...n.declarations.map(d=>d.file),...links.get(n.id).used.map(e=>e.file)
   ].some(t=>t?.toLowerCase().includes(q)));
   $("pop").innerHTML=classView.search(all,q)+filtered.map(n=>row(n,summary(n))).join("")||"<p>未找到匹配项</p>";
@@ -362,6 +364,7 @@ document.addEventListener("click",evt=>{
   }
 });
 document.addEventListener("keydown",evt=>{
+  if($("flow-dialog").open)return;
   if(evt.key==="Escape"){$("query").value="";$("query").blur();if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
   if(evt.key==="/"&&!evt.target.matches("input,textarea,select")){evt.preventDefault();$("query").focus()}
   if(evt.key==="Enter"&&document.activeElement===$("query"))$("pop").querySelector("[data-pick]")?.click();

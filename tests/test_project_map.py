@@ -14,6 +14,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+from pm_arch import chart_steps
 from pm_graph import annotate, explain_inputs, graph
 from project_map import Snapshot, coverage, export, github_source, make_server, render
 
@@ -400,6 +401,54 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
         annotate(changed, notes)
         self.assertEqual(coverage(changed)["flows"], 0)
         self.assertEqual(len(coverage(changed)["missing"]), 2)
+
+    def test_legacy_flow_follows_order_without_guessing_branches(self):
+        steps = [dict(file="f", line=1, text="是否重复？"), dict(file="f", line=2, text="检查")]
+        chart = chart_steps(steps, {"f": 2})
+        self.assertEqual(chart[0]["next"], [{"to": 2, "label": ""}])
+        self.assertEqual(chart[1]["next"], [])
+        self.assertEqual(chart[0]["title"], steps[0]["text"])
+        self.assertNotIn("next", steps[0])
+
+    def test_flow_branches_join_and_retry_without_changing_package_graph(self):
+        self.save("app.py", "def send():\n    pass")
+        data = graph(self.root)
+        step = dict(file="app.py", line=1, text="发送消息")
+        steps = [
+            dict(step, title="缓存命中？", next=[dict(to=2, label="命中"), dict(to=3, label="未命中")]),
+            dict(step, next=[dict(to=4)]), step,
+            dict(step, next=[dict(to=1, label="重试"), dict(to=5, label="成功"), dict(to=6, label="失败")]),
+            dict(step, next=[], outcome="success"), dict(step, outcome="failure")]
+        flow = dict(room="通知", name="发送", summary="按需查询", steps=steps)
+        annotate(data, dict(architecture=data["architecture"]["stamp"], business=[flow]))
+        self.assertEqual(data["edges"], [])
+        result = data["nodes"][-1]["evidence"]
+        self.assertEqual(result[1]["next"], result[2]["next"])
+        self.assertEqual(result[3]["next"], steps[3]["next"])
+        self.assertFalse(result[4]["next"])
+        self.assertEqual([s["outcome"] for s in result[-2:]], ["success", "failure"])
+
+    def test_flow_rejects_invalid_paths_before_attaching_any_edges(self):
+        self.save("app.py", "pass")
+        data = graph(self.root)
+        step = dict(file="app.py", line=1, text="发送", links=["local:app"])
+        flow = dict(room="通知", name="发送", summary="提交消息", steps=[step])
+        invalid = [
+            {"next": []}, {"next": None}, {"next": [1]}, {"title": " "}, {"outcome": "success"},
+        ]
+        invalid.extend({"next": [dict(to=n)]} for n in (0, 1, 4, "2", True))
+        invalid.extend([
+            {"next": [dict(to=2, label="有"), dict(to=2, label="无")]},
+            {"next": [dict(to=2, label="有"), dict(to=3, label=" 有 ")]},
+            {"next": [dict(to=2), dict(to=3, label="无")]},
+            {"next": [dict(to=2, label=42)]},
+        ])
+        for bad in invalid:
+            other = dict(flow, steps=[dict(step, **bad), step, step])
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                annotate(data, dict(architecture=data["architecture"]["stamp"], business=[flow, other]))
+            self.assertEqual(data["edges"], [])
+            self.assertEqual(coverage(data)["flows"], 0)
 
     def test_html_is_self_contained_and_does_not_overwrite_user_html(self):
         self.save("app.py", "import os")

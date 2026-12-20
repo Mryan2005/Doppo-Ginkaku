@@ -15,6 +15,8 @@ try:
     from pm_packages import Version
     from pm_reading import catalog, read_project
     from pm_search import FIELDS, GROUPS
+    from pm_context import add_context, change_context
+    from pm_workspace import workspace
 except ModuleNotFoundError as exc:
     if exc.name == "packaging":
         sys.exit("Install project-map/scripts/requirements-map.txt for the Python map scanner.")
@@ -183,6 +185,7 @@ def main():
                      help="allow metadata lookup only for this exact public release; repeatable")
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
     actions = cli.add_subparsers(dest="command", required=True)
+    add_context(actions)
     check = actions.add_parser("check", help="check explanation coverage and report conflicts")
     check.add_argument("--summary", action="store_true", help="only show counts, including missing explanations")
     read = actions.add_parser("read", help="page through entry points, search or read one object's evidence")
@@ -212,8 +215,12 @@ def main():
         read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
         root = args.project.expanduser().resolve()
+        if args.command == "context":
+            pin, paths = workspace(root, args.file)
         snapshot = Snapshot(root, set(args.pypi), args.notes)
-        if args.command == "scan":
+        if args.command == "context":
+            print(json.dumps(change_context(root, snapshot.data, args, pin, paths), ensure_ascii=False))
+        elif args.command == "scan":
             print(json.dumps(snapshot.data, ensure_ascii=False))
         elif args.command == "check":
             report = coverage(snapshot.data)

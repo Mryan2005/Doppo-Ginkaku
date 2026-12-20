@@ -9,6 +9,7 @@ import sys
 from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
+from project_context import read_context
 from project_state import project_directory
 from review_io import has_text_fields
 
@@ -95,6 +96,7 @@ def main():
     update = commands.add_parser("update")
     update.add_argument("task")
     update.add_argument("revision", type=int)
+    update.add_argument("--context", type=Path, help="project-map context --stage wish, stored separately from user items")
     args = parser.parse_args()
     try:
         if args.command == "new":
@@ -110,6 +112,8 @@ def main():
                     raise ValueError("checkpoint changed; read the latest revision before updating")
                 changes = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
                 apply_changes(checkpoint, changes)
+                if args.context:
+                    checkpoint["wish_context"] = read_context(args.project, args.context, "wish")
                 checkpoint["revision"] += 1
                 write_checkpoint(directory, checkpoint)
         print(json.dumps(checkpoint, ensure_ascii=False))

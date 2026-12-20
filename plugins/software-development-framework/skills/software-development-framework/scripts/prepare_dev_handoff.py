@@ -9,6 +9,7 @@ import sys
 from design_intake import read_checkpoint, task_directory, validate_checkpoint
 from design_receipts import verify_design_evidence
 from dev_handoff import handoff_task, load_handoff
+from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot
 from review_io import digest
 from syntax_options import DETAIL_CHECKS
@@ -29,6 +30,7 @@ def seal(args):
         raise ValueError("record the designer and the project's development authorization reference")
     if len({args.designer, syntax["review_thread"], logic["review_thread"]}) != 3:
         raise ValueError("design and its reviews need separate agent sessions")
+    check_project_context(args.project, packet)
     if args.task:
         checkpoint = read_checkpoint(task_directory(args.project, args.task))
         validate_checkpoint(packet, checkpoint, complete=True)
@@ -51,6 +53,7 @@ def seal(args):
 def verify(args):
     handoff, _, packet = load_handoff(args.handoff, args.expected, args.developer)
     approved_test_snapshot(packet)
+    check_project_context(args.project, packet)
     task = handoff_task(handoff, args.task)
     if task:
         if args.project is None:
@@ -81,8 +84,8 @@ def main():
     check.add_argument("--expected", required=True, help="SHA-256 of the sealed handoff supplied by the coordinator")
     check.add_argument("--developer", required=True, help="actual development agent session or thread ID")
     args = cli.parse_args()
-    if args.action == "seal" and (args.project is None) != (args.task is None):
-        cli.error("--project and --task must be supplied together when sealing")
+    if args.task and args.project is None:
+        cli.error("--task requires --project")
     try:
         handoff = seal(args) if args.action == "seal" else verify(args)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

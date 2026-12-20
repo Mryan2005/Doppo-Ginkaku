@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -125,6 +126,34 @@ class DevelopmentModes(unittest.TestCase):
         self.assertNotIn("unpublished_boundary", json.dumps([result, self.reviews]))
         for role in ("tester", "designer", "reader", "developer"):
             self.assertEqual(self.run_holdout(reviewer=role)["verdict"], "blocked")
+
+    def test_verify_full_delivery_requires_bound_hidden_results_and_distinct_roles(self):
+        self.holdout()
+        root = self.project.parent
+        mapping, report = root / "map.json", root / "public.xml"
+        store_json(mapping, {"R1": {"basic": ["public"]}})
+        check = ("from orders import count; import pathlib,sys; assert count(2)==2; "
+                 "pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"public\"/></testsuite>')")
+        evidence = subprocess.check_output([
+            sys.executable, "-B", SCRIPTS / "verify_dev_coverage.py", "--project", self.project,
+            "--map", mapping, "--keep-junit", report, "--requirement", "R1", "--snapshot", "orders.py",
+            *self.rigorous[2:], "--", sys.executable, "-B", "-c", check, "{junit}"])
+        self.packet.update(mode="rigorous", acceptance=json.loads(evidence))
+        receipt = self.run_holdout()
+        verdict = root / "verdict.json"
+
+        def audit(result):
+            store_json(verdict, result)
+            run = subprocess.run([sys.executable, "-B", SCRIPTS / "verify_delivery.py", "--project", self.project,
+                                  "--map", mapping, "--junit", report, "--packet", self.review_file,
+                                  "--review", verdict, *self.rigorous], capture_output=True)
+            return json.loads(run.stdout)
+
+        result = audit(receipt)
+        self.assertEqual(result["verdict"], "pass", result)
+        self.assertEqual(audit(dict(receipt, hidden={}))["verdict"], "blocked")
+        receipt["reviews"]["requirements"]["review_thread"] = "tester"
+        self.assertEqual(audit(receipt)["verdict"], "blocked")
 
     def test_sealed_rigorous_handoff_cannot_silently_downgrade(self):
         self.holdout()

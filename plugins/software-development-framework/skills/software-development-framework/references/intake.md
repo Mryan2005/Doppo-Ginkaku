@@ -9,6 +9,8 @@
 
 ## 愿望初稿
 
+先按[项目地图的愿望阶段](project-context.md)核对项目已有能力、实际入口和约束。将现状依据与用户原句分开，记录项目修订和要在设计中核实的缺口。
+
 `/wish` 写清谁遇到了什么问题、期望结果、范围、排除项和待确认项。用一两个可观察的成功场景说明目标。只追问会改变目标、主要场景或范围的问题。保留影响结果的原话，如「按现有顺序」，将实现细节和影响留给设计。
 
 涉及界面时保留用户的风格、模式、适用页面和例外。按[项目主题](design-theme.md)只读查看偏好，未定方向可给简短建议，区分用户已确认项与建议。只要求初稿时不展开完整配置或更改默认值。
@@ -30,6 +32,8 @@ python3 "$INTAKE" --project /path/to/project update "$TASK" 0 <<'JSON'
 ]
 JSON
 ```
+
+已有愿望地图时，在 `update "$TASK" 0` 后追加 `--context "$WISH_CONTEXT"`，传入 `context --stage wish` 的 JSON。清单仅另存 `wish_context` 版本和额外文件路径，后续更新默认保留。恢复或设计时若版本不同，先重查受影响的现状，保留用户要求。
 
 `new` 返回 `task` 和修订号 `revision`。每次 `update` 提交预期修订号和本轮改动列表。已有条目的改动带 `id`，新条目由脚本分配。状态使用 `confirmed`、`pending`、`deferred` 或 `excluded`。脚本在 Codex 本地状态目录的 `software-development-framework/intake/` 保存并回读修订。遇到版本冲突先读取最新版本，再对照当前答案更新。
 

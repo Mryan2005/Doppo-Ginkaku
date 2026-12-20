@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from xml.etree.ElementTree import ParseError
 
 from design_intake import read_checkpoint, task_directory, validate_checkpoint
 from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
 from review_io import digest
@@ -123,6 +125,8 @@ def parse_args():
     cli.add_argument("--map", type=Path, required=True, help="JSON map from requirement IDs to JUnit selectors")
     cli.add_argument("--design", type=Path, help="approved design review packet with the original coverage map")
     add_handoff_options(cli)
+    cli.add_argument("--keep-junit", type=Path, help="save the original public report at a new path outside the project")
+    cli.add_argument("--context", type=Path, help="current project-map context --stage verify output")
     cli.add_argument("--snapshot", action="append", default=[], help="project-relative source, fixture, or test file covered by this run")
     cli.add_argument("--task", help="existing Framework intake task UUID")
     cli.add_argument("--requirement", action="append", default=[], help="limit this check to a specific requirement ID")
@@ -132,6 +136,8 @@ def parse_args():
         args.command = args.command[1:]
     if not args.command or not any("{junit}" in argument for argument in args.command[1:]):
         cli.error("provide the project test command and its {junit} output argument after --")
+    if args.keep_junit and (args.keep_junit.exists() or args.keep_junit.resolve().is_relative_to(args.project.resolve())):
+        cli.error("--keep-junit needs an unused path outside the project")
     check_handoff_options(cli, args)
     return args
 
@@ -161,6 +167,8 @@ def read_approval(args, receipt):
 
 
 def prepare_acceptance(args, receipt):
+    if args.context:
+        receipt["project_context"] = read_context(args.project, args.context, "verify")
     mapping_bytes = args.map.read_bytes()
     mapping = json.loads(mapping_bytes.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     receipt["mapping_sha256"] = digest(mapping_bytes)
@@ -200,12 +208,12 @@ def prepare_acceptance(args, receipt):
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 
-def run_tests(project, command, receipt, *, private=False):
+def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None):
     receipt["command_sha256"] = digest(json.dumps(command, separators=(",", ":")).encode())
     with TemporaryDirectory(prefix="framework-acceptance-") as scratch:
         report = Path(scratch) / "acceptance.xml"
         invoked = [argument.replace("{junit}", str(report)) for argument in command]
-        process = subprocess.run(invoked, cwd=project, check=False,
+        process = subprocess.run(invoked, cwd=project, check=False, timeout=timeout,
                                  stdout=subprocess.DEVNULL if private else sys.stderr,
                                  stderr=subprocess.DEVNULL if private else None)
         receipt["test_exit_code"] = process.returncode
@@ -213,6 +221,10 @@ def run_tests(project, command, receipt, *, private=False):
             receipt["diagnostic"] = "test command did not produce a JUnit report"
             return {}, False
         report_bytes = report.read_bytes()
+        if keep_junit is not None and not private:
+            fd = os.open(keep_junit, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(report_bytes)
         results, suite_failed, receipt["assertion_failures"] = read_results(report_bytes)
         receipt["junit_sha256"] = digest(report_bytes)
         return results, suite_failed
@@ -238,9 +250,10 @@ def main():
     receipt = {"status": "incomplete", "test_exit_code": None, "requirements": {}}
     try:
         plan = prepare_acceptance(args, receipt)
-        results, suite_failed = run_tests(args.project, args.command, receipt)
+        results, suite_failed = run_tests(args.project, args.command, receipt, keep_junit=args.keep_junit)
         if plan.snapshot is not None:
             check_snapshot(args.project, plan.snapshot)
+        check_project_context(args.project, receipt)
         summarize_acceptance(plan, results, suite_failed, receipt)
     except (OSError, ValueError, ParseError) as error:
         receipt["diagnostic"] = str(error)

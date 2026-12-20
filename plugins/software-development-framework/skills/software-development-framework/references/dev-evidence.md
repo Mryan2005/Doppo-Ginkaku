@@ -12,12 +12,14 @@
 例如从项目根目录运行，`SCRIPTS` 为脚本目录的绝对路径。
 
 ```sh
-python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map "$MAP" \
+python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map "$MAP" --keep-junit "$JUNIT" \
   --snapshot orders.py --snapshot tests/test_orders.py -- \
   python3 -m pytest --junitxml={junit} tests/test_orders.py
 ```
 
+- `--keep-junit` 将原始公开报告保存在项目外的新文件，供 `/verify` 重算。选择私有临时目录，不提交可能含敏感信息的测试日志。
 - `--task` 默认覆盖最新清单。限定范围或没有清单时，逐个传 `--requirement R001` 等稳定 ID，映射只列该范围。保留排除、延期项，范围内未决项阻塞验收。
+- 有[项目地图](project-context.md)时追加 `--context "$CURRENT_CONTEXT"`，取编辑后 `context --stage verify` 的 JSON。测试和评审都会复核本次源码版本。
 - `--snapshot` 逐个列出相关实现、测试、配置与夹具，包括本轮直接复用且影响结果的项目源码，即使该文件没有改动。获批验收文件自动纳入。工具替换 `{junit}` 并记录报告和文件指纹。检查回执的 `scope` 和 `status`。漏测、跳过、歧义、未知或失败均不能计为通过。
 
 ### 核验修复
@@ -31,15 +33,15 @@ python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" 
 
 ## 提交评审
 
-将下表材料汇入一个 JSON。只交原始证据，不附实现者结论或其他评语。Standard 启动一位独立需求验收员。已知开发会话时用 `--developer` 传入实际标识以比对。使用交接包时改为追加[交接参数](handoff.md#开发验收与评审)。没有验收快照时省略 `--base` 并提供真实差异。
+将下表材料汇入一个 JSON。只交原始证据，不附实现者结论或其他评语。Standard 启动一位独立需求验收员。用 `--developer` 传入开发会话实际标识，保留回执供[完整核验](verify.md)。使用交接包时改为追加[交接参数](handoff.md#开发验收与评审)。没有验收快照时省略 `--base` 并提供真实差异。
 
 ```sh
-python3 "$SCRIPTS/review_dev_change.py" --mode standard --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
+python3 "$SCRIPTS/review_dev_change.py" --mode standard --developer "$DEV_SESSION" --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
 ```
 
 | 字段 | 本轮证据 |
 | --- | --- |
-| `mode` | 选填。填写时须与命令、验收回执和封存模式一致，使用 `standard` 或 `rigorous`。 |
+| `mode` | 完成核验时必填。与命令、验收回执和封存模式一致，评审使用 `standard` 或 `rigorous`。 |
 | `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。 |
 | `diff` | `--base` 自动读取快照内的实际差异，包括未跟踪文件。直接提供真实差异时省略 `--base`。验证已有行为可传空字符串并附源码依据。 |
 | `evidence` | 含 `source` 与 `text` 的摘录数组。列明命令或操作、可定位的结果及改动的断言。涉及复用时附设计依据、共享实现与调用点的必要摘录，尤其是差异中看不到的代码。 |

@@ -10,10 +10,12 @@ import sys
 
 from design_intake import read_checkpoint, task_directory
 from dev_handoff import add_handoff_options, check_handoff_options, load_handoff
+from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
 from dev_hidden import check_suite, run_hidden
 from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source
 from review_session import AGENTS, run_reviewer
+from verify_dev_coverage import unique_keys
 
 
 ROLES = {
@@ -131,6 +133,7 @@ def check_current_evidence(args, packet):
     project = args.project
     if ("snapshot" in acceptance or "task" in acceptance) and project is None:
         raise ValueError("provide --project to verify the current acceptance evidence")
+    check_project_context(project, acceptance)
     if "snapshot" in acceptance:
         check_snapshot(project, acceptance["snapshot"])
     elif any("tests" in row for row in acceptance["requirements"].values() if isinstance(row, dict)):
@@ -229,12 +232,14 @@ def main():
     receipt = {"verdict": "blocked", "sha256": None, "diff_sha256": None, "reviews": {}, "diagnostics": []}
     if args.mode:
         receipt["mode"] = args.mode
+    if args.developer:
+        receipt["developer"] = args.developer
     try:
         if args.mode != "rigorous" and any((args.hidden_suite, args.hidden_sha256, args.hidden_command is not None)):
             raise ValueError("hidden testing requires --mode rigorous")
         raw = read_source(args.file)
         receipt["sha256"] = digest(raw)
-        packet = json.loads(raw.decode("utf-8-sig"))
+        packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
         if isinstance(packet, dict) and "mode" in packet and str(packet["mode"]).lower() != args.mode:
             raise ValueError("review packet mode does not match --mode")
         if args.base and isinstance(packet, dict):

@@ -8,6 +8,7 @@ import sys
 
 from design_intake import read_checkpoint, task_directory, validate_checkpoint
 from design_receipts import verify_design_evidence
+from project_context import check_project_context
 from review_io import read_source
 from syntax_options import add_syntax_options, syntax_checks
 
@@ -25,8 +26,8 @@ def main():
     add_syntax_options(cli, allow_native=True)
     cli.add_argument("--scope", choices=("section", "complete"), default="complete")
     args = cli.parse_args()
-    if (args.project is None) != (args.task is None):
-        cli.error("--project and --task must be supplied together")
+    if args.task and args.project is None:
+        cli.error("--task requires --project")
     if args.scope == "section" and args.task is None:
         cli.error("section verification needs --project and --task")
     if args.artifact and args.artifact_receipts:
@@ -40,6 +41,7 @@ def main():
         logic = json.loads(args.logic_receipt.read_bytes())
         syntax = json.loads(args.syntax_receipt.read_bytes())
         artifact_receipts = json.loads(args.artifact_receipts.read_bytes()) if args.artifact_receipts else None
+        check_project_context(args.project, packet)
         if args.task is not None:
             checkpoint = read_checkpoint(task_directory(args.project, args.task))
             validate_checkpoint(packet, checkpoint, args.scope == "complete")

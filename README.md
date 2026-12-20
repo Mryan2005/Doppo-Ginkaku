@@ -8,6 +8,7 @@
 | --- | --- |
 | [Wiki 首页](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki) | Framework 概览和文档目录。 |
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
+| [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 查漏项，用 `/eval` 比较相同任务在启用插件前后的结果。 |
 | [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 按业务问题读懂大型 Python 项目，沿流程图追到接口、类、表和源码位置。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
@@ -60,11 +61,23 @@ codex plugin add software-development-framework@mryan2005-framework
 
 Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Rigorous 将测试用例与开发会话隔离，再由需求和源码两位评审员独立核对。自动模式发现影响扩大时会升档。手动选择优先，仍遵守项目已有审批和必检要求。[选择规则、例子与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Modes)
 
+### 核验需求与评估准确率
+
+在 Codex 中向 `$software-development-framework` 发出请求。以下命令由 Skill 解释。
+
+```text
+/verify 逐条核对刚才的词典需求，列出实际操作、结果和漏测项
+/eval 用词典联想样例对比原生 Codex 和启用本插件后的准确率
+```
+
+- [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 从原始请求或完整需求清单出发，复核本轮代码、测试报告和对应模式的独立验收。局部测试通过不会自动变成整个任务完成。单独核验不改实现。
+- [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 在独立工作区使用相同需求、起始代码、模型、预算和评分用例，统计需求通过率、整题通过率和相差的百分点。可从[词典样例](benchmarks/dictionary)开始。缺少有效配对时不报提升数字。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
+
 ### 开始设计
 
 用 `/wish` 形成愿望初稿，明确目标、范围和待确认项。用 `/design` 细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
 
-`/design` 先查已有实现和测试，在设计小节标明复用位置或新增理由。`/dev` 复核实际调用链，验证新功能和受影响的旧入口。相同业务规则尽量只维护一处，副作用或职责不同的部分保持独立。
+[项目地图](plugins/software-development-framework/skills/software-development-framework/references/project-context.md)贯穿开发。`/wish` 定位已有能力，`/design` 把入口、复用位置、调用方和回归范围关联到需求，`/dev` 动手前复核源码版本和真实调用链，`/verify` 根据最终差异回查受影响的旧入口。Quick 只取摘要。日常开发无需生成 3D 网页。静态索引未覆盖的部分由源码、配置和实际测试补证。
 
 保存设计前核对需求覆盖，并通过独立语法与逻辑审查。检查入口需要 Python 3.10 或以上，SQL 检查另需安装随 Skill 提供的依赖，独立审查需要可运行且能登录的 Codex CLI。[独立审查与环境要求](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md)
 

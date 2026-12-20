@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Audit the entire request against current acceptance evidence and mode-specific reviews."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import sys
+from xml.etree.ElementTree import ParseError
+
+from design_intake import STATUSES, read_checkpoint, task_directory, validate_checkpoint
+from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from dev_junit import read_results
+from dev_snapshot import tracked_change
+from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
+                               validate_changes)
+from review_io import digest, emit_verdict, has_text_fields, nonempty
+from review_session import validated_verdict
+from verify_dev_coverage import prepare_acceptance, summarize_acceptance, unique_keys
+
+
+def fingerprint(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+
+def authoritative_items(args, acceptance):
+    task, approved = args.task, None
+    if args.handoff:
+        handoff, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
+        task = handoff_task(handoff, task)
+        if "project_context" in approved and "project_context" not in acceptance:
+            raise ValueError("capture the post-edit project context for this mapped handoff")
+    if task:
+        current = read_checkpoint(task_directory(args.project, task))
+        if acceptance.get("task") != task or acceptance.get("intake_revision") != current["revision"]:
+            raise ValueError("rerun acceptance against the latest full intake")
+        if approved:
+            validate_checkpoint(approved, current, complete=True)
+        items = current["items"]
+    elif approved:
+        items = approved["requirements"]
+    elif args.requirements:
+        items = json.loads(args.requirements.read_bytes(), object_pairs_hook=unique_keys)
+    else:
+        raise ValueError("provide the original --task, --handoff or a separate full --requirements list")
+    if acceptance.get("task") and not task:
+        raise ValueError("use the original --task to verify the complete intake")
+    if (not isinstance(items, list) or not items
+            or any(not has_text_fields(item, "id", "source", "text", "status")
+                   or item["status"] not in STATUSES for item in items)
+            or len({item["id"] for item in items}) != len(items)):
+        raise ValueError("expected a nonempty original checklist with unique IDs and statuses")
+    return items
+
+
+def replay_public(args, acceptance, confirmed):
+    """Reconstruct every automated result from the original report, map and current sources."""
+    if not args.junit or not args.map:
+        raise ValueError("provide the original --junit and --map for executable acceptance")
+    raw = args.junit.read_bytes()
+    if digest(raw) != acceptance.get("junit_sha256") or not fingerprint(acceptance.get("command_sha256")):
+        raise ValueError("JUnit report or command fingerprint differs from acceptance")
+    replay = {"status": "incomplete", "test_exit_code": acceptance.get("test_exit_code")}
+    options = argparse.Namespace(**vars(args), snapshot=list(acceptance["snapshot"]),
+                                 context=None, requirement=[] if acceptance.get("task") else sorted(confirmed))
+    plan = prepare_acceptance(options, replay)
+    results, failed, _ = read_results(raw)
+    summarize_acceptance(plan, results, failed, replay)
+    if replay["status"] != "passed" or any(acceptance.get(k) != value for k, value in replay.items()):
+        raise ValueError("current requirements, mapping, snapshot and JUnit results do not reproduce the receipt")
+
+
+def audit_review(args, packet, packet_sha, handoff):
+    if args.mode == "quick":
+        if args.review:
+            raise ValueError("use the original reviewed mode")
+        return {}
+    if not args.review or not nonempty(args.developer):
+        raise ValueError("independent review receipt and developer session are required")
+    review = json.loads(args.review.read_bytes(), object_pairs_hook=unique_keys)
+    if (review.get("mode") != args.mode or review.get("sha256") != packet_sha
+            or review.get("verdict") != "pass" or review.get("diagnostics") != []
+            or review.get("developer") != args.developer):
+        raise ValueError("expected a passing review of this exact packet, developer and mode")
+    if "base_revision" in review:
+        _, diff = tracked_change(args.project, review["base_revision"], packet["acceptance"]["snapshot"])
+    else:
+        diff = packet["diff"]
+    if digest(diff.encode()) != review.get("diff_sha256"):
+        raise ValueError("diff differs from the independent review")
+    participants = {args.developer}
+    if handoff:
+        participants.update([handoff["designer"], *handoff.get("design_reviews", {}).values()])
+    roles = {"requirements"}
+    if args.mode == "rigorous":
+        roles.add("code")
+        held = review.get("hidden", {})
+        if (not handoff or len(participants) != 4 or not handoff.get("authorization_reference")
+                or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
+                or not nonempty(held.get("author")) or held["author"] in participants
+                or held.get("status") != "passed" or held.get("test_exit_code") != 0
+                or not fingerprint(held.get("junit_sha256")) or not fingerprint(held.get("suite_sha256"))
+                or not held.get("total") or held.get("passed") != held["total"]
+                or held.get("outcomes") != {"passed": held["total"]}
+                or not held.get("requirements") or not set(held["requirements"]) <= {r["id"] for r in packet["requirements"]}):
+            raise ValueError("Rigorous needs authorized design and passing independent hidden tests")
+        participants.add(held["author"])
+    if set(review.get("reviews", {})) != roles:
+        raise ValueError("missing independent review role")
+    for role, result in review["reviews"].items():
+        thread = result.get("review_thread")
+        verdict = validated_verdict({k: result.get(k) for k in ("verdict", "diagnostics")})
+        if verdict != "pass" or not nonempty(thread) or thread in participants:
+            raise ValueError(f"{role}: expected a passing independent session")
+        participants.add(thread)
+    return {role: result["review_thread"] for role, result in review["reviews"].items()}
+
+
+def audit(args, report):
+    raw = args.packet.read_bytes()
+    packet = json.loads(raw, object_pairs_hook=unique_keys)
+    if packet.get("mode") != args.mode:
+        raise ValueError("declare the original delivery mode in the packet and --mode")
+    acceptance = packet["acceptance"]
+    items = authoritative_items(args, acceptance)
+    report["sha256"] = digest(raw)
+    observed = acceptance["requirements"]
+    check_requirement_text(packet["requirements"], items, "complete request")
+    rows = report["requirements"]
+    problems = report["diagnostics"]
+    for item in items:
+        key, state = item["id"], item["status"]
+        row = observed.get(key, {})
+        if state == "confirmed":
+            state = row.get("status", "unverified")
+            if state != "failed" and list(observation_errors(key, row, packet.get("design_sha256"))):
+                state = "unverified"
+        rows[key] = {"status": state, "source": item["source"], "text": item["text"]}
+        if item["status"] == "confirmed":
+            if "tests" in row:
+                rows[key]["tests"] = row["tests"]
+            elif state == "passed":
+                if not has_text_fields(row, "action", "expected", "actual", "evidence"):
+                    problems.append(f"{key}: record action, expected, actual and observation evidence")
+                rows[key]["observation"] = {k: row.get(k) for k in ("action", "expected", "actual", "evidence")}
+        if state in ("unverified", "pending", "failed"):
+            problems.append(f"{key}: {state}")
+    confirmed = {item["id"] for item in items if item["status"] == "confirmed"}
+    report["confirmed"] = len(confirmed)
+    report["counts"] = Counter(row["status"] for row in rows.values())
+    if not confirmed or {item["id"] for item in packet["requirements"]} != confirmed:
+        problems.append("review must cover every confirmed requirement")
+    if set(observed) - rows.keys() or any(
+        key in observed and key not in confirmed and observed[key]["status"] != row["status"]
+        for key, row in rows.items()
+    ):
+        problems.append("acceptance scope differs from the original checklist")
+    # --base packets may omit the diff, which is reconstructed from the receipt below.
+    if "diff" not in packet and args.review:
+        if not json.loads(args.review.read_bytes(), object_pairs_hook=unique_keys).get("base_revision"):
+            raise ValueError("missing reviewed diff")
+        packet["diff"] = ""
+    problems.extend(validate_changes(packet))
+    if not acceptance.get("snapshot"):
+        problems.append("capture current source, dependencies and test files with --snapshot")
+    if problems:
+        if report["counts"]["failed"]:
+            report["verdict"] = "fail"
+        return
+    if any("tests" in row for row in observed.values()) or args.junit or args.map or "junit_sha256" in acceptance:
+        if acceptance.get("test_exit_code") != 0:
+            raise ValueError("expected a successful public test command")
+        replay_public(args, acceptance, confirmed)
+    handoff = check_current_evidence(args, packet)
+    report["reviews"] = audit_review(args, packet, report["sha256"], handoff)
+    report["verdict"] = "pass"
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--project", type=Path, required=True)
+    cli.add_argument("--mode", type=str.lower, choices=("quick", "standard", "rigorous"), required=True)
+    cli.add_argument("--packet", type=Path, required=True, help="exact implementation review packet")
+    cli.add_argument("--junit", type=Path, help="raw public report saved with --keep-junit")
+    cli.add_argument("--map", type=Path, help="same acceptance selector mapping")
+    cli.add_argument("--design", type=Path, help="same approved packet if acceptance used --design")
+    cli.add_argument("--review", type=Path, help="review_dev_change.py receipt")
+    cli.add_argument("--task", help="original intake task UUID")
+    cli.add_argument("--requirements", type=Path, help="original full checklist for a standalone task")
+    add_handoff_options(cli)
+    args = cli.parse_args()
+    check_handoff_options(cli, args)
+    if args.requirements and (args.task or args.handoff):
+        cli.error("use --requirements only without --task or --handoff")
+    report = dict(verdict="blocked", mode=args.mode, requirements={}, diagnostics=[])
+    try:
+        audit(args, report)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ParseError) as error:
+        report["diagnostics"].append(str(error))
+    return emit_verdict(report)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

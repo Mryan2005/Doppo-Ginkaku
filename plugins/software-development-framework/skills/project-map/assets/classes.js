@@ -4,7 +4,9 @@ function classTag(n){
 }
 
 function createClassView(esc,icon){
-  function usageGroup(item,kind,title){
+  const usageNames={call:"直接调用者",reference:"回调或函数引用",read:"读取",write:"写入",mutate:"修改内容"};
+  function usageGroup(item,kind,page=0){
+    const title=usageNames[kind];
     const groups=new Map(),files=new Map();
     for(const use of item.uses){
       if(use.kind!==kind)continue;
@@ -17,7 +19,16 @@ function createClassView(esc,icon){
       groups.get(key).push(use);
     }
     if(!groups.size)return "";
-    const rows=[...groups.values()].map(sites=>{
+    const size=48;
+    let offset=0;
+    const subset=[];
+    for(const sites of groups.values()){
+      const start=page*size-offset;
+      if(start<sites.length&&start+size>0)subset.push(sites.slice(Math.max(0,start),start+size));
+      offset+=sites.length;
+    }
+    const controls=pageControls(icon,page,Math.ceil(offset/size),"use-page");
+    const rows=subset.map(sites=>{
       const {who,file,callerId}=sites[0];
       const name=files.get(who).size>1?file:file.split("/").pop();
       const target=callerId?`data-caller="${esc(callerId)}"`:`data-jump-site="${esc(file+":"+sites[0].line)}"`;
@@ -27,14 +38,15 @@ function createClassView(esc,icon){
         <div class="use-sites"><small title="${esc(file)}">${esc(name)}</small>${lines}</div>
       </div>`;
     });
-    return `<section data-use="${kind}"><h3>${title} <b>${groups.size}</b></h3>${rows.join("")}</section>`;
+    return `<section data-use="${kind}"><h3>${title} <b>${groups.size}</b></h3>
+      ${controls?`<div class="row page-nav">${offset} 处使用位置<span class="grow"></span>${controls}</div>`:""}${rows.join("")}</section>`;
   }
 
   function memberInfo(c,item){
     const method=!!item.signature;
     const groups=method?
-      usageGroup(item,"call","直接调用者")+usageGroup(item,"reference","回调或函数引用"):
-      usageGroup(item,"read","读取")+usageGroup(item,"write","写入")+usageGroup(item,"mutate","修改内容");
+      usageGroup(item,"call")+usageGroup(item,"reference"):
+      usageGroup(item,"read")+usageGroup(item,"write")+usageGroup(item,"mutate");
     const missing=method&&!item.uses.some(s=>s.kind==="call")?"未发现可确认的直接调用。":
       !groups?"未发现可确认的读写位置。":"";
     const definition=(line,title)=>`<button data-jump-site="${esc(c.file+":"+line)}">${title} · L${line}</button>`;
@@ -66,8 +78,10 @@ function createClassView(esc,icon){
 
   function render(classes,focus){
     const c=classes.find(c=>c.id===focus.classId)||classes[0];
+    const names=new Map();
+    for(const item of classes)names.set(item.name,(names.get(item.name)||0)+1);
     const options=classes.length>1?classes.map(item=>{
-      const repeated=classes.some(other=>other!==item&&other.name===item.name);
+      const repeated=names.get(item.name)>1;
       const name=item.name+(repeated?" · "+item.id:"");
       return `<option value="${esc(item.id)}" ${item===c?"selected":""}>${esc(name)}</option>`;
     }).join(""):"";
@@ -89,22 +103,29 @@ function createClassView(esc,icon){
       </section>`;
   }
 
-  function search(nodes,q){
-    if(!q)return "";
+  function changeUsagePage(button,classes,focus){
+    const c=classes.find(c=>c.id===focus.classId);
+    const member=[...c.attributes,...c.methods].find(m=>m.id===focus.memberId);
+    const section=button.closest("[data-use]"),kind=section.dataset.use;
+    section.outerHTML=usageGroup(member,kind,Number(button.dataset.usePage));
+    document.querySelector(`[data-use="${kind}"]`).scrollIntoView({block:"nearest"});
+  }
+
+  function* search(nodes,q,byPurpose=false){
+    if(!q)return;
     const term=q.replace(/\(\)$/,"");
-    const matches=[];
     for(const n of nodes){
       for(const c of n.classes||[]){
-        const hit=c.name.toLowerCase().includes(term);
-        const member=hit?null:[...c.attributes,...c.methods].find(m=>(c.name+"."+m.name).toLowerCase().includes(term));
+        const hit=(byPurpose?c.purpose:c.name)?.toLowerCase().includes(term);
+        const member=hit?null:[...c.attributes,...c.methods].find(m=>
+          (byPurpose?m.purpose:c.name+"."+m.name)?.toLowerCase().includes(term));
         if(!hit&&!member)continue;
         const label=c.name+(member?"."+member.name+(member.signature?"()":""):"");
         const site=c.file+":"+(member?.line||c.line);
-        matches.push(`<button class="linkrow class-hit" data-pick="${esc(n.id)}" data-class-id="${esc(c.id)}" data-member-id="${esc(member?.id)}">
-          <span class="class-mark">C</span><span><b>${esc(label)}</b><small>${esc(site)}</small></span>${icon("right")}</button>`);
+        yield ()=>`<button class="linkrow class-hit" data-pick="${esc(n.id)}" data-class-id="${esc(c.id)}" data-member-id="${esc(member?.id)}">
+          <span class="class-mark">C</span><span><b>${esc(label)}</b><small>${esc(site)}</small></span>${icon("right")}</button>`;
       }
     }
-    return matches.join("");
   }
-  return {render,search};
+  return {render,search,changeUsagePage};
 }

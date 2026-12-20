@@ -11,8 +11,9 @@ from tempfile import NamedTemporaryFile
 import webbrowser
 
 try:
-    from pm_graph import graph, annotate, explain_inputs, inventory, canon
+    from pm_graph import KINDS, graph, annotate, explain_inputs, inventory, canon
     from pm_packages import Version
+    from pm_reading import read_project
 except ModuleNotFoundError as exc:
     if exc.name == "packaging":
         sys.exit("Install project-map/scripts/requirements-map.txt for the Python map scanner.")
@@ -34,6 +35,7 @@ def coverage(data):
                 classes=len(classes), missingClasses=[cls["id"] for cls in classes if not cls.get("purpose")],
                 members=len(members), missingMembers=[m["id"] for m in members if not m.get("purpose")],
                 flows=sum(n["kind"] == "flow" for n in nodes),
+                readingPaths=len(data.get("guide", {}).get("paths", [])),
                 handles=sum(n["kind"] == "handle" for n in nodes),
                 tables=sum(n["kind"] == "table" for n in nodes),
                 edges=len(data["edges"]), missing=missing, warnings=data["warnings"],
@@ -59,7 +61,7 @@ def render(data, live=False, *, github=None):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -168,7 +170,16 @@ def main():
                      help="allow metadata lookup only for this exact public release; repeatable")
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
     actions = cli.add_subparsers(dest="command", required=True)
-    actions.add_parser("check", help="check explanation coverage and report conflicts")
+    check = actions.add_parser("check", help="check explanation coverage and report conflicts")
+    check.add_argument("--summary", action="store_true", help="only show counts, including missing explanations")
+    read = actions.add_parser("read", help="page through entry points, search or read one object's evidence")
+    choose = read.add_mutually_exclusive_group()
+    choose.add_argument("--query", default="", help="search for a topic, path, symbol or handler")
+    choose.add_argument("--id", help="look up a node, class, function or member ID")
+    read.add_argument("--kind", choices=[*KINDS, "class", "method", "attribute", "function"],
+                      help="only list this type of entry, optionally with --query")
+    read.add_argument("--start", type=int, default=0)
+    read.add_argument("--limit", type=int, default=8)
     actions.add_parser("business", help="show project entry points and evidence for Codex")
     actions.add_parser("scan", help="return JSON without writing a report")
     explain = actions.add_parser("explain", help="emit compact evidence for Codex to explain")
@@ -183,13 +194,21 @@ def main():
     for action in (save, serve):
         action.add_argument("--open", action="store_true")
     args = cli.parse_args()
+    if args.command == "read" and args.id is not None and args.kind:
+        read.error("--kind filters a list, it cannot be used with --id")
     try:
         root = args.project.expanduser().resolve()
         snapshot = Snapshot(root, set(args.pypi), args.notes)
         if args.command == "scan":
             print(json.dumps(snapshot.data, ensure_ascii=False))
         elif args.command == "check":
-            print(json.dumps(coverage(snapshot.data), ensure_ascii=False))
+            report = coverage(snapshot.data)
+            if args.summary:
+                report = {key: len(value) if isinstance(value, list) else value for key, value in report.items()}
+            print(json.dumps(report, ensure_ascii=False))
+        elif args.command == "read":
+            print(json.dumps(read_project(snapshot.data, args.query, args.id, args.start, args.limit, args.kind),
+                             ensure_ascii=False))
         elif args.command == "business":
             data = snapshot.data
             print(json.dumps(dict(architecture=data["architecture"]["stamp"], symbols=data["architecture"]["symbols"],

@@ -22,6 +22,7 @@ function createLocations(esc,icon){
         for(const use of m.uses)add(use,actions[use.kind]+" · "+c.name+"."+m.name+" ← "+use.who);
       }
     }
+    for(const site of n.guideSites||[])add(site,site.role);
     for(const site of n.evidence||[]){
       const fn=n.api?.handler||n.handle?.handler;
       const suffix=fn&&site===n.evidence[0]?" · "+fn+"()":"";
@@ -50,6 +51,23 @@ function createLocations(esc,icon){
     for(const file of n.files||[])if(!files.has(file))add({file},"项目文件");
     const count=[...files.values()].reduce((total,lines)=>total+lines.size,0);
     return {files,count,declaredOnly:n.declaredOnly};
+  }
+
+  function page(code,index,size,position){
+    if(code.count<=size)return {...code,index:0};
+    const rows=[];
+    for(const [file,lines] of code.files){
+      for(const [line,roles] of [...lines].sort(([a],[b])=>a-b)){
+        if(position&&position===file+(line?":"+line:""))index=Math.floor(rows.length/size);
+        rows.push({file,line,roles});
+      }
+    }
+    const files=new Map();
+    for(const {file,line,roles} of rows.slice(index*size,(index+1)*size)){
+      if(!files.has(file))files.set(file,new Map());
+      files.get(file).set(line,roles);
+    }
+    return {...code,files,index};
   }
 
   function render({files,count,declaredOnly},base){
@@ -97,5 +115,5 @@ function createLocations(esc,icon){
       field.focus();field.select();
     }
   }
-  return {collect,render,copy};
+  return {collect,render,copy,page};
 }

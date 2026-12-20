@@ -159,7 +159,7 @@ function createModel(host, onPick, onLevel, onRoom) {
     }
     pen.fillText(label.length>20?label.slice(0,18)+"…":label,192,90,314);
     const pin=n.declarations.find(d=>d.version);
-    const detail=classTag(n)||({api:"API",table:"SQL",handle:n.handle?.mode==="window"?"HWND":"EXPORT",flow:"FLOW"})[n.kind] || pin?.version || n.declarations[0]?.spec || (n.kind==="local"?"LOCAL":n.kind==="stdlib"?"PYTHON":"PACKAGE");
+    const detail=n.count?"ROOM":classTag(n)||({api:"API",table:"SQL",handle:n.handle?.mode==="window"?"HWND":"EXPORT",flow:"FLOW"})[n.kind] || pin?.version || n.declarations[0]?.spec || (n.kind==="local"?"LOCAL":n.kind==="stdlib"?"PYTHON":"PACKAGE");
     pen.font="bold 27px monospace";pen.fillStyle="white";pen.fillText(detail,192,155,228);
     if(n.declaredOnly){
       pen.strokeStyle="white";pen.lineWidth=6;pen.setLineDash([10,10]);
@@ -191,6 +191,7 @@ function createModel(host, onPick, onLevel, onRoom) {
     const sets=new Map();
     function register(n,kind,position,center,s,ghost){
       const item={id:n.id,center,index:n.layers[0],s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+n.id.slice(6):"")+(n.classes?" · "+n.classes.length+" 个类":"")};
+      if(n.count)Object.assign(item,{room:n.room,label:"进入 "+n.room+" · "+n.name});
       items.push(item);
       placements.set(n.id,[item]);
       const key=kind+":"+!!ghost;

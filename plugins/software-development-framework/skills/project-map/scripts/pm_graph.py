@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from pm_classes import class_contracts, describe_classes
+from pm_reading import add_guide
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
 from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
 
@@ -195,6 +196,7 @@ def annotate(data, notes):
     if isinstance(notes, dict):
         from pm_arch import add_business
         add_business(data, notes)
+        add_guide(data, notes)
         notes = notes.get("notes", [])
     if not isinstance(notes, list):
         raise ValueError("notes must be a JSON array")

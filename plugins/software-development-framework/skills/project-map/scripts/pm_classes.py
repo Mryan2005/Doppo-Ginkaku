@@ -168,7 +168,7 @@ def link_bases(classes):
                 cls.setdefault("baseIds", {})[base] = matches[0]
 
 
-def describe_classes(node, classes, members):
+def describe_symbols(node, classes, members, functions):
     def apply(label, records, notes):
         if not isinstance(notes, dict):
             raise ValueError(f"{label} must map IDs to purpose descriptions")
@@ -179,5 +179,6 @@ def describe_classes(node, classes, members):
             known[key]["purpose"] = purpose.strip()
 
     records = node.get("classes", [])
+    apply("functions", node.get("functions", []), functions)
     apply("classes", records, classes)
     apply("members", (m for c in records for m in c["attributes"] + c["methods"]), members)

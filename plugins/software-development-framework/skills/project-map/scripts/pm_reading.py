@@ -2,27 +2,33 @@
 from collections import Counter
 from itertools import chain
 
+from pm_impact import impact
+
 
 def catalog(data, owner=None):
     """One lookup scheme for packages, their members and standalone functions."""
-    files, methods = {}, set()
+    files, indexed = {}, set()
     for node in ([owner] if owner else data["nodes"]):
         yield node, node
         for file in node.get("files", []):
             files[file] = node
+        for fn in node.get("functions", []):
+            indexed.add((fn["file"], fn["line"]))
+            yield node, dict(id=fn["id"], kind="function", name=fn["name"], file=fn["file"],
+                             line=fn["line"], purpose=fn.get("purpose", ""), record=fn)
         for cls in node.get("classes", []):
             location = dict(file=cls["file"], classId=cls["id"])
             yield node, dict(location, kind="class", id=cls["id"], name=cls["name"],
                              line=cls["line"], purpose=cls.get("purpose", ""), record=cls)
             for m in chain(cls["attributes"], cls["methods"]):
-                methods.add((cls["file"], m["line"]))
+                indexed.add((cls["file"], m["line"]))
                 if "setterLine" in m:
-                    methods.add((cls["file"], m["setterLine"]))
+                    indexed.add((cls["file"], m["setterLine"]))
                 kind = "method" if "signature" in m else "attribute"
                 yield node, dict(location, kind=kind, id=m["id"], name=cls["name"]+"."+m["name"],
                                  line=m["line"], purpose=m.get("purpose", ""), record=m)
     for file, line, name in data["architecture"]["symbols"]:
-        if file in files and (file, line) not in methods:
+        if file in files and (file, line) not in indexed:
             yield files[file], dict(id=f"function:{file}:{line}", kind="function", name=name,
                                     file=file, line=line)
 
@@ -84,7 +90,10 @@ def add_guide(data, notes):
             if obj["kind"] in ("method", "attribute"):
                 stop["memberId"] = key
             if obj["kind"] == "function":
-                sites.append((node, dict(location(obj), role="导读 · "+obj["name"]+"()")))
+                if "record" in obj:
+                    stop["functionId"] = key
+                else:
+                    sites.append((node, dict(location(obj), role="导读 · "+obj["name"]+"()")))
     for node, site in sites:
         node.setdefault("guideSites", []).append(site)
     data["guide"] = dict(summary=summary, paths=paths)
@@ -92,6 +101,8 @@ def add_guide(data, notes):
 
 def preview(obj):
     row = dict(id=obj["id"], kind=obj["kind"], name=obj["name"], **location(obj))
+    if obj["kind"] == "function":
+        row["moduleLevel"] = "record" in obj
     fn = obj.get("api") or obj.get("handle")
     if fn:
         row["handler"] = fn["handler"]
@@ -129,7 +140,7 @@ def related(data, owner, obj):
             yield dict(file=file)
 
 
-def read_project(data, query="", target=None, start=0, limit=8, only=None):
+def read_project(data, query="", target=None, start=0, limit=8, only=None, trace=None):
     """Return one page of orientation or evidence from the local scan."""
     if start < 0 or not 1 <= limit <= 50:
         raise ValueError("expected nonnegative start and limit in 1..50")
@@ -140,14 +151,19 @@ def read_project(data, query="", target=None, start=0, limit=8, only=None):
                   warnings=len(data["warnings"]), start=start)
     if data.get("guide"):
         result["summary"] = data["guide"]["summary"]
+    if trace is not None:
+        records = {obj["id"]: obj for _, obj in catalog(data) if "record" in obj or obj["kind"] == "api"}
+        return dict(result, **impact(records, trace, start, limit), selected=preview(records[trace]))
     if target is not None:
         pair = next(((n, obj) for n, obj in catalog(data) if obj["id"] == target), None)
         if not pair:
             raise ValueError(f"unknown reading target: {target}")
         n, obj = pair
         result.update(selected=preview(obj), owner=n["id"], stamp=n.get("stamp"))
-        if "record" in obj and "signature" in obj["record"]:
-            result["selected"]["signature"] = obj["record"]["signature"]
+        if "record" in obj:
+            for key in ("signature", "apiIds", "testCandidate"):
+                if key in obj["record"]:
+                    result["selected"][key] = obj["record"][key]
         total = 0
         for total, row in enumerate(related(data, n, obj), 1):
             if start < total <= start + limit:

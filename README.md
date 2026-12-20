@@ -60,7 +60,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 查看已有项目的架构
 
-刚接手一个代码量很大的 Python 项目时，用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 从业务问题开始。Codex 先说明项目解决什么问题，再列出建议阅读的关键位置和理由。点一个问题就能聚焦相关入口、流程、表和包，沿步骤定位源文件和行号。也可以只问某个方法由谁调用。
+刚接手一个代码量很大的 Python 项目时，用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 从业务问题开始。Codex 先说明项目解决什么问题，再列出建议阅读的关键位置和理由。点一个问题就能聚焦相关入口、流程、表和包，沿步骤定位源文件和行号。也可以只问某个函数由谁调用。修改前可沿调用位置反查相关 API 和候选测试，逐步核对文件与行号。
 
 完整地图默认导出离线 HTML，支持只监听本机的实时预览。大项目先按功能房间汇总，搜索可直接定位全项目中的对象。`no-save` 只在回复里给出分析。
 

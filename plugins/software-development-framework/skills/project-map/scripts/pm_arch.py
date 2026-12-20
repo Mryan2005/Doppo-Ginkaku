@@ -17,7 +17,8 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
     symbols, entities, pending, counts = [], {}, [], {}
     models = java_models(root, files, warn)
     native = {}
-    definitions = Definitions([c for n in nodes.values() for c in n.get("classes", [])])
+    definitions = Definitions([c for n in nodes.values() for c in n.get("classes", [])],
+                              [fn for n in nodes.values() for fn in n.get("functions", [])])
     for n in nodes.values():
         n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
 
@@ -91,11 +92,11 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
                         pending.append((key, other, file, at, column, True, cascade))
                 continue
             tree = ast.parse(raw)
-            if definitions.classes:
+            if definitions.classes or definitions.functions:
                 try:
                     References(file, units, definitions).visit(tree)
                 except RecursionError:
-                    warn(file, 0, "语法树嵌套过深，部分成员引用未能识别")
+                    warn(file, 0, "语法树嵌套过深，部分函数或成员引用未能识别")
             for fn in ast.walk(tree):
                 if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue

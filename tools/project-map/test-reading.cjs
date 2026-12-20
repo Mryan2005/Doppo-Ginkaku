@@ -87,6 +87,12 @@ async function exercise(browser,url){
   assert.equal(await f(".class-member.matched").count(),1);
   assert.equal(await f("#viewport canvas").getAttribute("data-selected"),"local:task_1199");
   assert.equal(await stat("boxes"),1);
+  await f(".member-info .trace-open").click();
+  assert.deepEqual(await f(".trace-counts strong").allTextContents(),["101","1","0"]);
+  assert.equal(await f('[data-impact-group="direct"] .trace-use').count(),8);
+  await f('[data-impact-group="direct"] [data-impact-page="1"]').click();
+  assert.equal(await f('[data-impact-group="direct"] .trace-use').count(),8);
+  await f('[data-back]').click();
   assert.equal(await f('[data-use="call"] .member-use').count(),48);
   await f('[data-use-page="1"]').click();
   assert.match(await f('[data-use="call"] .caller-name').first().textContent(),/forward_00(47|48)/);
@@ -134,6 +140,8 @@ async function exercise(browser,url){
   await f('[data-stop="1"]').click();
   assert.equal(await f(".class-member.matched").getAttribute("data-inspect-member"),"task_1199.py:2:finish");
   await f('[data-stop="2"]').click();
+  assert.equal(await f("#impact h1").textContent(),"submit()");
+  await f(".trace-definition .trace-line").click();
   assert.equal(await f(".code-site.matched button").getAttribute("data-copy-site"),"main.py:1202");
   const bounds=await f(".read-nav").boundingBox();
   assert.ok(bounds.y>=0&&bounds.y+bounds.height<=900);
@@ -160,6 +168,64 @@ async function exercise(browser,url){
   assert.deepEqual(errors,[]);
 }
 
+async function exerciseImpact(browser){
+  const folder=path.join(root,"isolated");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder,"store.py"),`def save(secret="private-default"):
+    return True
+`);
+  fs.writeFileSync(path.join(folder,"app.py"),`from store import save as write
+def perform():
+    return write()
+
+@app.post("/jobs")
+def create():
+    return perform()
+
+@app.get("/hooks")
+def hook():
+    register(write)
+`);
+  fs.writeFileSync(path.join(folder,"test_app.py"),"from app import perform\n"+
+    Array.from({length:7},(_,i)=>"def test_save_"+i+"(): perform()\n").join(""));
+  const out=path.join(root,"trace.html");
+  execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",folder,"export","--output",out]);
+  assert.ok(!fs.readFileSync(out,"utf8").includes("private-default"));
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  page.setDefaultTimeout(5000);
+  const issues=[];
+  page.on("pageerror",e=>issues.push(e.message));
+  page.on("request",r=>{if(!r.url().startsWith("file:"))issues.push(r.url())});
+  const f=s=>page.locator(s);
+  await page.goto(pathToFileURL(out).href);
+  await f("#query").fill("save()");
+  await f("#query").press("Enter");
+  assert.equal(await f("#impact h1").textContent(),"save()");
+  assert.deepEqual(await f(".trace-counts strong").allTextContents(),["1","1","7"]);
+  assert.equal(await f('[data-impact-group="references"] .trace-use').count(),1);
+  assert.equal(await f(".trace-path").count(),6);
+  assert.equal(await f(".trace-path[open] li").count(),3);
+  assert.equal(await f('[data-tab="code"] b').textContent(),"3");
+  await f('[data-impact-group="entries"] [data-impact-page="1"]').click();
+  assert.equal(await f(".trace-path").count(),2);
+  assert.match(await f(".trace-path[open] summary").textContent(),/test_save/);
+  await f('[data-impact-group="entries"] [data-impact-page="0"]').click();
+  await f(".trace-path[open] .trace-line").first().click();
+  assert.equal(await f("#impact h1").textContent(),"perform()");
+  assert.equal(await f(".code-site.matched button").getAttribute("data-copy-site"),"app.py:7");
+  await f("[data-back]").click();
+  await f(".trace-path[open] .trace-open").click();
+  assert.equal(await f("#details h1").textContent(),"POST /jobs");
+  await f("#details .trace-open").first().click();
+  assert.equal(await f("#impact h1").textContent(),"create()");
+  assert.equal(await f('[data-impact-group="outgoing"] .trace-symbol').textContent(),"perform");
+  await page.setViewportSize({width:390,height:844});
+  await f('[data-impact-group="outgoing"] .trace-symbol').click();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  assert.deepEqual(issues,[]);
+  await page.close();
+}
+
 (async()=>{
   let browser;
   try{
@@ -167,7 +233,8 @@ async function exercise(browser,url){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("Large project navigation, focused reading, source paging, mobile and fallback passed.");
+    await exerciseImpact(browser);
+    console.log("Large project navigation, focused reading, source paging, mobile, fallback and API/test impact paths passed.");
   }finally{
     if(browser)await browser.close();
     fs.rmSync(root,{recursive:true,force:true});

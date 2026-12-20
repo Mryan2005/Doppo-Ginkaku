@@ -1,4 +1,4 @@
 interface:
   display_name: "项目三维架构"
-  short_description: "按业务问题读懂大型 Python 项目，沿三维地图和流程图定位关键代码"
+  short_description: "按业务问题读懂大型 Python 项目，按调用路径定位源码、相关接口和测试"
   default_prompt: "用 $project-map 带我接手当前项目。先说明它解决什么问题，选一条主流程和一条失败路径，给出阅读顺序与关键行号，生成带导读的三维架构网页。"

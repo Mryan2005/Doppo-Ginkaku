@@ -1,6 +1,6 @@
 /* Derive navigable locations from the same evidence as the model, without embedding source. */
 function createLocations(esc,icon){
-  function collect(n,links,byId){
+  function collect(n,links,byId,symbol){
     const files=new Map();
     function add(site,role){
       if(!site.file)return;
@@ -11,6 +11,23 @@ function createLocations(esc,icon){
       lines.get(line).add(role);
     }
     const actions={call:"调用",reference:"引用",read:"读取",write:"写入",mutate:"修改内容"};
+    function result(){
+      const count=[...files.values()].reduce((total,lines)=>total+lines.size,0);
+      return {files,count,declaredOnly:n.declaredOnly};
+    }
+    function uses(record,label){
+      for(const site of record.uses)add(site,actions[site.kind]+" · "+label+" ← "+site.who);
+    }
+    if(symbol){
+      add(symbol,"定义 · "+symbol.name);
+      if(symbol.record.setterLine)add({file:symbol.file,line:symbol.record.setterLine},"写入器 · "+symbol.name);
+      uses(symbol.record,symbol.name);
+      return result();
+    }
+    for(const fn of n.functions||[]){
+      add(fn,"函数 · "+fn.name+"()");
+      uses(fn,fn.name);
+    }
     for(const c of n.classes||[]){
       add(c,"类定义 · "+c.name);
       for(const a of c.attributes){
@@ -19,7 +36,7 @@ function createLocations(esc,icon){
       }
       for(const m of c.methods)add({file:c.file,line:m.line},"方法 · "+c.name+"."+m.name+"()");
       for(const m of [...c.attributes,...c.methods]){
-        for(const use of m.uses)add(use,actions[use.kind]+" · "+c.name+"."+m.name+" ← "+use.who);
+        uses(m,c.name+"."+m.name);
       }
     }
     for(const site of n.guideSites||[])add(site,site.role);
@@ -49,8 +66,7 @@ function createLocations(esc,icon){
       }
     }
     for(const file of n.files||[])if(!files.has(file))add({file},"项目文件");
-    const count=[...files.values()].reduce((total,lines)=>total+lines.size,0);
-    return {files,count,declaredOnly:n.declaredOnly};
+    return result();
   }
 
   function page(code,index,size,position){

@@ -29,9 +29,11 @@ def report_data(data):
 def coverage(data):
     nodes = data["nodes"]
     missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
+    functions = [fn for n in nodes for fn in n.get("functions", [])]
     classes = [cls for n in nodes for cls in n.get("classes", [])]
     members = [m for cls in classes for m in cls["attributes"] + cls["methods"]]
     return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
+                functions=len(functions), missingFunctions=[fn["id"] for fn in functions if not fn.get("purpose")],
                 classes=len(classes), missingClasses=[cls["id"] for cls in classes if not cls.get("purpose")],
                 members=len(members), missingMembers=[m["id"] for m in members if not m.get("purpose")],
                 flows=sum(n["kind"] == "flow" for n in nodes),
@@ -61,7 +63,7 @@ def render(data, live=False, *, github=None):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -176,6 +178,7 @@ def main():
     choose = read.add_mutually_exclusive_group()
     choose.add_argument("--query", default="", help="search for a topic, path, symbol or handler")
     choose.add_argument("--id", help="look up a node, class, function or member ID")
+    choose.add_argument("--impact", help="find upstream APIs and test candidates for a function, method or attribute ID")
     read.add_argument("--kind", choices=[*KINDS, "class", "method", "attribute", "function"],
                       help="only list this type of entry, optionally with --query")
     read.add_argument("--start", type=int, default=0)
@@ -194,8 +197,8 @@ def main():
     for action in (save, serve):
         action.add_argument("--open", action="store_true")
     args = cli.parse_args()
-    if args.command == "read" and args.id is not None and args.kind:
-        read.error("--kind filters a list, it cannot be used with --id")
+    if args.command == "read" and (args.id is not None or args.impact is not None) and args.kind:
+        read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
         root = args.project.expanduser().resolve()
         snapshot = Snapshot(root, set(args.pypi), args.notes)
@@ -207,7 +210,7 @@ def main():
                 report = {key: len(value) if isinstance(value, list) else value for key, value in report.items()}
             print(json.dumps(report, ensure_ascii=False))
         elif args.command == "read":
-            print(json.dumps(read_project(snapshot.data, args.query, args.id, args.start, args.limit, args.kind),
+            print(json.dumps(read_project(snapshot.data, args.query, args.id, args.start, args.limit, args.kind, trace=args.impact),
                              ensure_ascii=False))
         elif args.command == "business":
             data = snapshot.data

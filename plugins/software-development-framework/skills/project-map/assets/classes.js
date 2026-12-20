@@ -54,6 +54,7 @@ function createClassView(esc,icon){
       <div class="row"><b class="ai">${icon("ai")} 成员用途</b><span class="grow"></span>
         ${definition(item.line,"定义")}${item.setterLine?definition(item.setterLine,"写入器"):""}</div>
       ${item.purpose?`<p>${esc(item.purpose)}</p>`:"<small>这个成员的用途还未补充。</small>"}
+      <button class="trace-open" data-impact="${esc(item.id)}">${icon("flow")}检查关联 API 和测试${icon("right")}</button>
       ${groups}
       <small>${missing}仅列出静态可定位的用法，动态调用可能遗漏。</small>
     </div>`;

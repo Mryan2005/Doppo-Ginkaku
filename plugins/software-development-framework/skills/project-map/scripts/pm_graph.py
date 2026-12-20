@@ -6,8 +6,10 @@ import json
 from pathlib import Path
 import sys
 
-from pm_classes import class_contracts, describe_classes
+from pm_classes import class_contracts, describe_symbols
 from pm_reading import add_guide
+from pm_references import function_contracts
+from pm_impact import mark_entries
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
 from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
 
@@ -70,13 +72,16 @@ def graph(root, *, files=None, allowed=(), cache=None):
             warn(file, 0, "无法读取文件")
             continue
         origin = local(unit)
-        # Index all class definitions before the second pass resolves cross-file uses.
+        # Index definitions before the second pass resolves cross-file uses.
         try:
             tree = ast.parse(raw)
             classes = list(class_contracts(tree, file, units))
+            functions = list(function_contracts(tree, file))
         except (SyntaxError, UnicodeError, ValueError, RecursionError) as exc:
             warn(file, getattr(exc, "lineno", 0) or 0, "无法解析 Python 源码，已跳过文件")
             continue
+        if functions:
+            origin.setdefault("functions", []).extend(functions)
         if classes:
             origin.setdefault("classes", []).extend(classes)
         for target, depth, member, line in read_imports(tree, warn, file):
@@ -142,6 +147,7 @@ def graph(root, *, files=None, allowed=(), cache=None):
                 edges.append(edge)
     from pm_arch import inspect_architecture
     architecture = inspect_architecture(root, files, units, nodes, edges, digests, warn)
+    mark_entries(nodes.values())
     outgoing = defaultdict(list)
     incoming = defaultdict(list)
     for e in edges:
@@ -156,6 +162,7 @@ def graph(root, *, files=None, allowed=(), cache=None):
         n["summary"] = next((d["summary"] for d in n["declarations"] if d["summary"]), "")
         callers = {site["file"] for c in n.get("classes", []) for m in c["attributes"] + c["methods"]
                    for site in m["uses"]}
+        callers.update(u["file"] for fn in n.get("functions", []) for u in fn["uses"])
         sources = sorted(callers | set(definitions[key]) | {e["file"] for e in refs if e["kind"] == "import"}
                          | {e["file"] for e in n.get("evidence", [])})
         brief = [n, refs, outgoing[key], [(f, digests.get(f)) for f in sources]]
@@ -211,7 +218,7 @@ def annotate(data, notes):
             raise ValueError("duplicate note or description longer than 400 characters")
         used.add(key)
         if key in nodes and item["stamp"] == nodes[key].get("stamp"):
-            describe_classes(nodes[key], item.get("classes", {}), item.get("members", {}))
+            describe_symbols(nodes[key], item.get("classes", {}), item.get("members", {}), item.get("functions", {}))
             nodes[key]["ai"] = {k: item[k].strip() for k in ("what", "role")}
             if nodes[key]["kind"] == "table" and isinstance(item.get("room"), str) and item["room"].strip():
                 nodes[key]["room"] = item["room"].strip()[:24]

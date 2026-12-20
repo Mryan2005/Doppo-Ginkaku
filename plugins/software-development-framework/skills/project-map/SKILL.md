@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成三维架构网页、解释 API 和外部句柄、追踪自研类成员用途及调用方、表结构和包依赖冲突。
+description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成三维架构网页、解释 API 和外部句柄、追踪函数、类成员的用途、调用方及改动关联的 API 和测试、表结构和包依赖冲突。
 ---
 
 # 项目三维架构
@@ -17,9 +17,11 @@ description: Help readers understand large or unfamiliar Python projects with so
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --query "$TERM_TO_FIND"
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --id "$ID"
+python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --impact "$ID"
 ```
 
 - 第一次用 `read` 看规模、修订和不同类型的入口。结合项目说明和启动代码找到主路径。把用户问题中的术语、路径、处理函数或类名填入 `--query`，可用 `--kind api`、`--kind method` 等缩小范围。按完整 ID 查一个对象的相关证据、类成员、调用方或属性读写。`--start` 从 0 开始，`--limit` 默认 8，最大 50，按 `total` 判断是否还有下一页。
+- 追问“改这里要检查什么”时，用 `read --impact` 查模块级函数、方法或属性。先看直接使用位置，再按调用路径核对关联 API 和候选测试。优先说明哪个调用方依赖哪些输入、输出或失败行为，给出最小的回归检查建议。逐条区分静态证据、合理推断和缺口。候选测试需核实断言，不能据此宣称已有覆盖、执行成功或完全没有影响。
 - 只读相关定义、调用点、配置及测试附近的代码，遇到无法解释的分支再扩大范围。需要流程时用同一份 `--notes` 读取已提炼的 `flow`。分页限制输出量，每次命令仍会在本地扫描。
 - 完整地图用 `explain --start 0 --limit 20` 按 `total` 分批核对全部对象。需要完整路由签名、SQL 或警告时，将 `scan` 的 JSON 在本地按 ID 或路径过滤。`business` 包含全部符号和目标，避免把大型项目的全量索引送入上下文。
 - 同时看包清单、锁文件、本地环境元数据和直接导入。默认离线。需要公开依赖元数据时仅对已确认公开且精确固定的发行版在子命令前重复传 `--pypi NAME==VERSION`，各轮保持参数一致。禁止批量上传包清单、源码、私有地址、环境变量或凭据。
@@ -39,6 +41,8 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --id "$ID"
 | L1 基础设施 | 包、框架、标准库和自研模块全部放在底层。逐包解释通用作用与项目实际用途。只发现间接引用时说明依赖方，不推断源码使用。 |
 
 用 `business[].steps` 表示流程图。每步给出短标题、行为及对应源码位置。顺序步骤默认连到下一步。判断用带不同条件的 `next` 分支，提前返回用 `next: []` 明确终止。汇合指向同一目标，重试和翻页回到实际继续执行的步骤。按[解释文件规范](references/notes.md)核对每条路径，不要凭文案推断连线或将独立请求串成一次执行。
+
+模块级 Python 函数可用 `read --kind function` 查找，`moduleLevel` 为真时支持影响追踪。用 `notes[].functions` 说明关键函数的用途、返回值和失败行为。按需解释用户关心的函数。大型项目先保留完整索引，只为关键路径补充函数说明。用户要求逐个解释所有函数时，再按批次补齐。不要把函数引用、包导入、共享表或阅读顺序当作调用。
 
 有自研 Python 类时，用 `read --id` 逐层查阅包、类、成员和使用点，必要时按包筛选 `scan` 的 `classes`。
 
@@ -62,8 +66,9 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" expo
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" serve --port 0
 ```
 
-- 先用 `check --summary` 核对 `readingPaths`、缺漏、冲突和警告数量。按需过滤 `check` 获取具体记录。完整地图补齐 `missing`、`missingClasses` 和 `missingMembers` 中的解释。有自研类时展开属性和方法，抽查用途、调用方或读写方与「相关代码」的行号，并核对一条业务路径和相关建表语句。按用户选择运行 `export` 或 `serve`。默认文件按项目根目录隔离保存在 Codex 状态目录，`--output PATH.html` 可指定位置。`serve` 仅监听本机，提供带随机路径的预览地址。需要自动打开时在子命令后加 `--open`。
+- 先用 `check --summary` 核对 `readingPaths`、缺漏、冲突和警告数量。按需过滤 `check` 获取具体记录。完整地图补齐 `missing`、`missingClasses` 和 `missingMembers` 中的解释。用 `missingFunctions` 核对所选范围，说明其余函数的覆盖情况。有自研类时展开属性和方法，抽查用途、调用方或读写方与「相关代码」的行号，并核对一条业务路径和相关建表语句。按用户选择运行 `export` 或 `serve`。默认文件按项目根目录隔离保存在 Codex 状态目录，`--output PATH.html` 可指定位置。`serve` 仅监听本机，提供带随机路径的预览地址。需要自动打开时在子命令后加 `--open`。
 - 从导读选择问题，核对每个阅读点的源码位置和解释，确认可以继续、返回和恢复全景。大项目还要检查按房间汇总、分页、跨页搜索和调用方。
+- 追踪改动影响时，从函数或成员点开「修改前检查」，对照真实调用点和入口。检查跨文件同名、回调及循环调用的处理。没有静态证据时说明限制。
 - 有业务流程时点开流程图，沿正常和异常分支核对条件、终点与代码位置。遇到循环时检查回到哪一步和如何退出。
 - 在详情的「相关代码」里抽查文件路径、行号和用途。相同位置合并显示。区分直接读写和业务步骤，依赖清单保留在「依据」。只有文件级证据时保留文件名，避免猜测行号。
 - 默认可离线复制位置。导出已确认的公开 GitHub 仓库时，可在 `export` 后加 `--github OWNER/REPO@完整提交哈希` 生成源码链接。先核对仓库根目录、版本和工作区，存在未提交差异或无法确认时省略。不要读取私有远程地址作为网页链接。

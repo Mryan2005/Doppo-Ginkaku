@@ -106,7 +106,7 @@ def submit():
         self.assertEqual(read_project(self.data, "处理任务")["items"][0]["id"], "flow:0")
         self.assertEqual(read_project(self.data, target="flow:0")["items"][1]["links"], ["local:job"])
         self.assertNotIn("/wrong/path.py", render(self.data))
-        self.assertEqual(next(n for n in self.data["nodes"] if n["id"] == "local:job")["guideSites"][0]["line"], 7)
+        self.assertEqual(stops[1]["functionId"], "function:job.py:7")
 
     def test_invalid_guide_rejected(self):
         for update in [dict(id="missing"), dict(step=True), dict(step=0), dict(step=3), dict(step="1"),

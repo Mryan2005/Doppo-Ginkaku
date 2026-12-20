@@ -1,8 +1,9 @@
-"""Trace local Python member uses only when the receiving class is identifiable."""
+"""Trace local Python functions and members with statically identifiable bindings."""
 import ast
 from collections import defaultdict
 
 from pm_api import dotted
+from pm_classes import signature
 from pm_sources import resolve_module
 
 MUTATORS = {
@@ -16,12 +17,60 @@ def unique(items):
     return items[0] if len(items) == 1 else None
 
 
+class Bindings(ast.NodeVisitor):
+    """Count bindings in one namespace, without importing or executing the module."""
+
+    def __init__(self, body):
+        self.counts = defaultdict(int)
+        for stmt in body:
+            self.visit(stmt)
+
+    def visit_FunctionDef(self, node):
+        self.counts[node.name] += 1
+
+    visit_AsyncFunctionDef = visit_ClassDef = visit_FunctionDef
+
+    def visit_Lambda(self, node):
+        pass
+
+    visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_Lambda
+
+    def visit_Name(self, node):
+        if not isinstance(node.ctx, ast.Load):
+            self.counts[node.id] += 1
+
+    def visit_alias(self, node):
+        self.counts[node.asname or node.name.split(".")[0]] += 1
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self.counts[node.name] += 1
+        self.generic_visit(node)
+
+
+def function_contracts(tree, file):
+    """Keep module-level functions distinct from class members and nested callbacks."""
+    functions = [f for f in tree.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    if not functions:
+        return
+    counts = Bindings(tree.body).counts
+    for fn in functions:
+        yield dict(id=f"function:{file}:{fn.lineno}", name=fn.name, file=file, line=fn.lineno,
+                   kind="function", signature=signature(fn, "static"), uses=[],
+                   unique=counts[fn.name] == 1, isAsync=isinstance(fn, ast.AsyncFunctionDef))
+
+
 class Definitions:
-    def __init__(self, classes):
+    def __init__(self, classes, functions=()):
         self.classes = {c["id"]: c for c in classes}
         self.names = defaultdict(list)
         self.members = defaultdict(list)
         self.by_id, self.containers = {}, {}
+        self.functions = defaultdict(dict)
+        for fn in functions:
+            self.by_id[fn["id"]] = fn
+            if fn.pop("unique"):
+                self.functions[fn["file"]][fn["name"]] = ("function", fn["id"])
         for c in classes:
             self.names[c["file"], c["name"]].append(c["id"])
             for m in c["attributes"] + c["methods"]:
@@ -40,6 +89,9 @@ class Definitions:
                     self.parent[c["id"]] = target
 
     def named(self, file, name):
+        fn = self.functions.get(file, {}).get(name)
+        if fn:
+            return fn
         key = unique(self.names.get((file, name), []))
         return ("class", key) if key else None
 
@@ -57,6 +109,7 @@ class References(ast.NodeVisitor):
     def __init__(self, file, units, definitions):
         self.file, self.units, self.defs = file, units, definitions
         self.env, self.fields = {}, {}
+        self.module_paths = defaultdict(set)
         self.scope, self.owner, self.caller = "", None, None
         self.seen = set()
 
@@ -69,7 +122,8 @@ class References(ast.NodeVisitor):
         self.seen.add(key)
         site = dict(file=self.file, line=node.lineno, who=self.scope or "模块顶层", kind=kind)
         if self.caller:
-            site["callerId"] = self.caller["id"]
+            field = "functionId" if self.caller["kind"] == "function" else "callerId"
+            site[field] = self.caller["id"]
         member["uses"].append(site)
 
     def visit_ImportFrom(self, node):
@@ -93,7 +147,15 @@ class References(ast.NodeVisitor):
     def visit_Import(self, node):
         for alias in node.names:
             source = resolve_module(self.file[:-3], alias.name, 0, self.units)
-            self.env[alias.asname or alias.name] = ("module", source+".py") if source else None
+            name = alias.asname or alias.name
+            if "." in name:
+                self.module_paths[name.split(".")[0]].add(name)
+            self.env[name] = ("module", source+".py") if source else None
+
+    def shadow(self, name):
+        self.env.pop(name, None)
+        for path in self.module_paths.get(name, ()):
+            self.env.pop(path, None)
 
     def resolve(self, expr):
         if isinstance(expr, ast.Name):
@@ -147,33 +209,48 @@ class References(ast.NodeVisitor):
     def visit_FunctionDef(self, node):
         old = self.env, self.scope, self.owner, self.caller
         self.env = self.env.copy()
+        module_function = not self.scope
+        if module_function or (self.owner and not self.caller):
+            # At call time, global functions defined later in the file can be visible.
+            for name, target in self.defs.functions.get(self.file, {}).items():
+                self.env.setdefault(name, target)
+        if self.defs.functions or self.module_paths:
+            # Even a later assignment shadows a global throughout a Python function.
+            for name in Bindings(node.body).counts:
+                self.shadow(name)
         self.scope = (self.scope+"." if self.scope else "")+node.name+"()"
         if self.owner and not self.caller:
             member = self.defs.member(self.owner, node.name)
             self.caller = member if member and node.lineno in (member["line"], member.get("setterLine")) else None
         else:
-            self.caller = None
+            self.caller = self.defs.by_id.get(f"function:{self.file}:{node.lineno}") if module_function else None
         if self.caller and self.caller["kind"] == "property":
             self.scope = self.scope[:-2] + (".setter" if self.caller.get("setterLine") == node.lineno else ".getter")
         args = node.args
         positional = args.posonlyargs + args.args
         for arg in positional + args.kwonlyargs + [args.vararg, args.kwarg]:
             if arg:
-                self.env[arg.arg] = self.annotated(arg.annotation)
-        if self.caller and positional and self.caller["kind"] != "static":
+                annotation = self.annotated(arg.annotation)
+                self.shadow(arg.arg)
+                self.env[arg.arg] = annotation
+        if self.caller and positional and self.caller["kind"] not in ("static", "function"):
             kind = "class" if self.caller["kind"] == "class" else "instance"
             self.env[positional[0].arg] = (kind, self.owner)
         for stmt in node.body:
             self.visit(stmt)
         self.env, self.scope, self.owner, self.caller = old
-        self.env[node.name] = None
+        self.env[node.name] = self.defs.functions.get(self.file, {}).get(node.name) if not self.scope else None
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_Name(self, node):
         # Unknown bindings (loop variables, unpacking, with-as, deletion) shadow prior ones.
         if not isinstance(node.ctx, ast.Load):
-            self.env.pop(node.id, None)
+            self.shadow(node.id)
+        else:
+            target = self.resolve(node)
+            if target and target[0] == "function":
+                self.record(self.defs.by_id[target[1]], node, "reference")
 
     def visit_Lambda(self, node):
         old = self.env, self.scope, self.caller
@@ -181,7 +258,7 @@ class References(ast.NodeVisitor):
         args = node.args
         for arg in args.posonlyargs + args.args + args.kwonlyargs + [args.vararg, args.kwarg]:
             if arg:
-                self.env.pop(arg.arg, None)
+                self.shadow(arg.arg)
         self.visit(node.body)
         self.env, self.scope, self.caller = old
 
@@ -220,6 +297,7 @@ class References(ast.NodeVisitor):
         binding = self.resolve(node.value) or self.annotated(getattr(node, "annotation", None))
         for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
             if isinstance(target, ast.Name):
+                self.shadow(target.id)
                 self.env[target.id] = binding
                 if self.owner and self.scope == self.defs.classes[self.owner]["name"]:
                     self.fields[self.owner, target.id] = binding
@@ -238,7 +316,7 @@ class References(ast.NodeVisitor):
         target = self.resolve(node.func)
         if target and target[0] == "class":
             self.record(self.defs.member(target[1], "__init__"), node, "call")
-        if target and target[0] == "method":
+        if target and target[0] in ("method", "function"):
             self.record(self.defs.by_id[target[1]], node, "call")
             if isinstance(node.func, ast.Attribute):
                 self.visit(node.func.value)
@@ -258,6 +336,10 @@ class References(ast.NodeVisitor):
 
     def visit_Attribute(self, node):
         obj = self.resolve(node.value)
+        if obj and obj[0] == "module" and isinstance(node.ctx, ast.Load):
+            target = self.defs.named(obj[1], node.attr)
+            if target and target[0] == "function":
+                self.record(self.defs.by_id[target[1]], node, "reference")
         if obj and obj[0] in ("class", "instance"):
             member = self.defs.member(obj[1], node.attr)
             if member and "signature" in member:

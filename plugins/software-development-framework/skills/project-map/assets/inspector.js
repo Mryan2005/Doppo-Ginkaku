@@ -28,7 +28,7 @@ function createInspector(esc, at) {
       <small>${windowEntry?"依据接收分支识别，未验证外部调用方或运行时可达性。":"依据源码导出声明识别。创建和释放关系按同类句柄匹配，未加载动态库。"}</small>
       </section>`;
   }
-  function apiInfo(n,nodes){
+  function apiInfo(n,nodes,handlerId){
     const a=n.api;
     const methods=nodes.filter(m=>m.api?.path===a.path).map(m=>
       `<button class="tag ${m.id===n.id?"active":""}" data-pick="${esc(m.id)}">${esc(m.api.method)}</button>`);
@@ -38,6 +38,7 @@ function createInspector(esc, at) {
     return `<section class="block">
       <h2>${esc(a.path)}</h2><div class="tags">${methods.join("")}</div>
       <div class="method">${esc(a.method)}</div> <code>${esc(a.handler)}()</code>
+      ${handlerId?`<button class="trace-open" data-impact="${esc(handlerId)}">查看函数调用</button>`:""}
       <small class="source">${at(n.evidence[0])} · 注册于第 ${a.registered} 行</small>
       ${rows.filter(([,values])=>values.length).map(([title,values])=>`<div class="field"><b>${title}</b><span>${values.map(esc).join(title==="返回状态"?"、":"<br>")}</span></div>`).join("")}
       <small>静态提取，可能有遗漏。${a.required.length?"* 表示代码中检查了必填项。":""}${Object.keys(a.types||{}).length?"类型按注解或默认值推测。":""}</small>

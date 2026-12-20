@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run independent requirements and code reviews on the same implementation evidence."""
+"""Check delivery evidence and launch the independent reviews for the selected mode."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -11,6 +11,7 @@ import sys
 from design_intake import read_checkpoint, task_directory
 from dev_handoff import add_handoff_options, check_handoff_options, load_handoff
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
+from dev_hidden import check_suite, run_hidden
 from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source
 from review_session import AGENTS, run_reviewer
 
@@ -89,11 +90,15 @@ def check_requirement_text(supplied, authoritative, label):
 
 def check_handoff_evidence(args, packet):
     acceptance = packet["acceptance"]
+    if "mode" in acceptance and acceptance["mode"] != args.mode:
+        raise ValueError("acceptance mode does not match --mode")
     if not args.handoff:
         if acceptance.get("handoff_sha256"):
             raise ValueError("provide the approved handoff when reviewing a handoff acceptance run")
         return
     handoff, raw, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
+    if "mode" in handoff and handoff["mode"] != args.mode:
+        raise ValueError("sealed handoff mode does not match --mode")
     if (acceptance.get("handoff_sha256") != args.handoff_sha256
             or acceptance.get("design_sha256") != digest(raw)
             or (handoff.get("task") and acceptance.get("task") != handoff["task"])):
@@ -118,6 +123,7 @@ def check_handoff_evidence(args, packet):
                 verified = nonempty(observed)
             if not verified:
                 raise ValueError(f"{identifier}: approved acceptance case is missing valid evidence: {case}")
+    return handoff
 
 
 def check_current_evidence(args, packet):
@@ -129,12 +135,13 @@ def check_current_evidence(args, packet):
         check_snapshot(project, acceptance["snapshot"])
     elif any("tests" in row for row in acceptance["requirements"].values() if isinstance(row, dict)):
         raise ValueError("rerun acceptance with --snapshot before reviewing this project")
-    check_handoff_evidence(args, packet)
+    handoff = check_handoff_evidence(args, packet)
     if "task" in acceptance:
         checkpoint = read_checkpoint(task_directory(project, acceptance["task"]))
         if checkpoint["revision"] != acceptance.get("intake_revision"):
             raise ValueError("requirements changed after the acceptance run")
         check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
+    return handoff
 
 
 def review_role(packet, profile):
@@ -146,7 +153,27 @@ def review_role(packet, profile):
 
 
 def review_changes(args, packet, receipt):
-    check_current_evidence(args, packet)
+    handoff = check_current_evidence(args, packet)
+    participants = {args.developer} if args.developer else set()
+    if handoff:
+        participants.add(handoff["designer"])
+        participants.update(handoff.get("design_reviews", {}).values())
+    if args.mode == "rigorous":
+        if not handoff or not args.project or not packet["acceptance"].get("snapshot"):
+            raise ValueError("Rigorous needs --project, an approved --handoff and a public acceptance snapshot")
+        if (not handoff.get("authorization_reference") or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
+                or len(participants) != 4 or not all(map(nonempty, participants))):
+            raise ValueError("seal an authorized handoff with independent design and review sessions")
+        if not (args.hidden_suite and args.hidden_sha256 and args.hidden_command):
+            raise ValueError("Rigorous needs --hidden-suite, --hidden-sha256 and --hidden-command")
+        hidden = run_hidden(args, packet, participants)
+        receipt["hidden"] = hidden
+        if hidden["status"] != "passed":
+            receipt["verdict"] = "fail"
+            receipt["diagnostics"] = ["hidden tests did not all pass"]
+            return
+        participants.add(hidden["author"])
+        check_current_evidence(args, packet)
     if args.base:
         if args.project is None or not packet["acceptance"].get("snapshot"):
             raise ValueError("--base needs --project and an acceptance snapshot")
@@ -157,8 +184,11 @@ def review_changes(args, packet, receipt):
 
     keys = ("requirements", "diff", "acceptance", "evidence", "design_sha256", "design_revision")
     evidence = {key: packet[key] for key in keys if key in packet}
-    with ThreadPoolExecutor(max_workers=len(ROLES)) as pool:
-        jobs = {role: pool.submit(review_role, evidence, profile) for role, profile in ROLES.items()}
+    if "hidden" in receipt:
+        evidence["hidden"] = receipt["hidden"]
+    roles = {"requirements": ROLES["requirements"]} if args.mode == "standard" else ROLES
+    with ThreadPoolExecutor(max_workers=len(roles)) as pool:
+        jobs = {role: pool.submit(review_role, evidence, profile) for role, profile in roles.items()}
         receipt["reviews"] = {role: job.result() for role, job in jobs.items()}
 
     results = {result["verdict"] for result in receipt["reviews"].values()}
@@ -168,12 +198,14 @@ def review_changes(args, packet, receipt):
     if results != {"pass"}:
         return
     threads = {result["review_thread"] for result in receipt["reviews"].values()}
-    if not all(threads) or len(threads) != len(ROLES):
+    if not all(map(nonempty, threads)) or len(threads) != len(roles) or threads & participants:
         receipt["diagnostics"] = ["independent reviews must have different session IDs"]
         return
 
     # The worktree and requirement revision can change while either reviewer runs.
     check_current_evidence(args, packet)
+    if args.mode == "rigorous":
+        check_suite(args)
     if args.base:
         _, current_diff = tracked_change(args.project, receipt["base_revision"], packet["acceptance"]["snapshot"])
         if digest(current_diff.encode("utf-8")) != receipt["diff_sha256"]:
@@ -186,14 +218,25 @@ def main():
     cli.add_argument("--project", type=Path, help="workspace for checking current acceptance file hashes and requirements")
     cli.add_argument("--base", help="review the actual Git diff of acceptance snapshot files against this task starting commit")
     add_handoff_options(cli)
+    cli.add_argument("--mode", type=str.lower, choices=("standard", "rigorous"),
+                     help="Standard needs one independent reviewer, Rigorous adds hidden tests and code review")
+    cli.add_argument("--hidden-suite", type=Path, help="external manifest for a Rigorous review")
+    cli.add_argument("--hidden-sha256", help="manifest fingerprint pinned by the coordinator")
     cli.add_argument("file", help="exact JSON review packet or - for standard input")
+    cli.add_argument("--hidden-command", nargs=argparse.REMAINDER, help="trusted test command with {hidden} and {junit}")
     args = cli.parse_args()
     check_handoff_options(cli, args)
     receipt = {"verdict": "blocked", "sha256": None, "diff_sha256": None, "reviews": {}, "diagnostics": []}
+    if args.mode:
+        receipt["mode"] = args.mode
     try:
+        if args.mode != "rigorous" and any((args.hidden_suite, args.hidden_sha256, args.hidden_command is not None)):
+            raise ValueError("hidden testing requires --mode rigorous")
         raw = read_source(args.file)
         receipt["sha256"] = digest(raw)
         packet = json.loads(raw.decode("utf-8-sig"))
+        if isinstance(packet, dict) and "mode" in packet and str(packet["mode"]).lower() != args.mode:
+            raise ValueError("review packet mode does not match --mode")
         if args.base and isinstance(packet, dict):
             packet = {**packet, "diff": ""}
         problems = validate_changes(packet)

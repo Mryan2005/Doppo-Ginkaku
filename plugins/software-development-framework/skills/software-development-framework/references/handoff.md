@@ -13,10 +13,10 @@
 ```sh
 python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" --task "$TASK" \
   seal "$DESIGN" "$PACKET" "$SYNTAX" "$LOGIC" \
-  --designer "$DESIGN_SESSION" --authorization-reference "$APPROVAL" > "$HANDOFF"
+  --mode "$MODE" --designer "$DESIGN_SESSION" --authorization-reference "$APPROVAL" > "$HANDOFF"
 ```
 
-无引导清单时省略 `--project` 与 `--task`。有独立骨架时在 `seal` 后另传[骨架回执](syntax-review.md#保存前核对回执) `--artifact-receipts <JSON>`。
+`MODE` 为当前任务选定的 `quick`、`standard` 或 `rigorous`。封存后交接、公开验证和评审沿用此模式。模式变更时核对新增要求并重新封存，原有有效设计及回执可复用。无引导清单时省略 `--project` 与 `--task`。有独立骨架时在 `seal` 后另传[骨架回执](syntax-review.md#保存前核对回执) `--artifact-receipts <JSON>`。
 
 协调者把交接文件和它的 SHA-256 分别交给开发会话。开发代理在修改前核验会话、设计和最新清单，通过后从交接包读取原型。
 
@@ -27,7 +27,7 @@ python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" verify "$HANDOFF" \
 
 ## 开发验收与评审
 
-转入[实现与验收](delivery.md)。`verify_dev_coverage.py` 和 `review_dev_change.py` 都传入同一组 `--handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256" --developer "$DEV_SESSION"`。工具沿用封存的任务标识。没有任务时验收仍须列出需求 ID。
+交接不改变用户选择的模式。Quick 只做本次范围的针对性检查并保留已获批的验收要求。其余按[实现与验证](delivery.md#实现与验证)开发，再走 Standard 的[独立验收](dev-evidence.md#提交评审)或 Rigorous 的[隐藏测试与双评审](rigorous.md)。`verify_dev_coverage.py` 和 `review_dev_change.py` 都传入同一组 `--handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256" --developer "$DEV_SESSION"`。工具沿用封存的任务标识。没有任务时验收仍须列出需求 ID。
 
 | 指纹所指内容 | 字段对应关系 |
 | --- | --- |

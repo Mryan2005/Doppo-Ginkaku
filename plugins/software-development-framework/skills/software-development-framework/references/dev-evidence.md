@@ -1,0 +1,53 @@
+# 验收证据与独立评审
+
+## 可执行验收
+
+以下脚本均位于当前 Skill 的 `scripts/`。项目能生成 JUnit 时，用 `verify_dev_coverage.py` 运行原有测试入口。将 `MAP` 指向 JSON 映射文件。选择器为报告中的 `classname#name`，无类名时用 `name`。
+
+| 输入 | 需求与用例映射 |
+| --- | --- |
+| 无详细设计交接 | `{"R001":["tests.Orders#test_declined","tests.Orders#test_success"]}` |
+| [交接包](handoff.md)或 `--design <获批候审包>` | `{"R001":{"declined":["tests.Orders#test_declined"],"success":["tests.Orders#test_success"]}}` |
+
+例如从项目根目录运行，`SCRIPTS` 为脚本目录的绝对路径。
+
+```sh
+python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map "$MAP" \
+  --snapshot orders.py --snapshot tests/test_orders.py -- \
+  python3 -m pytest --junitxml={junit} tests/test_orders.py
+```
+
+- `--task` 默认覆盖最新清单。限定范围或没有清单时，逐个传 `--requirement R001` 等稳定 ID，映射只列该范围。保留排除、延期项，范围内未决项阻塞验收。
+- `--snapshot` 逐个列出相关实现、测试、配置与夹具，包括本轮直接复用且影响结果的项目源码，即使该文件没有改动。获批验收文件自动纳入。工具替换 `{junit}` 并记录报告和文件指纹。检查回执的 `scope` 和 `status`。漏测、跳过、歧义、未知或失败均不能计为通过。
+
+### 核验修复
+
+需要前后对照时，在隔离原版和修复版使用相同需求范围、映射、项目相对参数、测试、夹具和快照路径。每个测试或夹具用 `--test-file`，每个反例用 `--witness`。同一断言须在原版报告失败、修复后通过，启动错误和跳过不算。
+
+```sh
+python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" \
+  --test-file tests/test_orders.py --witness R001 'tests.Orders#test_declined'
+```
+
+## 提交评审
+
+将下表材料汇入一个 JSON。只交原始证据，不附实现者结论或其他评语。Standard 启动一位独立需求验收员。已知开发会话时用 `--developer` 传入实际标识以比对。使用交接包时改为追加[交接参数](handoff.md#开发验收与评审)。没有验收快照时省略 `--base` 并提供真实差异。
+
+```sh
+python3 "$SCRIPTS/review_dev_change.py" --mode standard --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
+```
+
+| 字段 | 本轮证据 |
+| --- | --- |
+| `mode` | 选填。填写时须与命令、验收回执和封存模式一致，使用 `standard` 或 `rigorous`。 |
+| `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。 |
+| `diff` | `--base` 自动读取快照内的实际差异，包括未跟踪文件。直接提供真实差异时省略 `--base`。验证已有行为可传空字符串并附源码依据。 |
+| `evidence` | 含 `source` 与 `text` 的摘录数组。列明命令或操作、可定位的结果及改动的断言。涉及复用时附设计依据、共享实现与调用点的必要摘录，尤其是差异中看不到的代码。 |
+| `acceptance` | 当前验收报告。手工或其他格式按相同的 `status`、`requirements` 结构记录，每条通过项用 `evidence` 写实际操作与观察。交接任务的手工结果还须用 `cases` 逐项记录获批用例。 |
+| `design_revision`、`design_sha256` | 有获批设计时提供修订和原始候审包指纹。交接任务沿用[同一交接参数与指纹](handoff.md#开发验收与评审)。 |
+
+Rigorous 用[严格流程的命令](rigorous.md)执行隐藏测试后，再分别审查需求与源码。旧调用不传 `--mode` 仍执行双评审，不代表已做隐藏测试。
+
+只有本轮验证和所选模式的独立验收全部通过、各会话独立且证据仍有效，才能确认完成。源码、测试、需求或差异变化后重跑。有效反例先写成失败测试，修复后以相同输入复验并重新评审。无法评审时保留未完成状态。汇报通过数、总数、未验证项，区分构建、行为验收和评审结果。
+
+协调者可将直接验证某项设计取舍的成功或失败证据按[设计经验](design-experience.md)记录。开发和评审代理不读写经验，评审意见不计分。

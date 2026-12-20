@@ -18,7 +18,7 @@ JSON
 
 ## 何时记录
 
-仅在普通模式下，设计者或协调者对能归因到具体选择的真实反馈记一条。`accepted`、`rejected` 表示用户明确采纳或否决，`passed`、`failed` 表示有可复核结果的针对性验收。沉默、模型推荐、静态语法通过、评审结论和无关的构建结果均不计分。用户要求不记录时遵守。预览、只读查询和 `no-save` 全程禁止写入。
+允许保存时，设计者或协调者对能归因到具体选择的真实反馈记一条。`accepted`、`rejected` 表示用户明确采纳或否决，`passed`、`failed` 表示有可复核结果的针对性验收。沉默、模型推荐、静态语法通过、评审结论和无关的构建结果均不计分。用户要求不记录时遵守。预览、只读查询和 `no-save` 全程禁止写入。
 
 ```sh
 python3 -B "$SCRIPTS/design_experience.py" --project "$ROOT" --scope design record "$REV" <<'JSON'

@@ -35,11 +35,14 @@ def seal(args):
     handoff = {
         "task": args.task,
         "designer": args.designer,
+        "design_reviews": {"syntax": syntax["review_thread"], "logic": logic["review_thread"]},
         "authorization_reference": args.authorization_reference,
         "design_sha256": design_sha,
         "packet_sha256": digest(raw),
         "reviewed_packet": raw.decode("utf-8"),
     }
+    if args.mode:
+        handoff["mode"] = args.mode
     if artifacts:
         handoff["artifact_receipts"] = artifacts
     return handoff
@@ -54,7 +57,7 @@ def verify(args):
             raise ValueError("provide --project for the sealed handoff's intake task")
         checkpoint = read_checkpoint(task_directory(args.project, task))
         validate_checkpoint(packet, checkpoint, complete=True)
-    return {"designer": handoff["designer"], "developer": args.developer,
+    return {"designer": handoff["designer"], "developer": args.developer, "mode": handoff.get("mode"),
             "design_sha256": handoff["design_sha256"], "verdict": "ready"}
 
 
@@ -69,6 +72,8 @@ def main():
     create.add_argument("syntax", type=Path)
     create.add_argument("logic", type=Path)
     create.add_argument("--designer", required=True, help="actual design agent session or thread ID")
+    create.add_argument("--mode", type=str.lower, choices=("quick", "standard", "rigorous"),
+                        help="bind the selected development mode to this revision")
     create.add_argument("--authorization-reference", required=True, help="reference to approval or authorized combined request")
     create.add_argument("--artifact-receipts", type=Path, help="JSON map from external skeleton IDs to their syntax receipts")
     check = actions.add_parser("verify")

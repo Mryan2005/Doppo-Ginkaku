@@ -40,13 +40,33 @@ codex plugin add software-development-framework@mryan2005-framework
 
 通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。四个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules` 和 `$project-map`。
 
+### 自动选择开发模式
+
+启用 `$software-development-framework` 后，直接说要改什么，也可以用 `/dev <任务>`。Framework 先看相关入口和调用方，根据影响范围、修改风险和项目复杂度选档。只有修改请求进入开发，`/wish`、`/design` 和只读请求保留原来的范围。
+
+| 模式 | 适用场景 | 工作流程 |
+| --- | --- | --- |
+| **Quick** | 文案、局部小修复、简单调整 | 定位 → 修改 → 针对性验证 |
+| **Standard** | 普通功能开发 | 需求 → 简要设计 → 开发 → 独立验收 |
+| **Rigorous** | 核心业务、数据库、并发、大规模重构 | 完整设计 → 多代理审查 → 开发 → 隐藏测试 → 独立验收 |
+
+也可直接指定本次模式。
+
+```text
+/dev quick 修复按钮文字
+/dev standard 增加词典收藏功能
+/dev rigorous 重构整个订单支付系统
+```
+
+Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Rigorous 将测试用例与开发会话隔离，再由需求和源码两位评审员独立核对。自动模式发现影响扩大时会升档。手动选择优先，仍遵守项目已有审批和必检要求。[选择规则、例子与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Modes)
+
 ### 开始设计
 
-用 `/wish` 形成愿望初稿，明确目标、范围和待确认项。用 `/design` 细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。普通模式在项目外保存本地引导记录，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
+用 `/wish` 形成愿望初稿，明确目标、范围和待确认项。用 `/design` 细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
 
 `/design` 先查已有实现和测试，在设计小节标明复用位置或新增理由。`/dev` 复核实际调用链，验证新功能和受影响的旧入口。相同业务规则尽量只维护一处，副作用或职责不同的部分保持独立。
 
-保存前核对需求覆盖，并通过独立语法与逻辑审查。检查入口需要 Python 3.10 或以上，SQL 检查另需安装随 Skill 提供的依赖，独立审查需要可运行且能登录的 Codex CLI。[独立审查与环境要求](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md)
+保存设计前核对需求覆盖，并通过独立语法与逻辑审查。检查入口需要 Python 3.10 或以上，SQL 检查另需安装随 Skill 提供的依赖，独立审查需要可运行且能登录的 Codex CLI。[独立审查与环境要求](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md)
 
 用 `$agent-rules` 维护项目共享规则及其适用范围。独立审查使用专属配置和隔离会话。[Agent 规则 Skill](plugins/software-development-framework/skills/agent-rules/SKILL.md)
 

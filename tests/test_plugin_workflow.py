@@ -285,6 +285,12 @@ class WorkflowTests(unittest.TestCase):
 
             self.assertEqual(verify("dev-author").returncode, 0)
             self.assertIn(b"different agent session", verify("design-author").stderr)
+            self.assertIn(b"different agent session", verify("logic-review").stderr)
+            sealed = self.run_script("prepare_dev_handoff.py", *seal, "--mode", "Rigorous")
+            self.assertEqual(sealed.returncode, 0, sealed.stderr)
+            handoff.write_bytes(sealed.stdout)
+            handoff_hash = hashlib.sha256(sealed.stdout).hexdigest()
+            self.assertEqual(json.loads(verify("dev-author").stdout)["mode"], "rigorous")
             handoff.write_bytes(handoff.read_bytes() + b" ")
             self.assertIn(b"does not match", verify("dev-author").stderr)
             design.write_text(BEHAVIOR + "\nchanged", encoding="utf-8")

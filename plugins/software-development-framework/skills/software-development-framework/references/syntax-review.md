@@ -19,7 +19,7 @@
 
 ## 保存前核对回执
 
-普通模式在项目外的临时区准备同一份候审 Markdown（`DESIGN`）、JSON（`PACKET`）和回执。以下为详细行为设计的完整检查。逐步核对退出码，两项独立审查还须各自返回 `verdict: pass`。
+准备保存时，在项目外的临时区准备同一份候审 Markdown（`DESIGN`）、JSON（`PACKET`）和回执。以下为详细行为设计的完整检查。逐步核对退出码，两项独立审查还须各自返回 `verdict: pass`。
 
 ```sh
 python3 "$SCRIPTS/review_design_syntax.py" --format markdown --require-behavior --require-tests - < "$DESIGN" > "$SYNTAX" &&

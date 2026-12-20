@@ -151,6 +151,8 @@ def read_approval(args, receipt):
         handoff, design, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
         task = handoff_task(handoff, args.task)
         receipt["handoff_sha256"] = args.handoff_sha256
+        if "mode" in handoff:
+            receipt["mode"] = handoff["mode"]
         return task, design, approved
     if args.design:
         design = args.design.read_bytes()
@@ -198,12 +200,14 @@ def prepare_acceptance(args, receipt):
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 
-def run_tests(project, command, receipt):
+def run_tests(project, command, receipt, *, private=False):
     receipt["command_sha256"] = digest(json.dumps(command, separators=(",", ":")).encode())
     with TemporaryDirectory(prefix="framework-acceptance-") as scratch:
         report = Path(scratch) / "acceptance.xml"
         invoked = [argument.replace("{junit}", str(report)) for argument in command]
-        process = subprocess.run(invoked, cwd=project, stdout=sys.stderr, check=False)
+        process = subprocess.run(invoked, cwd=project, check=False,
+                                 stdout=subprocess.DEVNULL if private else sys.stderr,
+                                 stderr=subprocess.DEVNULL if private else None)
         receipt["test_exit_code"] = process.returncode
         if not report.is_file():
             receipt["diagnostic"] = "test command did not produce a JUnit report"

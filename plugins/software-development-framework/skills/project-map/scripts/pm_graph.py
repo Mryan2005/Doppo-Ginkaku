@@ -1,11 +1,12 @@
 """One evidence graph for the CLI, exported report and live view."""
+import ast
 from collections import defaultdict, deque
 from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
-from pm_classes import describe_classes
+from pm_classes import class_contracts, describe_classes
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
 from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
 
@@ -62,12 +63,22 @@ def graph(root, *, files=None, allowed=(), cache=None):
         file = module + ".py"
         definitions["local:" + unit].append(file)
         try:
-            digests[file] = sha256((root / file).read_bytes()).hexdigest()
+            raw = (root / file).read_bytes()
+            digests[file] = sha256(raw).hexdigest()
         except OSError:
             warn(file, 0, "无法读取文件")
             continue
         origin = local(unit)
-        for target, depth, member, line in read_imports(root / file, warn, file):
+        # Index all class definitions before the second pass resolves cross-file uses.
+        try:
+            tree = ast.parse(raw)
+            classes = list(class_contracts(tree, file, units))
+        except (SyntaxError, UnicodeError, ValueError, RecursionError) as exc:
+            warn(file, getattr(exc, "lineno", 0) or 0, "无法解析 Python 源码，已跳过文件")
+            continue
+        if classes:
+            origin.setdefault("classes", []).extend(classes)
+        for target, depth, member, line in read_imports(tree, warn, file):
             part = target.split(".")[0]
             if part == "__future__":
                 continue
@@ -142,7 +153,9 @@ def graph(root, *, files=None, allowed=(), cache=None):
         if key in definitions:
             n["files"] = definitions[key]
         n["summary"] = next((d["summary"] for d in n["declarations"] if d["summary"]), "")
-        sources = sorted(set(definitions[key]) | {e["file"] for e in refs if e["kind"] == "import"}
+        callers = {site["file"] for c in n.get("classes", []) for m in c["attributes"] + c["methods"]
+                   for site in m["uses"]}
+        sources = sorted(callers | set(definitions[key]) | {e["file"] for e in refs if e["kind"] == "import"}
                          | {e["file"] for e in n.get("evidence", [])})
         brief = [n, refs, outgoing[key], [(f, digests.get(f)) for f in sources]]
         n["stamp"] = sha256(json.dumps(brief, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
@@ -196,7 +209,7 @@ def annotate(data, notes):
             raise ValueError("duplicate note or description longer than 400 characters")
         used.add(key)
         if key in nodes and item["stamp"] == nodes[key].get("stamp"):
-            describe_classes(nodes[key], item.get("classes", {}))
+            describe_classes(nodes[key], item.get("classes", {}), item.get("members", {}))
             nodes[key]["ai"] = {k: item[k].strip() for k in ("what", "role")}
             if nodes[key]["kind"] == "table" and isinstance(item.get("room"), str) and item["room"].strip():
                 nodes[key]["room"] = item["room"].strip()[:24]

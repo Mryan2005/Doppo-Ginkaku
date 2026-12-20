@@ -126,8 +126,26 @@ small{font-size:12px;line-height:1.6;color:var(--dim)}
 .methods .class-member span{color:#5645a3;background:#f0edff}
 .class-member code{line-height:1.6;color:#536683;font-size:12.5px}
 .class-member strong{color:#213653}
-.class-member small{font:11px ui-monospace,monospace;color:#496798}
-.class-member:hover small{text-decoration:underline;color:var(--blue)}
+.class-member small{display:flex;align-items:center;gap:4px;font:11px ui-monospace,monospace;color:#496798}
+.class-member svg,.member-use svg{width:13px;height:13px}
+.class-member.matched small svg{transform:rotate(90deg)}
+.member-row:has(.matched){scroll-margin-block:52px 12px}
+#details:has(.member-info) .headline{position:sticky;top:0;height:40px;background:white;border-bottom:1px solid var(--line);z-index:2}
+#details:has(.member-info) .tabs{top:40px}
+.headline .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#39577d;font:600 12px ui-monospace,monospace}
+#details:has(.member-info) .class-heading,#details:has(.member-info) .class-member{scroll-margin-top:52px}
+.member-info{padding:12px 14px;background:#f8fbff;border-bottom:1px solid #d7e3fa;box-shadow:inset 3px 0 var(--blue)}
+.member-info .ai{display:flex;gap:5px;align-items:center;font-size:13px}
+.member-info p{line-height:1.7;font-size:13px;margin:6px 0 9px}
+.member-info button{padding:2px 5px;background:#e8f0ff;border-radius:5px;color:#2655a6;font-size:12px}
+.member-info button:hover{background:#dbe8ff;text-decoration:underline}
+.member-info h3{margin:12px 0 5px;color:#344f74;font-weight:650}
+.member-info h3 b{display:inline-block;background:#e7eef9;border-radius:5px;padding:0 6px;margin-left:3px}
+.member-info>small{display:block;margin-top:9px;font-size:11.5px}
+.member-use{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;border-top:1px solid #e1eaf5;padding:6px 0}
+.member-use .caller-name{padding:0;background:transparent;color:#1f55b6;font:600 12px/1.6 ui-monospace,monospace;white-space:normal;text-align:left;gap:3px}
+.use-sites{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-left:auto;max-width:100%}
+.use-sites small,.use-sites button{font:11px/1.5 ui-monospace,monospace}
 .no-members{display:block;padding:9px 14px}
 #pop .class-hit span{overflow-wrap:anywhere;min-width:0}
 #pop .class-hit .class-mark{width:20px;height:20px;font-size:12px}

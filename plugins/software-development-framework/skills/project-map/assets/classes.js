@@ -4,15 +4,59 @@ function classTag(n){
 }
 
 function createClassView(esc,icon){
+  function usageGroup(item,kind,title){
+    const groups=new Map(),files=new Map();
+    for(const use of item.uses){
+      if(use.kind!==kind)continue;
+      const key=(use.callerId||use.file)+":"+use.who;
+      if(!groups.has(key)){
+        groups.set(key,[]);
+        if(!files.has(use.who))files.set(use.who,new Set());
+        files.get(use.who).add(use.file);
+      }
+      groups.get(key).push(use);
+    }
+    if(!groups.size)return "";
+    const rows=[...groups.values()].map(sites=>{
+      const {who,file,callerId}=sites[0];
+      const name=files.get(who).size>1?file:file.split("/").pop();
+      const target=callerId?`data-caller="${esc(callerId)}"`:`data-jump-site="${esc(file+":"+sites[0].line)}"`;
+      const lines=sites.map(s=>`<button data-jump-site="${esc(file+":"+s.line)}" title="定位 ${esc(file)}:${s.line}">L${s.line}</button>`).join("");
+      return `<div class="member-use">
+        <button class="caller-name" ${target} title="${esc(file)}">${esc(who)}${icon("right")}</button>
+        <div class="use-sites"><small title="${esc(file)}">${esc(name)}</small>${lines}</div>
+      </div>`;
+    });
+    return `<section data-use="${kind}"><h3>${title} <b>${groups.size}</b></h3>${rows.join("")}</section>`;
+  }
+
+  function memberInfo(c,item){
+    const method=!!item.signature;
+    const groups=method?
+      usageGroup(item,"call","直接调用者")+usageGroup(item,"reference","回调或函数引用"):
+      usageGroup(item,"read","读取")+usageGroup(item,"write","写入")+usageGroup(item,"mutate","修改内容");
+    const missing=method&&!item.uses.some(s=>s.kind==="call")?"未发现可确认的直接调用。":
+      !groups?"未发现可确认的读写位置。":"";
+    const definition=(line,title)=>`<button data-jump-site="${esc(c.file+":"+line)}">${title} · L${line}</button>`;
+    return `<div class="member-info">
+      <div class="row"><b class="ai">${icon("ai")} 成员用途</b><span class="grow"></span>
+        ${definition(item.line,"定义")}${item.setterLine?definition(item.setterLine,"写入器"):""}</div>
+      ${item.purpose?`<p>${esc(item.purpose)}</p>`:"<small>这个成员的用途还未补充。</small>"}
+      ${groups}
+      <small>${missing}仅列出静态可定位的用法，动态调用可能遗漏。</small>
+    </div>`;
+  }
+
   function members(c,title,items,method,focus){
     const entries=items.map(item=>{
       let kind={instance:"实例",class:"类",static:"静态",property:item.setterLine?"读写":"只读"}[item.kind];
       if(method&&item.isAsync)kind+=" · 异步";
       const rest=method?item.signature.slice(item.name.length):item.type?": "+item.type:"";
-      const site=esc(c.file+":"+item.line);
-      return `<button class="class-member ${item.name===focus?"matched":""}" data-jump-site="${site}" title="定位 ${site}">
-        <span>${kind}</span><code><strong>${esc(item.name)}</strong>${esc(rest)}</code><small>L${item.line}</small>
-      </button>`;
+      const open=item.id===focus.memberId;
+      return `<div class="member-row"><button class="class-member ${open?"matched":""}" aria-expanded="${open}"
+          data-inspect-member="${esc(item.id)}" data-class-id="${esc(c.id)}" title="查看用途和${method?"调用者":"读写位置"}">
+        <span>${kind}</span><code><strong>${esc(item.name)}</strong>${esc(rest)}</code><small>L${item.line} ${icon("right")}</small>
+      </button>${open?memberInfo(c,item):""}</div>`;
     }).join("");
     return `<details class="class-members ${method?"methods":"attributes"}" open>
       <summary>${title} <b>${items.length}</b></summary>
@@ -40,8 +84,8 @@ function createClassView(esc,icon){
         </div>
         ${bases.length?`<div class="class-bases">继承 ${bases.join("、")}</div>`:""}
         ${c.purpose?`<p class="class-purpose">${esc(c.purpose)}</p>`:'<small class="class-purpose">尚未补充这个类的用途说明。</small>'}
-        ${members(c,"属性",c.attributes,false,focus.member)}
-        ${members(c,"方法",c.methods,true,focus.member)}
+        ${members(c,"属性",c.attributes,false,focus)}
+        ${members(c,"方法",c.methods,true,focus)}
       </section>`;
   }
 
@@ -56,7 +100,7 @@ function createClassView(esc,icon){
         if(!hit&&!member)continue;
         const label=c.name+(member?"."+member.name+(member.signature?"()":""):"");
         const site=c.file+":"+(member?.line||c.line);
-        matches.push(`<button class="linkrow class-hit" data-pick="${esc(n.id)}" data-class-id="${esc(c.id)}" data-member="${esc(member?.name)}">
+        matches.push(`<button class="linkrow class-hit" data-pick="${esc(n.id)}" data-class-id="${esc(c.id)}" data-member-id="${esc(member?.id)}">
           <span class="class-mark">C</span><span><b>${esc(label)}</b><small>${esc(site)}</small></span>${icon("right")}</button>`);
       }
     }

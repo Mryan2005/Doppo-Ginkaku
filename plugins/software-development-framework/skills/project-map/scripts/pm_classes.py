@@ -87,10 +87,12 @@ def class_contract(cls, file, name):
     dataclass = any(dotted(d.func if isinstance(d, ast.Call) else d).split(".")[-1] == "dataclass"
                     for d in cls.decorator_list)
 
-    def attribute(key, line, kind, annotation=None):
+    def attribute(key, line, kind, annotation=None, value=None):
         item = attributes.setdefault((kind, key), dict(name=key, line=line, kind=kind, type=""))
         if annotation and not item["type"]:
             item["type"] = typename(annotation)
+        if isinstance(value, (ast.List, ast.Dict, ast.Set)):
+            item["_container"] = type(value).__name__.lower()
         return item
 
     for field, annotation, value in assignments(cls.body):
@@ -105,7 +107,7 @@ def class_contract(cls, file, name):
             if dataclass and typ in ("InitVar", "KW_ONLY"):
                 continue
             instance = annotation and typ != "ClassVar" and (dataclass or value is None)
-            attribute(field.id, field.lineno, "instance" if instance else "class", annotation)
+            attribute(field.id, field.lineno, "instance" if instance else "class", annotation, value)
 
     for fn in cls.body:
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -124,9 +126,9 @@ def class_contract(cls, file, name):
         if kind == "static" or not positional:
             continue
         receiver = positional[0].arg
-        for field, annotation, _ in assignments(fn.body):
+        for field, annotation, value in assignments(fn.body):
             if isinstance(field, ast.Attribute) and isinstance(field.value, ast.Name) and field.value.id == receiver:
-                attribute(field.attr, field.lineno, kind, annotation)
+                attribute(field.attr, field.lineno, kind, annotation, value if fn.name == "__init__" else None)
 
     # Assignments through a property's setter do not declare a second instance field.
     for kind, key in list(attributes):
@@ -166,11 +168,16 @@ def link_bases(classes):
                 cls.setdefault("baseIds", {})[base] = matches[0]
 
 
-def describe_classes(node, purposes):
-    if not isinstance(purposes, dict):
-        raise ValueError("classes must map class IDs to purpose descriptions")
-    known = {cls["id"]: cls for cls in node.get("classes", [])}
-    for key, purpose in purposes.items():
-        if key not in known or not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 400:
-            raise ValueError("each class purpose needs a matching class ID and 1-400 characters")
-        known[key]["purpose"] = purpose.strip()
+def describe_classes(node, classes, members):
+    def apply(label, records, notes):
+        if not isinstance(notes, dict):
+            raise ValueError(f"{label} must map IDs to purpose descriptions")
+        known = {record["id"]: record for record in records}
+        for key, purpose in notes.items():
+            if key not in known or not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 400:
+                raise ValueError(f"each {label} entry needs a matching ID and 1-400 characters")
+            known[key]["purpose"] = purpose.strip()
+
+    records = node.get("classes", [])
+    apply("classes", records, classes)
+    apply("members", (m for c in records for m in c["attributes"] + c["methods"]), members)

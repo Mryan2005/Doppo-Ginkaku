@@ -10,6 +10,7 @@ function createLocations(esc,icon){
       if(!lines.has(line))lines.set(line,new Set());
       lines.get(line).add(role);
     }
+    const actions={call:"调用",reference:"引用",read:"读取",write:"写入",mutate:"修改内容"};
     for(const c of n.classes||[]){
       add(c,"类定义 · "+c.name);
       for(const a of c.attributes){
@@ -17,6 +18,9 @@ function createLocations(esc,icon){
         if(a.setterLine)add({file:c.file,line:a.setterLine},"属性写入 · "+c.name+"."+a.name);
       }
       for(const m of c.methods)add({file:c.file,line:m.line},"方法 · "+c.name+"."+m.name+"()");
+      for(const m of [...c.attributes,...c.methods]){
+        for(const use of m.uses)add(use,actions[use.kind]+" · "+c.name+"."+m.name+" ← "+use.who);
+      }
     }
     for(const site of n.evidence||[]){
       const fn=n.api?.handler||n.handle?.handler;

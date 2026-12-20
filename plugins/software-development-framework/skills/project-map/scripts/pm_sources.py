@@ -3,7 +3,6 @@ import ast
 import os
 from pathlib import Path
 import re
-import tokenize
 
 SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", "build", "dist", ".tox",
         ".cache", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
@@ -75,13 +74,7 @@ def resolve_module(module, target, level, units):
     return None
 
 
-def read_imports(path, warn, file):
-    try:
-        with tokenize.open(path) as stream:
-            tree = ast.parse(stream.read())
-    except (OSError, SyntaxError, UnicodeError, ValueError, RecursionError) as exc:
-        warn(file, getattr(exc, "lineno", 0) or 0, "无法解析 Python 源码，已跳过文件")
-        return
+def read_imports(tree, warn, file):
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             target = node.func

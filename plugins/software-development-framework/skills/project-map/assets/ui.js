@@ -33,7 +33,7 @@ const at=e=>esc(e.file)+(e.line?":"+e.line:"");
 const inspector=createInspector(esc,at);
 const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
-let classFocus={};
+let classFocus={},memberTargets;
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
 function tool(id,ico,label,action,only=false){
@@ -46,6 +46,12 @@ function availableKinds(){
 }
 function index(){
   byId=new Map(data.nodes.map(n=>[n.id,n]));
+  memberTargets=new Map();
+  for(const n of data.nodes)for(const c of n.classes||[]){
+    for(const m of [...c.attributes,...c.methods])memberTargets.set(m.id,{
+      key:n.id,classId:c.id,memberId:m.id,label:c.name+"."+m.name+(m.signature?"()":"")
+    });
+  }
   links=new Map(data.nodes.map(n=>[n.id,{used:[],deps:[]}]));
   conflicts=data.edges.filter(e=>e.state==="conflict");
   for(const edge of data.edges){
@@ -200,6 +206,7 @@ function inspect(keepScroll=false){
   else if(view.startsWith("edge:"))html=conflicts[Number(view.slice(5))]?evidence(conflicts[Number(view.slice(5))]):"当前冲突已消失。";
   else html=detail(byId.get(selected));
   panel.innerHTML=(view==="overview"?"":heading)+html;
+  memberCaption();
   inspector.bind(panel,byId.get(selected));
   if(!keepScroll)aside.scrollTop=0;
 }
@@ -211,7 +218,7 @@ function select(key,e,fromBox=false,focus={}){
   if(!key)return unselect();
   if(document.body.classList.contains("wide"))wide();
   if(!byId.has(key))return;
-  if(selected!==key)back.push([selected,view,tab,inside,classFocus]);
+  if(selected!==key||(focus.memberId&&focus.memberId!==classFocus.memberId))back.push([selected,view,tab,inside,classFocus]);
   classFocus=focus;
   const exit=inside&&!inRoom(byId.get(key));
   if(exit)inside=null;
@@ -221,7 +228,7 @@ function select(key,e,fromBox=false,focus={}){
   if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
   closePop();$("query").value="";render(!!exit);
   if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
-  if(focus.member)$("details").querySelector(".class-member.matched")?.scrollIntoView({block:"nearest"});
+  if(focus.memberId)revealMember();
 }
 function showPage(name){
   if(document.body.classList.contains("wide"))wide();
@@ -280,9 +287,32 @@ function search(){
   $("pop").innerHTML=classView.search(all,q)+filtered.map(n=>row(n,summary(n))).join("")||"<p>未找到匹配项</p>";
   $("pop").hidden=false;
 }
+function memberCaption(){
+  const panel=$("details"),caption=panel.querySelector(".headline .grow");
+  if(caption)caption.textContent=panel.querySelector(".member-info")?memberTargets.get(classFocus.memberId).label:"";
+}
+function revealMember(){
+  const row=$("details").querySelector(".class-member.matched")?.parentElement;
+  if(!row)return;
+  const height=Math.min(innerHeight,$("details").parentElement.clientHeight);
+  row.scrollIntoView({block:row.offsetHeight>height-64?"start":"nearest"});
+}
+function toggleMember(button){
+  const {classId,inspectMember}=button.dataset,section=$("class-view");
+  const closed=Array.from(section.querySelectorAll("details"),el=>!el.open);
+  classFocus={classId,memberId:classFocus.memberId===inspectMember?null:inspectMember};
+  section.innerHTML=classView.render(byId.get(selected).classes,classFocus);
+  memberCaption();
+  section.querySelectorAll("details").forEach((el,i)=>el.open=!closed[i]);
+  const active=Array.from(section.querySelectorAll(".class-member")).find(el=>el.dataset.inspectMember===inspectMember);
+  active.focus({preventScroll:true});
+  if(classFocus.memberId)revealMember();
+  else active.scrollIntoView({block:"nearest"});
+}
 function switchClass(classId){
   classFocus={classId};
   $("class-view").innerHTML=classView.render(byId.get(selected).classes,classFocus);
+  memberCaption();
   $("choose-class").focus({preventScroll:true});
 }
 $("details").addEventListener("change",evt=>{
@@ -294,7 +324,7 @@ document.addEventListener("click",evt=>{
   if(!b)return;
   const d=b.dataset;
   if("visit" in d)enterRoom(Number(d.visit),d.name);
-  if("pick" in d)select(d.pick,null,false,{classId:d.classId,member:d.member});
+  if("pick" in d)select(d.pick,null,false,{classId:d.classId,memberId:d.memberId});
   if("layer" in d){closePop();showLevels(Number(d.layer))}
   if("multi" in d){showLevels(Number(d.multi),false);filterPop()}
   if("kind" in d){
@@ -303,6 +333,11 @@ document.addEventListener("click",evt=>{
     if(b.closest("#pop"))filterPop();
   }
   if("baseId" in d)switchClass(d.baseId);
+  if("inspectMember" in d)toggleMember(b);
+  if("caller" in d){
+    const target=memberTargets.get(d.caller);
+    if(target)select(target.key,null,false,target);
+  }
   if("copySite" in d)locations.copy(b);
   if("tab" in d||"jumpSite" in d){
     tab=d.tab||"code";
@@ -323,7 +358,7 @@ document.addEventListener("click",evt=>{
   if("back" in d){
     const old=back.pop();
     if(!old || (old[0]&&!byId.has(old[0])))unselect();
-    else{[selected,view,tab,inside,classFocus]=old;connected=false;render(true)}
+    else{[selected,view,tab,inside,classFocus]=old;connected=false;render(true);revealMember()}
   }
 });
 document.addEventListener("keydown",evt=>{

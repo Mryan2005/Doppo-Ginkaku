@@ -55,12 +55,27 @@ class Notebook(Record):
         self.pages = []
     async def get_page(self, i: int) -> str:
         return self.pages[i]
+
+class Reader:
+    async def first(self, book: Notebook):
+        return await book.get_page(0)
+    def register(self, book: Notebook):
+        remember(book.get_page)
 `);
+  for(const folder of ["one","two"]){
+    fs.mkdirSync(path.join(root,folder));
+    fs.writeFileSync(path.join(root,folder,"use.py"),`from book import Notebook
+class Loader:
+    def fill(self, book: Notebook):
+        book.pages.append("private-entry")
+`);
+  }
   const scan=JSON.parse(execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"scan"]));
   const book=scan.nodes.find(n=>n.id==="local:book");
   const notes=path.join(root,"classes.json");
   fs.writeFileSync(notes,JSON.stringify([{id:book.id,stamp:book.stamp,what:"书本",role:"记录页面",
-    classes:{"book.py:1":"保存记录的主键。","book.py:4":"按页码查阅 <b>正文</b>。"}}]));
+    classes:{"book.py:1":"保存记录的主键。","book.py:4":"按页码查阅 <b>正文</b>。"},
+    members:{"book.py:7:get_page":"返回指定页的 <em>正文</em>。","book.py:6:pages":"保存全部页面。"}}]));
   function page(name,...extra){
     const out=path.join(root,name+".html");
     execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
@@ -156,12 +171,34 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".class-purpose").textContent(),"按页码查阅 <b>正文</b>。");
   assert.equal(await find(".class-purpose b").count(),0);
   assert.match(await find(".class-member.matched").textContent(),/异步.*get_page\(i: int\) -> str/);
-  await find(".class-member.matched").click();
+  assert.equal(await find(".member-info p").textContent(),"返回指定页的 <em>正文</em>。");
+  assert.equal(await find(".member-info em").count(),0);
+  assert.equal(await find("[data-use=call] .caller-name").textContent(),"Reader.first()");
+  assert.equal(await find("[data-use=reference] .caller-name").textContent(),"Reader.register()");
+  await find("[data-use=call] .caller-name").click();
+  assert.match(await find(".class-member.matched").textContent(),/first/);
+  assert.match(await find(".member-info").textContent(),/未发现可确认的直接调用/);
+  await find("[data-back]").click();
+  await find("[data-use=call] [data-jump-site]").click();
+  assert.match(await find(".code-site.matched a").getAttribute("href"),/book\.py#L12$/);
+  await find(".member-info .row [data-jump-site]").click();
   assert.match(await find(".code-site.matched a").getAttribute("href"),/book\.py#L7$/);
   await find(".base-link").click();
   assert.equal(await find(".class-purpose").textContent(),"保存记录的主键。");
   await find("#choose-class").selectOption("book.py:4");
   assert.equal(await find(".attributes .class-member code").textContent(),"pages");
+  await find(".attributes .class-member").click();
+  assert.equal(await find(".member-info p").textContent(),"保存全部页面。");
+  assert.equal(await find("[data-use=read] .caller-name").textContent(),"Notebook.get_page()");
+  assert.equal(await find("[data-use=write] .caller-name").textContent(),"Notebook.__init__()");
+  assert.deepEqual(await find("[data-use=mutate] .use-sites small").allTextContents(),["one/use.py","two/use.py"]);
+  await find("[data-use=mutate] .caller-name").last().click();
+  assert.equal(await attr("selected"),"local:two/use");
+  assert.equal(await find(".headline .grow").textContent(),"Loader.fill()");
+  await find("[data-back]").click();
+  assert.equal(await find(".headline .grow").textContent(),"Notebook.pages");
+  await find(".class-member.matched").press("Enter");
+  assert.equal(await find(".member-info").count(),0);
   await find(".class-heading button").click();
   assert.equal(await find(".code-site.matched button").getAttribute("data-copy-site"),"book.py:4");
   await search("dist:only-declared");
@@ -249,6 +286,10 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".code-site input").inputValue(),"api.py:8");
   await search("Notebook");
   assert.equal(await find(".methods .class-member").count(),2);
+  await find(".attributes .class-member").click();
+  await find("[data-use=mutate] .use-sites button").first().click();
+  assert.equal(await find(".code-site.matched [data-copy-site]").getAttribute("data-copy-site"),"one/use.py:4");
+  assert.equal(await find(".code-site a").count(),0);
   assert.deepEqual(errors,[]);
   await context.close();
 }

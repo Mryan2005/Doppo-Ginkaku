@@ -4,9 +4,10 @@ from hashlib import sha256
 import json
 
 from pm_api import contract, routes
-from pm_classes import class_contracts, link_bases
+from pm_classes import link_bases
 from pm_messages import python_receivers
 from pm_native import native_interfaces
+from pm_references import Definitions, References
 from pm_sources import NATIVE, SOURCES
 from pm_tables import format_ddl, python_tables, sql_records
 from pm_java import java_models
@@ -16,6 +17,7 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
     symbols, entities, pending, counts = [], {}, [], {}
     models = java_models(root, files, warn)
     native = {}
+    definitions = Definitions([c for n in nodes.values() for c in n.get("classes", [])])
     for n in nodes.values():
         n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
 
@@ -89,9 +91,11 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
                         pending.append((key, other, file, at, column, True, cascade))
                 continue
             tree = ast.parse(raw)
-            classes = list(class_contracts(tree, file, units))
-            if classes:
-                nodes[owner(file)].setdefault("classes", []).extend(classes)
+            if definitions.classes:
+                try:
+                    References(file, units, definitions).visit(tree)
+                except RecursionError:
+                    warn(file, 0, "语法树嵌套过深，部分成员引用未能识别")
             for fn in ast.walk(tree):
                 if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue

@@ -29,8 +29,10 @@ def coverage(data):
     nodes = data["nodes"]
     missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
     classes = [cls for n in nodes for cls in n.get("classes", [])]
+    members = [m for cls in classes for m in cls["attributes"] + cls["methods"]]
     return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
                 classes=len(classes), missingClasses=[cls["id"] for cls in classes if not cls.get("purpose")],
+                members=len(members), missingMembers=[m["id"] for m in members if not m.get("purpose")],
                 flows=sum(n["kind"] == "flow" for n in nodes),
                 handles=sum(n["kind"] == "handle" for n in nodes),
                 tables=sum(n["kind"] == "table" for n in nodes),

@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目三维架构"
+  short_description: "解析 Python 项目的架构与包依赖，在可交互的三维模型里查看用途和引用"
+  default_prompt: "用 $project-map 展示当前项目的三维架构，解释每个包的作用、依赖和引用位置。"

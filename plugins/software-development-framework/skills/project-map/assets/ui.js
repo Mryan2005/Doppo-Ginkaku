@@ -1,0 +1,301 @@
+(() => {
+"use strict";
+const $=id=>document.getElementById(id);
+const initial=JSON.parse($("projectData").textContent);
+const original="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
+let data=initial.data, connected=false, selected=null, view="overview", tab="used", is3d=true, separated=false;
+let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
+const tones={api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
+const paths={
+  cube:"M12 2 22 7v10l-10 5L2 17V7Z M2 7l10 5 10-5M12 12v10M7 4.5l10 5",
+  table:"M3 4h18v16H3z M3 9h18M3 14h18M10 9v11",
+  search:"M20.5 20.5 16 16 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",
+  layers:"M12 2 1.5 8 12 14 22.5 8Z M2 13l10 5 10-5 M2 17l10 5 10-5",
+  zoom:"M5 12h14M12 5v14",minus:"M5 12h14",
+  reset:"M3 11a9 9 0 1 1 2 7 M3 4v7h6",expand:"M3 9V3h6 M15 3h6v6 M21 15v6h-6M9 21H3v-6",
+  filter:"M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M16 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0",
+  warning:"M10.4 4.5Q12 2 13.6 4.5L22 19q.6 2-1.6 2H3.6Q1.4 21 2 19Z M12 9v5m0 3v.1",
+  info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6m0-10v.2",
+  export:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  ai:"M10 4q0 8 8 8-8 0-8 9 0-9-8-9 8 0 8-8Z M19 2v6m-3-3h6",
+  right:"m9 5 7 7-7 7",left:"m15 5-7 7 7 7",
+  close:"m6 6 12 12M18 6 6 18",check:"m4 12 5 5L20 6",arrow:"M4 12h16m-6-6 6 6-6 6",
+  pin:"M12 22s8-8.5 8-13a8 8 0 0 0-16 0c0 4.5 8 13 8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
+};
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"/></svg>`;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const dot=k=>`<span class="dot" style="--tone:${tones[k]}"></span>`;
+const at=e=>esc(e.file)+(e.line?":"+e.line:"");
+const inspector=createInspector(esc,at);
+const uniq=arr=>[...new Set(arr)];
+const pkgs=()=>data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
+function tool(id,ico,label,action,only=false){
+  const b=$(id);b.innerHTML=icon(ico)+(only?"":`<span>${label}</span>`);
+  b.onclick=action;b.title=label;b.setAttribute("aria-label",label);
+}
+function index(){
+  byId=new Map(data.nodes.map(n=>[n.id,n]));
+  links=new Map(data.nodes.map(n=>[n.id,{used:[],deps:[]}]));
+  conflicts=data.edges.filter(e=>e.state==="conflict");
+  for(const edge of data.edges){
+    links.get(edge.source).deps.push(edge);links.get(edge.target).used.push(edge);
+  }
+  if(selected&&!byId.has(selected)){selected=null;connected=false;view="overview"}
+  document.title=data.project+" · 项目架构";
+  $("project").textContent=data.project;
+  $("stats").innerHTML=`<span><b>${data.files}</b> Python 文件</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
+  tool("issues","warning",conflicts.length+" 处冲突",()=>showPage("issues"));
+  $("issues").hidden=conflicts.length===0;
+  tool("diagnostics","info",data.warnings.length+" 条提示",()=>showPage("warnings"));
+  $("diagnostics").hidden=data.warnings.length===0;
+  $("legend").innerHTML=Object.keys(data.kinds).filter(k=>data.nodes.some(n=>n.kind===k))
+    .map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}</button>`).join("");
+}
+function matches(n){
+  return kinds.has(n.kind)&&n.layers.some(l=>levels.has(l));
+}
+function summary(n){
+  if(n.api)return n.api.handler+"()";
+  if(n.ddl)return n.ddlType;
+  if(n.kind==="flow")return n.room+" · "+n.evidence.length+" 个步骤";
+  if(n.kind==="handle")return n.evidence.length+" 个创建位置";
+  const entries=n.declarations;
+  const versions=uniq(entries.map(d=>d.spec).filter(Boolean));
+  if(versions.length)return versions.join(" · ");
+  if(n.kind==="local")return n.id.slice(6);
+  if(n.kind==="stdlib")return "Python 标准库";
+  if(n.declaredOnly)return "只在依赖清单中发现";
+  if(links.get(n.id).used.some(e=>e.kind==="import"))return entries.length?"项目声明":"未找到直接声明";
+  return "间接依赖 · 版本未确定";
+}
+function row(n,note,red=false){
+  return `<button class="linkrow ${red?"red":""}" data-pick="${esc(n.id)}">${dot(n.kind)}<span><b>${esc(n.name)}</b><small>${esc(note)}</small></span>${icon("right")}</button>`;
+}
+function conflictCard(e,open){
+  const a=byId.get(e.source),b=byId.get(e.target);
+  return `<button class="alert" data-${open?"edge":"pick"}="${open?conflicts.indexOf(e):esc(a.id)}"><strong>${icon("warning")} 版本冲突 · ${esc(b.name)}</strong>${esc(a.name)} ${esc(e.version)} 要求 ${esc(b.name)} ${esc(e.spec)}，清单指定 ${esc(e.actual)}。<div class="meta">${at(e)} · ${open?"核对依据":"定位依赖"}</div></button>`;
+}
+function evidence(e){
+  const a=byId.get(e.source),b=byId.get(e.target);
+  const versions=a.declarations.filter(d=>d.version===e.version&&d.file===e.file);
+  return `<div class="block"><h2>${esc(a.name)} → ${esc(b.name)}</h2><p>${esc(a.name)} ${esc(e.version)} 需要 ${esc(b.name)} ${esc(e.spec)}，当前作用域指定了 ${esc(e.actual)}。</p>
+    ${versions.map(d=>`<div class="lineitem">${esc(a.name+" "+d.spec)}<small>${at(d)}</small></div>`).join("")}
+    <div class="lineitem">${esc(b.name+" == "+e.actual)}<small>${at(e)}</small></div>
+    <p>${e.origin==="PyPI"?`<a target="_blank" rel="noreferrer" href="https://pypi.org/pypi/${encodeURIComponent(a.name)}/${encodeURIComponent(e.version)}/json">核对 PyPI 版本元数据 ↗</a>`:"来自项目本地依赖元数据"}</p>
+    ${row(a,"查看依赖方")}${row(b,"查看受影响的包")}</div>`;
+}
+function tabs(n){
+  const link=links.get(n.id);
+  const sources=uniq([...link.used,...link.deps].filter(e=>e.kind==="import").map(at));
+  const evidence=n.evidence||[],files=n.files||[];
+  const sections=[["used","被引用",uniq(link.used.map(e=>e.source)).length],
+    ["deps","依赖",uniq(link.deps.map(e=>e.target)).length],["refs","依据",sources.length+n.declarations.length+files.length+evidence.length]];
+  if(!sections.some(s=>s[0]===tab))tab="used";
+  const head=`<div class="tabs">${sections.map(([k,t,len])=>`<button data-tab="${k}" class="${k===tab?"active":""}">${t} <b>${len}</b></button>`).join("")}</div>`;
+  if(tab==="refs"){
+    const items=n.declarations.map(d=>`<div class="lineitem">${esc(d.name+" "+d.spec)} <small>${{installed:"环境记录",locked:"锁文件",declared:"清单声明"}[d.kind]||esc(d.kind)}${d.public?" · PyPI":""} ${esc(d.marker)}</small><div class="path">${at(d)}</div></div>`)
+      .concat(evidence.map(e=>`<div class="lineitem">${esc(e.role)}<small>${at(e)}</small></div>`))
+      .concat(files.map(f=>`<div class="lineitem path">${esc(f)}</div>`))
+      .concat(sources.map(s=>`<div class="lineitem path">${s}</div>`));
+    return head+(items.join("")||"<p>没有本地声明或导入位置，依赖来源见被引用列表。</p>");
+  }
+  const refs=new Map();
+  for(const e of link[tab]){
+    const k=tab==="used"?e.source:e.target;
+    if(!refs.has(k))refs.set(k,[]);
+    refs.get(k).push(e);
+  }
+  const items=Array.from(refs,([id,edges])=>{
+    const text=uniq(edges.map(e=>e.kind!=="dependency"?
+      (e.label?e.label+" · ":"")+e.file+":"+e.line:"包依赖 "+(e.version||"")+" → "+(e.spec||"未限定版本")+(e.marker?" · 条件 "+e.marker:"")+" · "+(e.origin==="PyPI"?"PyPI":e.file)));
+    return row(byId.get(id),text.slice(0,2).join(" / ")+(text.length>2?" 等 "+text.length+" 处":""),edges.some(e=>e.state));
+  });
+  return head+(items.join("")||`<p>${tab==="used"?"没有找到静态引用。":"没有可核对的下游依赖记录。"}</p>`);
+}
+function detail(n){
+  const link=links.get(n.id),imports=link.used.filter(e=>e.kind==="import");
+  const locations=uniq(imports.map(e=>e.file)).length;
+  const what=n.ai?.what||n.summary||({local:"本项目定义的 Python 模块或包。",stdlib:"随 Python 提供的标准库模块。",unknown:"该导入名可能对应多个发行包。"}[n.kind]||"未提供该包的公开简介。");
+  const role=n.ai?.role||(n.declaredOnly?"只发现依赖清单记录，未确认具体使用位置。":locations?
+    `${locations} 个项目文件导入了它。请从引用位置核对具体用途。`:link.used.length?"由其他包声明为依赖，未发现项目直接导入。":"请查看下方静态分析依据。");
+  const alert=conflicts.filter(e=>e.source===n.id||e.target===n.id).map(e=>conflictCard(e,true)).join("");
+  const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${n.ai?"AI 解释":"包说明"}</h2>
+    <p>${esc(what)}</p><h3>在本项目中</h3><p>${esc(role)}</p></div>`:"";
+  const process=n.kind==="flow"?`<div class="block"><h2 class="row ai">${icon("ai")}业务流程</h2><p>${esc(n.summary)}</p>
+    <ol>${n.evidence.map(s=>`<li>${esc(s.role)}<small class="source">${at(s)}</small></li>`).join("")}</ol></div>`:"";
+  return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":"cube")}</div>
+    <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:summary(n))}</div></div></div>
+    <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}<span class="meta">${esc(n.room)}</span></div>
+    ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes):""}
+    ${intro}${process}${alert}
+    ${!connected&&is3d?'<p class="meta">点击模型中高亮的箱子即可显示连线。</p>':""}
+    <div id="refs">${tabs(n)}</div>`;
+}
+function overview(){
+  const all=pkgs(),packages=all.filter(n=>n.layers[0]===3);
+  const explained=packages.filter(n=>n.ai).length;
+  const groups=data.layers.map((name,i)=>({i,name,items:all.filter(n=>n.layers[0]===i)}));
+  const bars=groups.map(({i,name,items})=>`<button class="level-row" data-layer="${i}"><span>L${4-i}　${name}</span>
+    <span class="track"><b style="width:${100*items.length/Math.max(1,all.length)}%;background:${tones[["api","flow","table","framework"][i]]}"></b></span>
+    <strong>${items.length}</strong></button>`).join("");
+  const index=groups.filter(g=>levels.has(g.i)).map(({i,name,items})=>{
+    const visible=items.filter(matches);
+    const rooms=uniq(visible.map(n=>n.room)).sort();
+    return `<div class="block"><h2 class="row">${icon(i===2?"table":"cube")}${name} <small>${visible.length}</small></h2>
+      ${!items.length&&i===1?"<p>待 AI 根据源码提炼业务流程。</p>":""}
+      ${rooms.map(room=>`<h3>${esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
+  }).join("");
+  return `<h1 class="overview-title">项目概览</h1>
+    <p class="guide">${is3d?"点击箱子查看详情与<b>依赖连线</b>，点击楼层标签单独查看一层。":"点击名称查看详情，下方可筛选楼层。"}</p>
+    <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
+    ${bars}<small>${explained} / ${packages.length} 个包有 AI 解释</small></div>
+    ${conflicts.length?conflictCard(conflicts[0],false):""}${index}`;
+}
+function inspect(keepScroll=false){
+  const panel=$("details"),aside=panel.parentElement;
+  const heading=`<div class="headline row"><button data-back title="返回">${icon("left")} 返回</button><span class="grow"></span><button data-home title="关闭详情">${icon("close")}</button></div>`;
+  let html="";
+  if(view==="overview")html=overview();
+  else if(view==="issues")html="<h1>依赖冲突</h1>"+conflicts.map(e=>evidence(e)).join("");
+  else if(view==="warnings")html="<h1>分析提示</h1><p>仅展示可静态核对的关系，以下内容需要另行确认。</p>"+data.warnings.map(w=>`<div class="lineitem">${esc(w.message)}<small>${at(w)}</small></div>`).join("");
+  else if(view.startsWith("edge:"))html=conflicts[Number(view.slice(5))]?evidence(conflicts[Number(view.slice(5))]):"当前冲突已消失。";
+  else html=detail(byId.get(selected));
+  panel.innerHTML=(view==="overview"?"":heading)+html;
+  inspector.bind(panel,byId.get(selected));
+  if(!keepScroll)aside.scrollTop=0;
+}
+function closePop(){$("pop").hidden=true}
+function unselect(){
+  closePop();connected=false;selected=null;view="overview";back=[];render();
+}
+function select(key,e,fromBox=false){
+  if(!key)return unselect();
+  if(document.body.classList.contains("wide"))wide();
+  if(!byId.has(key))return;
+  if(selected!==key)back.push([selected,view,tab]);
+  connected=fromBox;selected=key;view=e?.state==="conflict"?"edge:"+conflicts.indexOf(e):"package";
+  tab=links.get(key).used.length?"used":"deps";
+  if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
+  closePop();$("query").value="";render();
+  if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
+}
+function showPage(name){
+  if(document.body.classList.contains("wide"))wide();
+  back.push([selected,view,tab]);view=name;
+  inspect();
+  if(innerWidth<=760)$("details").scrollIntoView();
+}
+function showLevels(i,solo=true){
+  if(i===-1 || (solo&&levels.size===1&&levels.has(i)))levels=new Set([0,1,2,3]);
+  else if(solo)levels=new Set([i]);
+  else if(levels.has(i))levels.delete(i);else levels.add(i);
+  if(selected&&!matches(byId.get(selected))){selected=null;view="overview";back=[]}
+  render(true);
+}
+function drawTable(visible){
+  $("list").innerHTML=`<table><thead><tr><th>名称</th><th>类型</th><th>楼层</th><th>说明 / 来源</th></tr></thead><tbody>${visible.map(n=>`<tr class="${selected===n.id?"selected":""}"><td><button data-pick="${esc(n.id)}">${dot(n.kind)}${esc(n.name)}</button></td><td>${data.kinds[n.kind]}</td><td>${n.layers.map(i=>"L"+(4-i)).join(" · ")}</td><td class="path">${esc(summary(n))}</td></tr>`).join("")}</tbody></table>`;
+}
+function render(fit=false){
+  const visible=pkgs().filter(matches);
+  $("stage").classList.toggle("flat",!is3d);
+  $("threeD").classList.toggle("active",is3d);
+  $("table").classList.toggle("active",!is3d);
+  $("list").hidden=is3d;
+  $("empty").hidden=!!visible.length;
+  $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
+  document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
+  $("filters").classList.toggle("active",levels.size!==4||kinds.size!==Object.keys(data.kinds).length);
+  if(is3d)model.update(data,visible,selected,levels,separated,tones,fit,connected);
+  else drawTable(visible);
+  inspect();
+}
+function wide(){
+  document.body.classList.toggle("wide");model?.resize();
+}
+function filterPop(){
+  const check=(active)=>active?icon("check"):"";
+  $("pop").innerHTML=`<button data-layer="-1">全部楼层<span class="grow"></span>${check(levels.size===4)}</button>`+
+    data.layers.map((l,i)=>`<button data-multi="${i}">${l}<span class="grow"></span>${check(levels.has(i))}</button>`).join("")+
+    '<div class="block" style="padding:0"></div>'+
+    Object.keys(data.kinds).map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}<span class="grow"></span>${check(kinds.has(k))}</button>`).join("");
+  $("pop").hidden=false;
+}
+function search(){
+  const q=$("query").value.toLowerCase().trim();
+  const filtered=pkgs().filter(n=>[n.name,n.id,n.room,n.api?.handler,...(n.evidence||[]).map(e=>e.file),...(n.files||[]),...n.declarations.map(d=>d.file),...links.get(n.id).used.map(e=>e.file)].some(t=>t?.toLowerCase().includes(q)));
+  $("pop").innerHTML=filtered.map(n=>row(n,summary(n))).join("")||"<p>未找到匹配项</p>";
+  $("pop").hidden=false;
+}
+document.addEventListener("click",evt=>{
+  const b=evt.target.closest("button");
+  if(!evt.target.closest("#pop,#filters,.searchbox"))closePop();
+  if(!b)return;
+  const d=b.dataset;
+  if("pick" in d)select(d.pick);
+  if("layer" in d){closePop();showLevels(Number(d.layer))}
+  if("multi" in d){showLevels(Number(d.multi),false);filterPop()}
+  if("kind" in d){
+    if(kinds.has(d.kind))kinds.delete(d.kind);else kinds.add(d.kind);
+    if(selected&&!matches(byId.get(selected)))unselect();else render();
+    if(b.closest("#pop"))filterPop();
+  }
+  if("tab" in d){tab=d.tab;$("refs").innerHTML=tabs(byId.get(selected))}
+  if("edge" in d)showPage("edge:"+d.edge);
+  if("home" in d)unselect();
+  if("back" in d){
+    const old=back.pop();
+    if(!old || (old[0]&&!byId.has(old[0])))unselect();
+    else{[selected,view,tab]=old;connected=false;render()}
+  }
+});
+document.addEventListener("keydown",evt=>{
+  if(evt.key==="Escape"){$("query").value="";$("query").blur();unselect()}
+  if(evt.key==="/"&&!evt.target.matches("input,textarea")){evt.preventDefault();$("query").focus()}
+  if(evt.key==="Enter"&&document.activeElement===$("query"))$("pop").querySelector("[data-pick]")?.click();
+});
+$("query").oninput=search;$("query").onfocus=search;
+document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
+tool("filters","filter","筛选",()=>{if($("pop").hidden)filterPop();else closePop()});
+tool("table","table","依赖表",()=>{is3d=false;render()});
+tool("threeD","cube","3D 模型",()=>{is3d=true;render()});
+tool("expand","expand","收起或展开详情面板",wide,true);
+tool("explode","layers","分离楼层",()=>{separated=!separated;$("explode").classList.toggle("active",separated);render(true)});
+tool("plus","zoom","放大",()=>model.zoom(1.24),true);
+tool("minus","minus","缩小",()=>model.zoom(.8),true);
+tool("reset","reset","恢复全景",()=>{
+  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;
+  $("explode").classList.remove("active");unselect();model.reset();
+},true);
+tool("export","export","导出网页",()=>{
+  const a=document.createElement("a");a.download="project-map.html";
+  a.href=initial.live?"export":URL.createObjectURL(new Blob([original],{type:"text/html"}));
+  a.click();if(!initial.live)setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
+function status(alive){
+  $("mode").textContent=initial.live?(alive?"实时更新":"连接中断"):"离线快照";
+  $("mode").classList.toggle("live",initial.live&&alive);
+}
+status(true);index();
+try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels)}
+catch(error){
+  is3d=false;$("threeD").disabled=true;
+  $("threeD").title="WebGL 不可用，当前为依赖表";
+  $("threeD").querySelector("span").textContent="3D 不可用";
+}
+render(true);
+if(initial.live){
+  let etag="";
+  const poll=async()=>{
+    try{
+      const result=await fetch("graph",{headers:etag?{"If-None-Match":etag}:{}});
+      if(result.status!==304){
+        if(!result.ok)throw Error();
+        data=await result.json();etag=result.headers.get("etag");index();render();
+      }
+      status(true);
+    }catch{status(false)}
+    setTimeout(poll,1800);
+  };
+  poll();
+}
+})();

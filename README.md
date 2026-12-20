@@ -8,6 +8,7 @@
 | --- | --- |
 | [Wiki 首页](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki) | Framework 概览和文档目录。 |
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
+| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 解析 Python 项目，查看 API、业务流程、建表语句和依赖。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
 | [语句手册](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Statement-Reference) | 按语句查阅写法、示例与检查规则，包括 P/V 操作和 SQL 增删改查。 |
@@ -37,7 +38,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### Codex 桌面端
 
-通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。三个 Skill 分别是 `$software-development-framework`、`$theme-design` 和 `$agent-rules`。
+通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。四个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules` 和 `$project-map`。
 
 ### 开始设计
 
@@ -56,6 +57,14 @@ codex plugin add software-development-framework@mryan2005-framework
 界面主题和通用 `/design` 分开记录用户明确的取舍和可复核的验收结果。借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检索与相对收益排序，设计者可用过去的失败场景补充测试。当前要求优先，评分仅供参考。插件不训练模型或修改模型输出概率，独立评审不读取这些记录。
 
 主题和反馈按项目根目录保存在本机 Codex 状态目录，独立克隆和工作树之间不共享。可用自然语言查看、更正或清除指定项目的某类[设计经验](plugins/software-development-framework/skills/software-development-framework/references/design-experience.md)。重置主题会保留经验。`no-save` 不写入偏好或反馈。
+
+### 查看已有项目的架构
+
+用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 分析 Python 项目。Codex 读取调用位置，提炼业务流程，解释每个包的用途。默认生成可离线打开的 HTML，也可使用只监听本机的实时预览。`no-save` 只在回复里给出分析。
+
+三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和资源句柄分区展示，包只摆在底层。点击箱子后出现关联线，其他箱子淡化。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可用依赖表查看详情。
+
+解析需要 Python 3.10+ 和 [项目地图依赖](plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt)。默认只读本地文件，明确选用公开发行版时可补充 PyPI 元数据。Java 仅用于补充显式 JPA 表映射。导出文件包含代码位置和表结构，分享前请核对内容。[使用方法及限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map)
 
 ## 反馈
 
@@ -81,6 +90,6 @@ git submodule update --init wiki
 
 ## 许可
 
-本仓库以 **GNU Affero General Public License v3.0 only** 发布。SPDX 标识为 `AGPL-3.0-only`。完整条款见 [LICENSE](LICENSE)。
+本仓库以 **GNU Affero General Public License v3.0 only** 发布。SPDX 标识为 `AGPL-3.0-only`。完整条款见 [LICENSE](LICENSE)。三维查看器内嵌的 Three.js 保留其 [MIT 许可声明](plugins/software-development-framework/skills/project-map/assets/three.min.js)，可用[构建脚本](tools/project-map/build.sh)重建。
 
 该许可适用于本 Skill 及其版权法意义上的派生作品。使用 Skill 开发独立的项目时，项目仍按其自身的许可证分发。

@@ -12,6 +12,7 @@ description: Guide software requirements, design, implementation, verification, 
 | 入口 | 操作 |
 | --- | --- |
 | `/init` | 找到项目指令、运行与测试入口、需求和发布规则，只补缺失的协作资料。 |
+| `/project-map`、`$project-map` | 使用[项目三维架构](../project-map/SKILL.md)解析当前项目，展示接口、业务流程、SQL 建表语句和包依赖。 |
 | `/theme`、`$theme-design` | 用[项目主题设计](../theme-design/SKILL.md)查看、预览、设置或重置界面主题。 |
 | 反馈或管理项目设计经验 | 按[设计经验](references/design-experience.md)区分主题和通用设计，核对反馈来源与范围。 |
 | `/wish` | 每轮先更新[需求清单](references/intake.md)，交付愿望初稿。明确要求详细设计时继续下一步。 |

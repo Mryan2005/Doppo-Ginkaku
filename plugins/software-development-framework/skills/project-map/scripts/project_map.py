@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Static Python architecture maps. Run with -B from the installed skill."""
+import argparse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+from pathlib import Path
+import re
+import secrets
+import sys
+from tempfile import NamedTemporaryFile
+import webbrowser
+
+try:
+    from pm_graph import graph, annotate, explain_inputs, inventory, canon
+    from pm_packages import Version
+except ModuleNotFoundError as exc:
+    if exc.name == "packaging":
+        sys.exit("Install project-map/scripts/requirements-map.txt for the Python map scanner.")
+    raise
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+
+
+def report_data(data):
+    return {k: v for k, v in data.items() if k != "architecture"}
+
+
+def coverage(data):
+    nodes = data["nodes"]
+    missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
+    return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
+                flows=sum(n["kind"] == "flow" for n in nodes),
+                tables=sum(n["kind"] == "table" for n in nodes),
+                edges=len(data["edges"]), missing=missing, warnings=data["warnings"],
+                conflicts=[e for e in data["edges"] if e.get("state") == "conflict"])
+
+
+def render(data, live=False):
+    def asset(name):
+        return (ASSETS / name).read_text(encoding="utf-8")
+
+    report = report_data(data)
+    payload = json.dumps({"data": report, "live": live}, ensure_ascii=True, separators=(",", ":"))
+    # A script tag is terminated by the HTML parser before JSON parsing.
+    payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
+    for key in ("THREE", "HOUSE", "MODEL", "INSPECTOR", "UI"):
+        file = "three.min.js" if key == "THREE" else key.lower() + ".js"
+        page = page.replace(f"/*{key}*/", asset(file))
+    return page.replace("/*PROJECT_DATA*/", payload)
+
+
+def allow_release(value):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*==[a-zA-Z0-9.+!-]+", value):
+        raise argparse.ArgumentTypeError("use an explicitly public package and exact version (name==version)")
+    name, version = value.split("==")
+    try:
+        Version(version)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("invalid package version") from exc
+    return canon(name), version
+
+
+class Snapshot:
+    def __init__(self, root, allowed, notes):
+        self.root, self.allowed, self.notes = root, allowed, notes
+        self.revision = 0
+        self.cache = {}
+        self.fingerprint = None
+        self.fixed = json.load(sys.stdin) if notes == "-" else None
+        self.refresh()
+
+    def refresh(self):
+        if not self.root.is_dir():
+            raise ValueError("project directory is unavailable")
+        files = inventory(self.root)
+        note_text = Path(self.notes).read_text(encoding="utf-8") if self.notes and self.notes != "-" else ""
+        if (files, note_text) == self.fingerprint:
+            return
+        data = graph(self.root, files=files, allowed=self.allowed, cache=self.cache)
+        if self.notes:
+            annotate(data, json.loads(note_text) if note_text else self.fixed)
+        self.data = data
+        self.fingerprint = (files, note_text)
+        self.revision += 1
+
+
+def make_server(snapshot, port=0):
+    token = "/" + secrets.token_urlsafe(22) + "/"
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                return self.send_error(403)
+            if self.path not in (token, token + "graph", token + "export"):
+                return self.send_error(404)
+            try:
+                snapshot.refresh()
+            except (ValueError, OSError):
+                return self.send_error(503, "Cannot update project snapshot")
+            tag = f'"{snapshot.revision}"'
+            if self.path.endswith("graph"):
+                if self.headers.get("If-None-Match") == tag:
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                body = json.dumps(report_data(snapshot.data), ensure_ascii=False).encode()
+                mime = "application/json"
+            else:
+                body = render(snapshot.data, live=self.path == token).encode()
+                mime = "text/html"
+            self.send_response(200)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("ETag", tag)
+            if self.path.endswith("export"):
+                self.send_header("Content-Disposition", 'attachment; filename="project-map.html"')
+            self.end_headers()
+            self.wfile.write(body)
+
+    httpd = HTTPServer(("127.0.0.1", port), Handler)
+    return httpd, f"http://127.0.0.1:{httpd.server_port}{token}"
+
+
+def default_output(project):
+    sys.path.insert(0, str(ASSETS.parents[1] / "software-development-framework" / "scripts"))
+    from project_state import project_directory
+    return project_directory(project, "maps") / "project-map.html"
+
+
+def export(snapshot, output):
+    if output.suffix.lower() != ".html":
+        raise ValueError("output must be an .html file")
+    page = render(snapshot.data)
+    if output.exists() and 'name="generator" content="Framework Project Map"' not in output.read_text(encoding="utf-8")[:512]:
+        raise ValueError("choose a different path to preserve the existing HTML file")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile("w", encoding="utf-8", dir=output.parent, delete=False) as tmp:
+        tmp.write(page)
+    Path(tmp.name).replace(output)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--project", required=True, type=Path)
+    cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
+                     help="allow metadata lookup only for this exact public release; repeatable")
+    cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
+    actions = cli.add_subparsers(dest="command", required=True)
+    actions.add_parser("check", help="check explanation coverage and report conflicts")
+    actions.add_parser("business", help="show project entry points and evidence for Codex")
+    actions.add_parser("scan", help="return JSON without writing a report")
+    explain = actions.add_parser("explain", help="emit compact evidence for Codex to explain")
+    explain.add_argument("--start", type=int, default=0)
+    explain.add_argument("--limit", type=int, default=20)
+    save = actions.add_parser("export")
+    save.add_argument("--output", type=Path)
+    serve = actions.add_parser("serve")
+    serve.add_argument("--port", type=int, default=0)
+    for action in (save, serve):
+        action.add_argument("--open", action="store_true")
+    args = cli.parse_args()
+    try:
+        root = args.project.expanduser().resolve()
+        snapshot = Snapshot(root, set(args.pypi), args.notes)
+        if args.command == "scan":
+            print(json.dumps(snapshot.data, ensure_ascii=False))
+        elif args.command == "check":
+            print(json.dumps(coverage(snapshot.data), ensure_ascii=False))
+        elif args.command == "business":
+            data = snapshot.data
+            print(json.dumps(dict(architecture=data["architecture"]["stamp"], symbols=data["architecture"]["symbols"],
+                                  targets=[n["id"] for n in data["nodes"]]), ensure_ascii=False))
+        elif args.command == "explain":
+            if args.start < 0 or args.limit < 1:
+                raise ValueError("expected a nonnegative start and a positive limit")
+            rows = list(explain_inputs(snapshot.data))
+            print(json.dumps(dict(total=len(rows), items=rows[args.start:args.start + args.limit]),
+                             ensure_ascii=False))
+        elif args.command == "serve":
+            if not 0 <= args.port <= 65535:
+                raise ValueError("invalid port")
+            server, url = make_server(snapshot, args.port)
+            with server:
+                print(url, flush=True)
+                if args.open:
+                    webbrowser.open(url)
+                server.serve_forever()
+        else:
+            output = args.output or default_output(root)
+            export(snapshot, output)
+            print(output.absolute())
+            if args.open:
+                webbrowser.open(output.absolute().as_uri())
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

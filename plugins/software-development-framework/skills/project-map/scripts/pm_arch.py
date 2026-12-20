@@ -1,0 +1,155 @@
+"""Join routes, handles, tables and evidenced Codex business processes to the package graph."""
+import ast
+from hashlib import sha256
+import json
+
+from pm_api import contract, resources, routes
+from pm_tables import format_ddl, python_tables, sql_records
+from pm_java import java_models
+
+
+def inspect_architecture(root, files, units, nodes, edges, digests, warn):
+    symbols, entities, pending, counts = [], {}, [], {}
+    models = java_models(root, files, warn)
+    for n in nodes.values():
+        n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
+
+    def item(key, name, kind, level, room, file, line, role):
+        n = nodes.setdefault(key, dict(id=key, name=name, kind=kind, level=level, room=room,
+                                        declarations=[], evidence=[], columns=[]))
+        n["evidence"].append(dict(file=file, line=line, role=role))
+        return n
+
+    def relate(source, target, kind, file, line, label):
+        edges.append(dict(source=source, target=target, kind=kind, file=file, line=line, label=label))
+
+    def table(name, op, line, columns, related, ddl=""):
+        key = "table:" + name.lower()
+        n = item(key, name, "table", 2, "关系数据", file, line, op)
+        n["columns"] = list(dict.fromkeys(n["columns"] + columns))
+        if ddl:
+            options = n.setdefault("definitions", [])
+            if ddl not in options:
+                options.append(ddl)
+            source = "源码 DDL · 已排版并隐藏字符串"
+            if len(options) > 1:
+                source += " · 多份定义，请分别核对"
+            n.update(ddl="\n\n".join(options), ddlType=source)
+        if file.endswith(".py"):
+            relate("local:" + units[file[:-3]], key, "access", file, line, op)
+        for target, label in related:
+            pending.append((key, target, file, line, label, False, False))
+        return key
+
+    def owner(file):
+        return "local:" + units[file[:-3]]
+
+    for file in files:
+        if not file.endswith((".py", ".java", ".sql")):
+            continue
+        try:
+            raw = (root / file).read_bytes()
+            counts[file] = len(raw.splitlines())
+            digests[file] = sha256(raw).hexdigest()
+            if file.endswith(".sql"):
+                for record in sql_records(raw.decode("utf-8-sig"), 1):
+                    table(*record)
+                continue
+            if file.endswith(".java"):
+                entity = models.get(file)
+                if entity:
+                    cls, name, line, cols, joins, key_files = entity
+                    key = table(name, "JPA 映射", line, cols, [])
+                    entities.setdefault(cls, set()).add(key)
+                    for source in key_files:
+                        nodes[key]["evidence"].append(dict(file=source, line=0, role="嵌入式主键"))
+                    for other, column, at, cascade in joins:
+                        pending.append((key, other, file, at, column, True, cascade))
+                continue
+            tree = ast.parse(raw)
+            for fn in ast.walk(tree):
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                symbols.append([file, fn.lineno, fn.name])
+                for method, path, line in routes(fn):
+                    key = f"api:{file}:{line}:{method}"
+                    n = item(key, method+" "+path, "api", 0, "API", file, fn.lineno, "处理函数")
+                    n["api"] = dict(contract(fn, path), method=method, registered=line)
+                    relate(key, owner(file), "route", file, line, fn.name+"()")
+            for kind, op, line in resources(tree):
+                key = "handle:" + kind
+                item(key, kind, "handle", 0, "接口句柄", file, line, op+"()")
+                relate(key, owner(file), "resource", file, line, op+"()")
+                package = op.split(".")[0]
+                for target in ("dist:"+package, "stdlib:"+package):
+                    if target in nodes:
+                        relate(key, target, "provider", file, line, op+"()")
+            for record in python_tables(tree, file, warn, raw.decode("utf-8", errors="replace")):
+                table(*record)
+        except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
+            if not file.endswith(".py"):
+                warn(file, 0, "未能读取模型或 SQL 文件")
+    for key, target, file, line, label, jpa, cascade in pending:
+        choices = entities.get(target, set()) if jpa else {"table:" + target.lower()}
+        if len(choices) == 1 and next(iter(choices)) in nodes:
+            relate(key, next(iter(choices)), "relation", file, line, label)
+            if cascade:
+                edges[-1]["cascade"] = True
+        else:
+            warn(file, line, "表关系目标未确认：" + target)
+    for n in nodes.values():
+        n.pop("definitions", None)
+        if n["kind"] != "table" or "ddl" in n:
+            continue
+        java = any(r["role"] == "JPA 映射" for r in n["evidence"])
+        lines = n["columns"]
+        for e in edges:
+            if e["source"] == n["id"] and e["kind"] == "relation":
+                parent = nodes[e["target"]]
+                pk = [c.split()[0] for c in parent["columns"] if "PRIMARY KEY" in c and not c.startswith("PRIMARY KEY")]
+                if len(pk) == 1:
+                    action = " ON DELETE CASCADE" if e.get("cascade") else ""
+                    lines = lines + [f'FOREIGN KEY ({e["label"]}) REFERENCES {parent["name"]}({pk[0]})' + action]
+        n["ddl"] = format_ddl("CREATE TABLE " + n["name"], lines)
+        if lines:
+            n["ddlType"] = "按 " + ("JPA" if java else "ORM") + " 映射推导 · 非迁移脚本"
+        else:
+            n["ddlType"] = "结构不完整 · 仅供核对"
+    stamp = sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()[:16]
+    return dict(stamp=stamp, symbols=symbols, lines=counts)
+
+
+def add_business(data, annotations):
+    """Only Codex-authored, source-backed descriptions may become business rooms."""
+    arch = data["architecture"]
+    groups = annotations.get("business", [])
+    if not groups:
+        return
+    if annotations.get("architecture") != arch["stamp"]:
+        data["warnings"].append(dict(file="AI", line=0, message="项目代码已变，需重新提炼业务流程"))
+        return
+    nodes = {n["id"]: n for n in data["nodes"]}
+    for index, flow in enumerate(groups):
+        if not isinstance(flow, dict) or not all(isinstance(flow.get(f), str) and flow[f].strip()
+                                                for f in ("room", "name", "summary")):
+            raise ValueError("business requires room, name and summary")
+        steps = flow.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError("a business flow needs source-backed steps")
+        key = "flow:" + str(index)
+        for s in steps:
+            if (not isinstance(s, dict) or not isinstance(s.get("file"), str)
+                    or type(s.get("line")) is not int or not 0 < s["line"] <= arch["lines"].get(s["file"], 0)
+                    or not isinstance(s.get("text"), str) or not s["text"].strip()):
+                raise ValueError("each step needs text, a project file and a valid line")
+            if not isinstance(s.get("links", []), list):
+                raise ValueError("business links must be an array")
+            for target in s.get("links", []):
+                if not isinstance(target, str) or target not in nodes:
+                    raise ValueError(f"unrecognized business link: {target}")
+                a, b = (target, key) if nodes[target]["kind"] == "api" else (key, target)
+                data["edges"].append(dict(source=a, target=b, kind="business", file=s["file"],
+                                          line=s["line"], label=s["text"]))
+        data["nodes"].append(dict(id=key, name=flow["name"], kind="flow", room=flow["room"],
+                                  layers=[1], declarations=[], declaredOnly=False, summary=flow["summary"],
+                                  evidence=[dict(file=s["file"], line=s["line"], role=s["text"]) for s in steps]))

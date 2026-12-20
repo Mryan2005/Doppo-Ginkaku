@@ -1,0 +1,149 @@
+/* Run with Playwright and Chrome. Only synthetic data and a loopback echo endpoint are used. */
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const {execFileSync}=require("node:child_process");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const {pathToFileURL}=require("node:url");
+const http=require("node:http");
+
+const root=fs.mkdtempSync(path.join(os.tmpdir(),"map-view-"));
+const cli=path.resolve(__dirname,"../../plugins/software-development-framework/skills/project-map/scripts/project_map.py");
+const requests=[];
+const server=http.createServer(async(req,res)=>{
+  res.setHeader("Access-Control-Allow-Origin","*");
+  res.setHeader("Access-Control-Allow-Methods","GET,POST");
+  res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Demo");
+  if(req.method==="OPTIONS"){res.writeHead(204);res.end();return}
+  let body="";
+  for await(const chunk of req)body+=chunk;
+  requests.push([req.method,req.url,req.headers["x-demo"],body]);
+  res.setHeader("Content-Type","application/json");
+  res.writeHead(201);res.end(JSON.stringify({text:"<b>echo</b>"}));
+});
+
+function fixture(){
+  fs.writeFileSync(path.join(root,"api.py"),`import sqlite3
+@app.post('/notes/<key>')
+def add_note(key):
+    data = request.get_json()
+    if 'title' not in data:
+        return jsonify({'error':'required'}), 400
+    db = sqlite3.connect('records.db')
+    db.execute('INSERT INTO notes(title) VALUES (?)', (data['title'],))
+    return jsonify({'ok':True}), 201
+
+@app.get('/notes/<key>')
+def read_note(key):
+    return jsonify({'ok':True}), 200
+`);
+  fs.writeFileSync(path.join(root,"tables.sql"),"CREATE TABLE notes(id INTEGER PRIMARY KEY,title TEXT NOT NULL);");
+  const out=path.join(root,"page.html");
+  execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"export","--output",out]);
+  return pathToFileURL(out).href;
+}
+
+async function exercise(browser,url){
+  const context=await browser.newContext({viewport:{width:1440,height:900},permissions:["clipboard-read","clipboard-write"]});
+  const page=await context.newPage();
+  page.setDefaultTimeout(7000);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(url);
+  const find=s=>page.locator(s);
+  const canvas=find("#viewport canvas");
+  const attr=k=>canvas.getAttribute("data-"+k);
+  const search=async text=>{
+    await find("#query").fill(text);
+    await find("#pop [data-pick]").first().click();
+  };
+  assert.equal(await attr("edges"),"0");
+  const count=Number(await attr("boxes"));
+  assert.ok(count>=6);
+  await search("table:notes");
+  const sql=await find("#sql").textContent();
+  assert.equal(sql,"CREATE TABLE notes (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL\n);");
+  assert.equal(await attr("edges"),"0");
+  await find("#copySql").click();
+  await page.waitForFunction(()=>document.getElementById("copySql").textContent==="已复制");
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),sql);
+  await page.keyboard.press("Escape");
+  await find(".floor").nth(2).click();
+  assert.equal(await attr("boxes"),"1");
+  const rect=await canvas.boundingBox();
+  for(let y=.50;y<.64;y+=.01){
+    await page.mouse.move(rect.x+rect.width*.54,rect.y+rect.height*y);
+    if(await find("#tip").isVisible())break;
+  }
+  assert.match(await find("#tip").textContent(),/notes/);
+  assert.equal(await attr("edges"),"0");
+  await page.mouse.down();
+  await page.mouse.up();
+  assert.equal(await attr("selected"),"table:notes");
+  await find(".floor").click();
+  assert.ok(Number(await attr("edges"))>0);
+  assert.equal(Number(await attr("ghosts")),count-1);
+  await page.keyboard.press("Escape");
+  assert.equal(await attr("edges"),"0");
+  assert.equal(await attr("ghosts"),"0");
+  await find("#reset").click();
+  await find("#explode").click();
+  await find("#reset").click();
+  assert.equal(await attr("boxes"),String(count));
+  await search("add_note");
+  assert.equal(await find("#details h1").textContent(),"POST /notes/<key>");
+  assert.equal(await find("#details code").textContent(),"add_note()");
+  await page.getByRole("button",{name:"GET",exact:true}).click();
+  assert.equal(await find("#details code").textContent(),"read_note()");
+  await page.getByRole("button",{name:"POST",exact:true}).click();
+  await find("#debug summary").click();
+  await find("#baseUrl").fill("file:///not-a-service");
+  await find("#send").click();
+  assert.match(await find("#result").textContent(),/检查地址/);
+  await find("#baseUrl").fill("http://127.0.0.1:"+server.address().port);
+  await find("[data-arg]").fill("a/b");
+  await find("#qs").fill("mode=test");
+  await find("#headers").fill('{"X-Demo":"private-header-42"}');
+  await find("#body").fill('{"title":"private-value-42"}');
+  assert.deepEqual(requests,[]);
+  await find("#send").click();
+  await find("#response").waitFor({state:"visible"});
+  assert.match(await find("#result").textContent(),/HTTP 201 .*ms/);
+  assert.match(await find("#response").textContent(),/<b>echo<\/b>/);
+  assert.equal(await find("#response b").count(),0);
+  assert.deepEqual(requests,[["POST","/notes/a%2Fb?mode=test","private-header-42",'{"title":"private-value-42"}']]);
+  const download=page.waitForEvent("download");
+  await find("#export").click();
+  const contents=fs.readFileSync(await (await download).path(),"utf8");
+  assert.doesNotMatch(contents,/private-header-42|private-value-42|<b>echo/);
+  await page.setViewportSize({width:390,height:844});
+  await search("table:notes");
+  assert.equal(await find("#sql").textContent(),sql);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(k,...args){
+      return k.startsWith("webgl")?null:get.call(this,k,...args);
+    };
+  });
+  await page.reload();
+  assert.ok(await find("#list").isVisible());
+  await find('#list [data-pick="table:notes"]').click();
+  assert.equal(await find("#sql").textContent(),sql);
+  assert.deepEqual(errors,[]);
+  await context.close();
+}
+
+(async()=>{
+  let browser;
+  try{
+    const url=fixture();
+    await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+    browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
+      args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+    await exercise(browser,url);
+    console.log("3D, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+  }finally{
+    if(browser)await browser.close();
+    server.close();fs.rmSync(root,{recursive:true,force:true});
+  }
+})().catch(e=>{console.error(e);process.exitCode=1});

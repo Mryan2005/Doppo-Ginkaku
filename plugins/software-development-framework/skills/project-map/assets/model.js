@@ -1,0 +1,285 @@
+/* Four architectural levels share one set of reusable meshes. No network or model calls. */
+function createModel(host, onPick, onLevel) {
+  const T = THREE, renderer = new T.WebGLRenderer({antialias:true, alpha:true});
+  const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.01,2000);
+  const controls = new T.OrbitControls(camera, renderer.domElement);
+  const cutter = new T.Raycaster(), probe = new T.Vector2(), v = new T.Vector3();
+  const badges = document.getElementById("badges"), tip = document.getElementById("tip");
+
+  let sceneRoot, pickBoxes, items, arrows, placements, labelRows = [], bounds = 1;
+  let autoFrame = true, ready = false, frame = null, pointerStart, draw;
+
+  host.append(renderer.domElement);
+  renderer.setPixelRatio(Math.min(2,Math.max(devicePixelRatio||1,1.5)));
+  const sun = new T.DirectionalLight(0xfff9ef,2.32);
+  sun.position.set(-5,14,8);
+  const fill = new T.DirectionalLight(0xddeaff,.82);
+  fill.position.set(-6,4,-2);
+  scene.add(new T.HemisphereLight(0xf1f7ff,0xc6d5e6,1.52),sun,fill);
+  controls.minZoom = .18;
+  controls.maxZoom = 15;
+  const unitY = new T.Vector3(0,1,0);
+  function paint(){
+    frame = null;
+    if (!ready || !host.clientHeight) return;
+    renderer.render(scene,camera);
+    const h=host.clientHeight;
+    let prev=-100;
+    for(const entry of labelRows){
+      const y = Math.round((1-v.set(0,entry.y,0).project(camera).y)*h/2);
+      const top = Math.max(prev+39,Math.min(h-30,Math.max(y,22)));
+      entry.el.style.top = top+"px";
+      entry.el.hidden = top > h-10;
+      prev=top;
+    }
+  }
+  function schedule(){if(frame===null)frame=requestAnimationFrame(paint)}
+  controls.addEventListener("change",schedule);
+  controls.addEventListener("start",()=>{autoFrame=false});
+  function size(){
+    const w=host.clientWidth,h=host.clientHeight;
+    if(!w || !h || !draw)return;
+    renderer.setSize(w,h,false);
+    const unit = Math.max(draw.width/(w*(w>650?.84:.89)),draw.height/(h*.91))/2;
+    camera.left=-unit*w; camera.right=unit*w;
+    camera.top=unit*h; camera.bottom=-unit*h;
+    camera.updateProjectionMatrix();
+    schedule();
+  }
+  function reset(){
+    const shift = host.clientWidth>650? -draw.width*.053:-draw.width*.018;
+    controls.target.set(shift,.38,0);
+    camera.position.set(shift+19,15,64);
+    camera.zoom=1;
+    camera.updateProjectionMatrix();
+    controls.update(); autoFrame=true; size();
+  }
+  new ResizeObserver(size).observe(host);
+
+  function hit(evt) {
+    const r=host.getBoundingClientRect();
+    probe.set((evt.clientX-r.left)/r.width*2-1,1-(evt.clientY-r.top)/r.height*2);
+    cutter.setFromCamera(probe,camera);
+    const found=cutter.intersectObjects([...pickBoxes,...arrows],false)[0];
+    if(!found)return null;
+    return found.object.isInstancedMesh?found.object.userData.items[found.instanceId]:found.object.userData;
+  }
+  host.addEventListener("pointerdown",e=>{pointerStart=[e.clientX,e.clientY];tip.hidden=true});
+  host.addEventListener("pointerup",e=>{
+    if(!ready || e.button!==0 || !pointerStart || Math.hypot(e.clientX-pointerStart[0],e.clientY-pointerStart[1])>5)return;
+    const item=hit(e);
+    onPick(item?.id || null,item?.edge);
+    pointerStart=null;
+  });
+  host.addEventListener("pointermove", e=>{
+    if(e.buttons || !ready || e.pointerType!=="mouse")return;
+    const item=hit(e);
+    host.style.cursor=item?"pointer":"grab";
+    tip.hidden=!item;
+    if(item){
+      tip.textContent=item.label;
+      const rect=host.parentElement.getBoundingClientRect();
+      tip.style.left=Math.max(4, Math.min(e.clientX-rect.left+14,rect.width-tip.offsetWidth-6))+"px";
+      tip.style.top=Math.min(e.clientY-rect.top+18,rect.height-tip.offsetHeight-4)+"px";
+    }
+  });
+  host.addEventListener("pointerleave",()=>{tip.hidden=true});
+  const materials = {
+    solid:new T.MeshStandardMaterial({roughness:.63,metalness:.08}),
+    pipe:new T.MeshStandardMaterial({roughness:.44,metalness:.32}),
+    light:new T.MeshBasicMaterial(),
+    ghost:new T.MeshStandardMaterial({transparent:true,opacity:.15,depthWrite:false,roughness:.7,metalness:.02})
+  };
+  const shape = {
+    slab:new T.BoxGeometry(1,1,1),
+    bar:new T.CylinderGeometry(1,1,1,10),
+    case:new T.RoundedBoxGeometry(3.04,1.52,1.46,2,.115),
+    panel:new T.PlaneGeometry(2.91,1.4),
+    pad:new T.PlaneGeometry(1,1)
+  };
+  const casing = new T.Object3D();
+  function instance(parent,type,material,rows){
+    if(!rows.length)return;
+    const mesh = new T.InstancedMesh(shape[type],materials[material],rows.length);
+    rows.forEach(([x,y,z,sx,sy,sz,color,q],i)=>{
+      casing.position.set(x,y,z);
+      casing.scale.set(sx,sy,sz);
+      if(q)casing.quaternion.copy(q);else casing.quaternion.identity();
+      casing.updateMatrix();
+      mesh.setMatrixAt(i,casing.matrix);
+      mesh.setColorAt(i,new T.Color(color));
+    });
+    parent.add(mesh);
+    return mesh;
+  }
+  function softShade(){
+    const c=document.createElement("canvas");
+    c.width=c.height=128;
+    const pen=c.getContext("2d");
+    const gradient=pen.createRadialGradient(64,64,3,64,64,64);
+    gradient.addColorStop(0,"#122d5188");gradient.addColorStop(.66,"#37558133");gradient.addColorStop(1,"#45658c00");
+    pen.fillStyle=gradient;pen.fillRect(0,0,128,128);
+    return new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false});
+  }
+  const ao=softShade();
+  function shade(x,y,z,w,d) {
+    const mesh=new T.Mesh(shape.pad,ao);
+    mesh.rotation.x=-Math.PI/2;
+    mesh.scale.set(w,d,1);mesh.position.set(x,y,z);
+    sceneRoot.add(mesh);
+  }
+  function face(n,chosen,color,conflict,ghost) {
+    const c=document.createElement("canvas");
+    c.width=384;c.height=184;
+    const pen=c.getContext("2d");
+    function panel(x,y,w,h,r,col){
+      pen.fillStyle=col;pen.beginPath();pen.roundRect(x,y,w,h,r);pen.fill();
+    }
+    panel(0,0,384,184,12,color);
+    panel(0,2,384,24,5,"#ffffff42");
+    panel(0,23,384,5,1,"#0c245960");
+    panel(15,28,354,145,9,"#001b4621");
+    for(const x of [9,352]){
+      panel(x,0,22,184,4,"#0a244736");
+      panel(x+4,12,14,33,3,"#f0f6ffb0");
+      panel(x+4,149,14,21,3,"#f0f6ff66");
+    }
+    panel(28,39,328,99,9,chosen?"#ffffff":"#f9fcff");
+    pen.textAlign="center";pen.textBaseline="middle";
+    pen.fillStyle="#122b48";
+    pen.font="bold 63px Arial, sans-serif";
+    let label=n.name;
+    if(n.api){
+      const path=n.api.path.replace(/<[^>]+>|\{[^}]+\}/g,":id");
+      label=n.api.method+" "+(path.length>16?"/…/"+path.split("/").pop():path);
+    }
+    pen.fillText(label.length>20?label.slice(0,18)+"…":label,192,90,314);
+    const pin=n.declarations.find(d=>d.version);
+    const detail=({api:"API",table:"SQL",handle:"HANDLE",flow:"FLOW"})[n.kind] || pin?.version || n.declarations[0]?.spec || (n.kind==="local"?"LOCAL":n.kind==="stdlib"?"PYTHON":"PACKAGE");
+    pen.font="bold 27px monospace";pen.fillStyle="white";pen.fillText(detail,192,155,228);
+    if(n.declaredOnly){
+      pen.strokeStyle="white";pen.lineWidth=6;pen.setLineDash([10,10]);
+      pen.strokeRect(4,4,376,172);
+    }
+    if(conflict){
+      panel(330,0,54,52,10,"#df2035");
+      pen.fillStyle="white";pen.font="bold 45px Arial";pen.fillText("!",357,28);
+    }
+    const texture=new T.CanvasTexture(c);
+    texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+    return new T.MeshBasicMaterial({map:texture,transparent:!!ghost,depthWrite:!ghost,opacity:ghost?.21:1});
+  }
+  function dispose(){
+    if(!sceneRoot)return;
+    const keep = new Set([...Object.values(materials),...Object.values(shape),ao]);
+    sceneRoot.traverse(m=>{
+      if(m.isInstancedMesh)m.dispose();
+      if(m.geometry && !keep.has(m.geometry))m.geometry.dispose();
+      if(m.material && !keep.has(m.material)){m.material.map?.dispose();m.material.dispose();keep.add(m.material)}
+    });
+    scene.remove(sceneRoot);
+  }
+  function update(data,visible,selected,levels,separated,colors,fit=false,connect=false) {
+    dispose();tip.hidden=true;
+    sceneRoot=new T.Group();scene.add(sceneRoot);
+    items=[];arrows=[];placements=new Map();labelRows=[];badges.replaceChildren();
+    const boxes=[],ghosts=[],solidItems=[],ghostItems=[],plates=[],pipes=[],ribs=[],glow=[];
+    const focused=selected&&visible.some(n=>n.id===selected);
+    const adjacent=new Set(data.edges.filter(e=>e.source===selected||e.target===selected).flatMap(e=>[e.source,e.target]));
+    const danger=new Set(data.edges.filter(e=>e.state==="conflict").flatMap(e=>[e.source,e.target]));
+    const plan=floorPlan(visible,levels,danger,separated);
+    const {w,d,height,gap,floors}=plan;
+    draw={width:w*.947+d*.36+3.2,height:(gap*(floors.length-1)+height)*.97+d*.24+w*.078+4.5};
+    for(const {index,y} of floors){
+      const el=document.createElement("button");
+      el.className="floor"+(levels.size===1?" active":"");
+      el.title="单独查看 / 恢复全部楼层";
+      const num=document.createElement("b"),label=document.createElement("span");
+      num.textContent="L"+(4-index);label.textContent=data.layers[index];
+      el.append(num,label);el.onclick=()=>onLevel(index);
+      labelRows.push({el,y:y+height*.46});badges.append(el);
+    }
+    buildHouse(plan,sceneRoot,plates,pipes,glow,shade,(n,index,x,base,z,s)=>{
+      const yy=base+.78*s;
+      const color=colors[n.kind],chosen=n.id===selected, ghost=focused&&!chosen;
+      const center=new T.Vector3(x,yy,z+.74*s);
+      const item={id:n.id,center,index,s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+n.id.slice(6):"")};
+      items.push(item);
+      placements.set(n.id,[item]);
+      (ghost?ghostItems:solidItems).push(item);
+      (ghost?ghosts:boxes).push([x,yy,z,s,s,s,color]);
+      if(!ghost){
+        if(visible.length<250)shade(x+.19*s,base+.021,z+.02*s,5.3*s,2.65*s);
+        for(const sign of [-1,1]){
+          plates.push([x+sign*1.05*s,yy+.76*s,z,.14*s,.09*s,1.44*s,new T.Color(color).multiplyScalar(.78)]);
+          plates.push([x+sign*1.49*s,yy+.48*s,z,.08*s,.09*s,1.36*s,new T.Color(color).multiplyScalar(.58)]);
+        }
+        plates.push([x,yy+.764*s,z,.82*s,.04*s,.23*s,new T.Color(color).multiplyScalar(.44)]);
+      }
+      if(chosen){
+        glow.push([x,base+.02,z,3.17*s,.1*s,1.69*s,0x244dd2]);
+        for(const sign of [-1,1])glow.push([x+sign*1.546*s,yy,z,.055*s,1.67*s,1.55*s,0x1e55dd]);
+        glow.push([x,yy+.853*s,z,3.14*s,.05*s,1.51*s,0x3575f2]);
+      }
+      if(ghost && connect && adjacent.has(n.id)){
+        glow.push([x,base+.08,z+.76*s,2.72*s,.056*s,.07*s,0x658be9]);
+      }
+      const pane=new T.Mesh(shape.panel,face(n,chosen,color,danger.has(n.id),ghost));
+      pane.position.copy(center);pane.scale.set(s,s,1);sceneRoot.add(pane);
+    });
+    instance(sceneRoot,"slab","solid",plates);
+    instance(sceneRoot,"bar","pipe",pipes);
+    instance(sceneRoot,"slab","light",glow);
+    instance(sceneRoot,"slab","solid",ribs);
+    pickBoxes=[];
+    for(const [material,rows,lookup] of [["solid",boxes,solidItems],["ghost",ghosts,ghostItems]]){
+      if(!rows.length)continue;
+      const mesh=instance(sceneRoot,"case",material,rows);
+      mesh.userData.items=lookup;
+      pickBoxes.push(mesh);
+    }
+    renderer.domElement.dataset.ghosts=ghosts.length;
+    const related=new Set(), byKey=new Map(data.nodes.map(n=>[n.id,n]));
+    const links=data.edges.filter(e=>connect && selected && (e.source===selected || e.target===selected))
+      .sort((a,b)=>Number(b.state==="conflict")-Number(a.state==="conflict"));
+    for(const e of links){
+      const src=placements.get(e.source),dst=placements.get(e.target);
+      if(!src || !dst || e.source===e.target)continue;
+      const a=src.find(p=>p.index===e.layer)||src[0],b=dst.find(p=>p.index===a.index)||dst[0];
+      const key=e.source+"|"+e.target+"|"+a.index;
+      if(related.has(key))continue;
+      related.add(key);
+      const bad=e.state==="conflict",dashed=e.kind==="dependency";
+      const color=bad?0xe43239:dashed?0x3771d1:0x1753c8;
+      const start=a.center.clone(),end=b.center.clone();
+      start.y+=.6*a.s;end.y+=.6*b.s;
+      const u=start.clone().lerp(end,.32),v=end.clone().lerp(start,.32);
+      const lift=Math.min(gap*.41,.38+start.distanceTo(end)*.112);
+      u.y+=lift;v.y+=lift;
+      u.z=v.z=d/2+1.2;
+      const path=new T.CatmullRomCurve3([start,u,v,end]);
+      const line=new T.Line(new T.BufferGeometry().setFromPoints(path.getPoints(44)),
+        new T.LineDashedMaterial({color,depthTest:false,transparent:true,opacity:bad?1:.85,
+                                  dashSize:dashed?.27:100,gapSize:dashed?.15:0}));
+      line.renderOrder=5;line.computeLineDistances();
+      sceneRoot.add(line);
+      const id=e.source===selected?e.target:e.source;
+      const info={id,edge:e,label:byKey.get(e.source).name+" → "+byKey.get(e.target).name+(bad?" · 版本冲突":"")};
+      const head=new T.Mesh(new T.ConeGeometry(bad?.22:.18,bad?.49:.4,8),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
+      head.position.copy(path.getPoint(.95));head.quaternion.setFromUnitVectors(unitY,path.getTangent(.95));
+      head.renderOrder=7;head.userData=info;sceneRoot.add(head);arrows.push(head);
+      if(!dashed||bad){
+        const tube=new T.Mesh(new T.TubeGeometry(path,30,bad?.078:.043,6,false),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
+        tube.renderOrder=6;tube.userData=info;sceneRoot.add(tube);arrows.push(tube);
+      }
+    }
+    renderer.domElement.dataset.boxes=items.length;
+    renderer.domElement.dataset.edges=related.size;
+    renderer.domElement.dataset.selected=selected||"";
+    ready=pickBoxes.length>0;
+    if(!ready)renderer.clear();
+    if(fit || !bounds || autoFrame)reset();else size();
+    bounds=w;schedule();
+  }
+  return {update,reset,resize:size,zoom(f){autoFrame=false;camera.zoom=Math.max(.18,Math.min(15,camera.zoom*f));camera.updateProjectionMatrix();schedule()}};
+}

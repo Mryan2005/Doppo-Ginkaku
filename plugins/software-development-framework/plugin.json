@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.2.0",
-  "description": "Capture requirements, set project UI themes, use project feedback in design, review pseudocode and source skeletons, and verify implementation.",
+  "version": "0.3.0",
+  "description": "Capture requirements, set project UI themes, use project feedback in design, review pseudocode and source skeletons, verify implementation, and explore Python projects in an interactive 3D architecture map.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
   "repository": "https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework",
@@ -10,8 +10,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Software Development Framework",
-        "shortDescription": "Design and verify software",
-        "longDescription": "Preserve requirements, set UI themes, compare designs using project feedback, generate pseudocode and source skeletons, and independently review syntax and behavior.",
+        "shortDescription": "Design and verify software and explore architecture",
+        "longDescription": "Preserve requirements, set UI themes, compare designs using project feedback, generate pseudocode and source skeletons, independently review syntax and behavior, and inspect API routes, resource handles, business flows, SQL schemas and package dependencies in a 3D project map.",
         "developerName": "Mryan2005",
         "category": "Productivity",
         "capabilities": ["Interactive"]

@@ -66,7 +66,18 @@ async function exercise(browser,url){
   await find("#copySql").click();
   await page.waitForFunction(()=>document.getElementById("copySql").textContent==="已复制");
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),sql);
+  const roomCount=Number(await attr("rooms"));
+  assert.ok(roomCount>=4);
+  await find("#details [data-visit]").click();
+  assert.equal(await attr("rooms"),"1");
+  assert.equal(await attr("boxes"),"1");
+  assert.equal(await attr("edges"),"0");
+  assert.equal(await find("#sql").textContent(),sql);
   await page.keyboard.press("Escape");
+  assert.equal(await find("#details [data-pick]").count(),1);
+  await find("#leave-room").click();
+  assert.equal(await attr("rooms"),String(roomCount));
+  assert.equal(Number(await attr("boxes")),count);
   await find(".floor").nth(2).click();
   assert.equal(await attr("boxes"),"1");
   const rect=await canvas.boundingBox();
@@ -82,6 +93,12 @@ async function exercise(browser,url){
   await find(".floor").click();
   assert.ok(Number(await attr("edges"))>0);
   assert.equal(Number(await attr("ghosts")),count-1);
+  await find("#details [data-visit]").click();
+  assert.equal(await attr("rooms"),"1");
+  assert.equal(await attr("selected"),"table:notes");
+  await find("#leave-room").click();
+  assert.ok(Number(await attr("edges"))>0);
+  assert.equal(await attr("selected"),"table:notes");
   await page.keyboard.press("Escape");
   assert.equal(await attr("edges"),"0");
   assert.equal(await attr("ghosts"),"0");
@@ -95,6 +112,9 @@ async function exercise(browser,url){
   await page.getByRole("button",{name:"GET",exact:true}).click();
   assert.equal(await find("#details code").textContent(),"read_note()");
   await page.getByRole("button",{name:"POST",exact:true}).click();
+  await find("#details [data-visit]").click();
+  assert.equal(await attr("boxes"),"2");
+  assert.equal(await attr("rooms"),"1");
   await find("#debug summary").click();
   await find("#baseUrl").fill("file:///not-a-service");
   await find("#send").click();
@@ -127,6 +147,7 @@ async function exercise(browser,url){
   });
   await page.reload();
   assert.ok(await find("#list").isVisible());
+  assert.equal(await find("[data-visit]").count(),0);
   await find('#list [data-pick="table:notes"]').click();
   assert.equal(await find("#sql").textContent(),sql);
   assert.deepEqual(errors,[]);
@@ -141,7 +162,7 @@ async function exercise(browser,url){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("3D, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("3D, room navigation, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

@@ -1,12 +1,12 @@
 /* Four architectural levels share one set of reusable meshes. No network or model calls. */
-function createModel(host, onPick, onLevel) {
+function createModel(host, onPick, onLevel, onRoom) {
   const T = THREE, renderer = new T.WebGLRenderer({antialias:true, alpha:true});
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.01,2000);
   const controls = new T.OrbitControls(camera, renderer.domElement);
   const cutter = new T.Raycaster(), probe = new T.Vector2(), v = new T.Vector3();
   const badges = document.getElementById("badges"), tip = document.getElementById("tip");
 
-  let sceneRoot, pickBoxes, items, arrows, placements, labelRows = [], bounds = 1;
+  let sceneRoot, pickBoxes, items, arrows, doors, placements, labelRows = [], bounds = 1;
   let autoFrame = true, ready = false, frame = null, pointerStart, draw;
 
   host.append(renderer.domElement);
@@ -47,9 +47,9 @@ function createModel(host, onPick, onLevel) {
     schedule();
   }
   function reset(){
-    const shift = host.clientWidth>650? -draw.width*.053:-draw.width*.018;
-    controls.target.set(shift,.38,0);
-    camera.position.set(shift+19,15,64);
+    const shift = draw.inside?0:host.clientWidth>650? -draw.width*.053:-draw.width*.018;
+    controls.target.set(shift,draw.inside?-.3:.38,0);
+    camera.position.set(shift+(draw.inside?22:19),draw.inside?36:15,64);
     camera.zoom=1;
     camera.updateProjectionMatrix();
     controls.update(); autoFrame=true; size();
@@ -60,7 +60,7 @@ function createModel(host, onPick, onLevel) {
     const r=host.getBoundingClientRect();
     probe.set((evt.clientX-r.left)/r.width*2-1,1-(evt.clientY-r.top)/r.height*2);
     cutter.setFromCamera(probe,camera);
-    const found=cutter.intersectObjects([...pickBoxes,...arrows],false)[0];
+    const found=cutter.intersectObjects([...pickBoxes,...arrows,...doors],false)[0];
     if(!found)return null;
     return found.object.isInstancedMesh?found.object.userData.items[found.instanceId]:found.object.userData;
   }
@@ -68,7 +68,8 @@ function createModel(host, onPick, onLevel) {
   host.addEventListener("pointerup",e=>{
     if(!ready || e.button!==0 || !pointerStart || Math.hypot(e.clientX-pointerStart[0],e.clientY-pointerStart[1])>5)return;
     const item=hit(e);
-    onPick(item?.id || null,item?.edge);
+    if(item?.room)onRoom(item.index,item.room);
+    else onPick(item?.id || null,item?.edge);
     pointerStart=null;
   });
   host.addEventListener("pointermove", e=>{
@@ -92,6 +93,9 @@ function createModel(host, onPick, onLevel) {
   };
   const shape = {
     slab:new T.BoxGeometry(1,1,1),
+    leaf:new T.RoundedBoxGeometry(1,1,1,2,.495),
+    cushion:new T.RoundedBoxGeometry(1,1,1,1,.138),
+    column:new T.CylinderGeometry(1,1,1,26),
     bar:new T.CylinderGeometry(1,1,1,10),
     case:new T.RoundedBoxGeometry(3.04,1.52,1.46,2,.115),
     panel:new T.PlaneGeometry(2.91,1.4),
@@ -174,71 +178,83 @@ function createModel(host, onPick, onLevel) {
     const keep = new Set([...Object.values(materials),...Object.values(shape),ao]);
     sceneRoot.traverse(m=>{
       if(m.isInstancedMesh)m.dispose();
-      if(m.geometry && !keep.has(m.geometry))m.geometry.dispose();
+      if(m.geometry && !keep.has(m.geometry)){m.geometry.dispose();keep.add(m.geometry)}
       if(m.material && !keep.has(m.material)){m.material.map?.dispose();m.material.dispose();keep.add(m.material)}
     });
     scene.remove(sceneRoot);
   }
-  function update(data,visible,selected,levels,separated,colors,fit=false,connect=false) {
+  function update(data,visible,selected,levels,separated,colors,fit=false,connect=false,inside=null) {
     dispose();tip.hidden=true;
     sceneRoot=new T.Group();scene.add(sceneRoot);
-    items=[];arrows=[];placements=new Map();labelRows=[];badges.replaceChildren();
-    const boxes=[],ghosts=[],solidItems=[],ghostItems=[],plates=[],pipes=[],ribs=[],glow=[];
+    items=[];arrows=[];doors=[];pickBoxes=[];placements=new Map();labelRows=[];badges.replaceChildren();
+    const plates=[],pipes=[],glow=[];
+    const sets=new Map();
+    function register(n,kind,position,center,s,ghost){
+      const item={id:n.id,center,index:n.layers[0],s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+n.id.slice(6):"")};
+      items.push(item);
+      placements.set(n.id,[item]);
+      const key=kind+":"+!!ghost;
+      if(!sets.has(key))sets.set(key,{kind,ghost,rows:[],lookup:[]});
+      const set=sets.get(key);set.lookup.push(item);set.rows.push(position);
+    }
     const focused=selected&&visible.some(n=>n.id===selected);
     const adjacent=new Set(data.edges.filter(e=>e.source===selected||e.target===selected).flatMap(e=>[e.source,e.target]));
     const danger=new Set(data.edges.filter(e=>e.state==="conflict").flatMap(e=>[e.source,e.target]));
     const plan=floorPlan(visible,levels,danger,separated);
-    const {w,d,height,gap,floors}=plan;
-    draw={width:w*.947+d*.36+3.2,height:(gap*(floors.length-1)+height)*.97+d*.24+w*.078+4.5};
-    for(const {index,y} of floors){
-      const el=document.createElement("button");
-      el.className="floor"+(levels.size===1?" active":"");
-      el.title="单独查看 / 恢复全部楼层";
-      const num=document.createElement("b"),label=document.createElement("span");
-      num.textContent="L"+(4-index);label.textContent=data.layers[index];
-      el.append(num,label);el.onclick=()=>onLevel(index);
-      labelRows.push({el,y:y+height*.46});badges.append(el);
-    }
-    buildHouse(plan,sceneRoot,plates,pipes,glow,shade,(n,index,x,base,z,s)=>{
-      const yy=base+.78*s;
-      const color=colors[n.kind],chosen=n.id===selected, ghost=focused&&!chosen;
-      const center=new T.Vector3(x,yy,z+.74*s);
-      const item={id:n.id,center,index,s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+n.id.slice(6):"")};
-      items.push(item);
-      placements.set(n.id,[item]);
-      (ghost?ghostItems:solidItems).push(item);
-      (ghost?ghosts:boxes).push([x,yy,z,s,s,s,color]);
-      if(!ghost){
-        if(visible.length<250)shade(x+.19*s,base+.021,z+.02*s,5.3*s,2.65*s);
-        for(const sign of [-1,1]){
-          plates.push([x+sign*1.05*s,yy+.76*s,z,.14*s,.09*s,1.44*s,new T.Color(color).multiplyScalar(.78)]);
-          plates.push([x+sign*1.49*s,yy+.48*s,z,.08*s,.09*s,1.36*s,new T.Color(color).multiplyScalar(.58)]);
+    const {w,height,gap,floors}=plan;
+    const d=inside?10.5:plan.d;
+    const room=inside&&floors.find(f=>f.index===inside.index)?.rooms.find(r=>r.name===inside.name);
+    if(room){
+      const width=[21.7,15.4,15.9,room.nodes.length>18?18.7:13.6][inside.index];
+      draw={width:width*.95+d*.33+1,height:6.8+d*.49+width*.154+1,inside:true};
+      buildInterior({room:{...room,x:0,w:width,index:inside.index},d,sceneRoot,instance,shade,
+        register,selected,colors,danger,adjacent,connect,glow});
+    }else{
+      draw={width:w*.947+d*.36+3.2,height:(gap*(floors.length-1)+height)*.97+d*.24+w*.078+4.5};
+      for(const {index,y} of floors){
+        const el=document.createElement("button");
+        el.className="floor"+(levels.size===1?" active":"");
+        el.title="单独查看 / 恢复全部楼层";
+        const num=document.createElement("b"),label=document.createElement("span");
+        num.textContent="L"+(4-index);label.textContent=data.layers[index];
+        el.append(num,label);el.onclick=()=>onLevel(index);
+        labelRows.push({el,y:y+height*.46});badges.append(el);
+      }
+      buildHouse(plan,sceneRoot,plates,pipes,glow,shade,(n,index,x,base,z,s)=>{
+        const yy=base+.78*s;
+        const color=colors[n.kind],chosen=n.id===selected, ghost=focused&&!chosen;
+        const center=new T.Vector3(x,yy,z+.74*s);
+        register(n,"case",[x,yy,z,s,s,s,color],center,s,ghost);
+        if(!ghost){
+          if(visible.length<250)shade(x+.19*s,base+.021,z+.02*s,5.3*s,2.65*s);
+          for(const sign of [-1,1]){
+            plates.push([x+sign*1.05*s,yy+.76*s,z,.14*s,.09*s,1.44*s,new T.Color(color).multiplyScalar(.78)]);
+            plates.push([x+sign*1.49*s,yy+.48*s,z,.08*s,.09*s,1.36*s,new T.Color(color).multiplyScalar(.58)]);
+          }
+          plates.push([x,yy+.764*s,z,.82*s,.04*s,.23*s,new T.Color(color).multiplyScalar(.44)]);
         }
-        plates.push([x,yy+.764*s,z,.82*s,.04*s,.23*s,new T.Color(color).multiplyScalar(.44)]);
-      }
-      if(chosen){
-        glow.push([x,base+.02,z,3.17*s,.1*s,1.69*s,0x244dd2]);
-        for(const sign of [-1,1])glow.push([x+sign*1.546*s,yy,z,.055*s,1.67*s,1.55*s,0x1e55dd]);
-        glow.push([x,yy+.853*s,z,3.14*s,.05*s,1.51*s,0x3575f2]);
-      }
-      if(ghost && connect && adjacent.has(n.id)){
-        glow.push([x,base+.08,z+.76*s,2.72*s,.056*s,.07*s,0x658be9]);
-      }
-      const pane=new T.Mesh(shape.panel,face(n,chosen,color,danger.has(n.id),ghost));
-      pane.position.copy(center);pane.scale.set(s,s,1);sceneRoot.add(pane);
-    });
-    instance(sceneRoot,"slab","solid",plates);
-    instance(sceneRoot,"bar","pipe",pipes);
+        if(chosen){
+          glow.push([x,base+.02,z,3.17*s,.1*s,1.69*s,0x244dd2]);
+          for(const sign of [-1,1])glow.push([x+sign*1.546*s,yy,z,.055*s,1.67*s,1.55*s,0x1e55dd]);
+          glow.push([x,yy+.853*s,z,3.14*s,.05*s,1.51*s,0x3575f2]);
+        }
+        if(ghost && connect && adjacent.has(n.id)){
+          glow.push([x,base+.08,z+.76*s,2.72*s,.056*s,.07*s,0x658be9]);
+        }
+        const pane=new T.Mesh(shape.panel,face(n,chosen,color,danger.has(n.id),ghost));
+        pane.position.copy(center);pane.scale.set(s,s,1);sceneRoot.add(pane);
+      },doors);
+      instance(sceneRoot,"slab","solid",plates);
+      instance(sceneRoot,"bar","pipe",pipes);
+    }
     instance(sceneRoot,"slab","light",glow);
-    instance(sceneRoot,"slab","solid",ribs);
-    pickBoxes=[];
-    for(const [material,rows,lookup] of [["solid",boxes,solidItems],["ghost",ghosts,ghostItems]]){
-      if(!rows.length)continue;
-      const mesh=instance(sceneRoot,"case",material,rows);
+    for(const {kind,ghost,rows,lookup} of sets.values()){
+      const mesh=instance(sceneRoot,kind,ghost?"ghost":"solid",rows);
       mesh.userData.items=lookup;
       pickBoxes.push(mesh);
     }
-    renderer.domElement.dataset.ghosts=ghosts.length;
+    renderer.domElement.dataset.ghosts=focused?items.length-1:0;
+    renderer.domElement.dataset.rooms=room?1:doors.length;
     const related=new Set(), byKey=new Map(data.nodes.map(n=>[n.id,n]));
     const links=data.edges.filter(e=>connect && selected && (e.source===selected || e.target===selected))
       .sort((a,b)=>Number(b.state==="conflict")-Number(a.state==="conflict"));
@@ -256,7 +272,7 @@ function createModel(host, onPick, onLevel) {
       const u=start.clone().lerp(end,.32),v=end.clone().lerp(start,.32);
       const lift=Math.min(gap*.41,.38+start.distanceTo(end)*.112);
       u.y+=lift;v.y+=lift;
-      u.z=v.z=d/2+1.2;
+      if(!room)u.z=v.z=d/2+1.2;
       const path=new T.CatmullRomCurve3([start,u,v,end]);
       const line=new T.Line(new T.BufferGeometry().setFromPoints(path.getPoints(44)),
         new T.LineDashedMaterial({color,depthTest:false,transparent:true,opacity:bad?1:.85,

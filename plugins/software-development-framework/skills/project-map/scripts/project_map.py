@@ -44,7 +44,7 @@ def render(data, live=False):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "HOUSE", "MODEL", "INSPECTOR", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)

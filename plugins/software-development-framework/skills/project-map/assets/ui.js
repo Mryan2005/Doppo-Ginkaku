@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 const initial=JSON.parse($("projectData").textContent);
 const original="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
 let data=initial.data, connected=false, selected=null, view="overview", tab="used", is3d=true, separated=false;
+let inside=null;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
 const tones={api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
@@ -125,13 +126,35 @@ function detail(n){
     <ol>${n.evidence.map(s=>`<li>${esc(s.role)}<small class="source">${at(s)}</small></li>`).join("")}</ol></div>`:"";
   return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":"cube")}</div>
     <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:summary(n))}</div></div></div>
-    <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}<span class="meta">${esc(n.room)}</span></div>
+    <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${is3d&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
     ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes):""}
     ${intro}${process}${alert}
-    ${!connected&&is3d?'<p class="meta">点击模型中高亮的箱子即可显示连线。</p>':""}
+    ${!connected&&is3d?'<p class="meta">点击模型中高亮的对象即可显示连线。</p>':""}
     <div id="refs">${tabs(n)}</div>`;
 }
+function inRoom(n){
+  return n.layers[0]===inside.index&&n.room===inside.name;
+}
+function enterRoom(index,name){
+  inside={index,name};
+  if(!selected||!inRoom(byId.get(selected))){selected=null;connected=false}
+  view=selected?"package":"overview";back=[];
+  closePop();render(true);
+}
+function leaveRoom(all=false){
+  inside=null;
+  if(all){levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds))}
+  render(true);
+}
 function overview(){
+  if(inside){
+    const objects=pkgs().filter(n=>matches(n)&&inRoom(n));
+    return `<div class="meta">L${4-inside.index}　${data.layers[inside.index]}</div>
+      <h1 class="overview-title">${esc(inside.name)}</h1>
+      <p class="guide">点击房间里的对象查看详情。返回整栋楼可以查看跨房间连线。</p>
+      <div class="block"><h2>房间内的对象　<small>${objects.length}</small></h2>
+      ${objects.map(n=>row(n,summary(n))).join("")}</div>`;
+  }
   const all=pkgs(),packages=all.filter(n=>n.layers[0]===3);
   const explained=packages.filter(n=>n.ai).length;
   const groups=data.layers.map((name,i)=>({i,name,items:all.filter(n=>n.layers[0]===i)}));
@@ -143,10 +166,10 @@ function overview(){
     const rooms=uniq(visible.map(n=>n.room)).sort();
     return `<div class="block"><h2 class="row">${icon(i===2?"table":"cube")}${name} <small>${visible.length}</small></h2>
       ${!items.length&&i===1?"<p>待 AI 根据源码提炼业务流程。</p>":""}
-      ${rooms.map(room=>`<h3>${esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
+      ${rooms.map(room=>`<h3>${is3d?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
   }).join("");
   return `<h1 class="overview-title">项目概览</h1>
-    <p class="guide">${is3d?"点击箱子查看详情与<b>依赖连线</b>，点击楼层标签单独查看一层。":"点击名称查看详情，下方可筛选楼层。"}</p>
+    <p class="guide">${is3d?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
     <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
     ${bars}<small>${explained} / ${packages.length} 个包有 AI 解释</small></div>
     ${conflicts.length?conflictCard(conflicts[0],false):""}${index}`;
@@ -172,20 +195,23 @@ function select(key,e,fromBox=false){
   if(!key)return unselect();
   if(document.body.classList.contains("wide"))wide();
   if(!byId.has(key))return;
-  if(selected!==key)back.push([selected,view,tab]);
+  if(selected!==key)back.push([selected,view,tab,inside]);
+  const exit=inside&&!inRoom(byId.get(key));
+  if(exit)inside=null;
   connected=fromBox;selected=key;view=e?.state==="conflict"?"edge:"+conflicts.indexOf(e):"package";
   tab=links.get(key).used.length?"used":"deps";
   if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
-  closePop();$("query").value="";render();
+  closePop();$("query").value="";render(!!exit);
   if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
 }
 function showPage(name){
   if(document.body.classList.contains("wide"))wide();
-  back.push([selected,view,tab]);view=name;
+  back.push([selected,view,tab,inside]);view=name;
   inspect();
   if(innerWidth<=760)$("details").scrollIntoView();
 }
 function showLevels(i,solo=true){
+  inside=null;
   if(i===-1 || (solo&&levels.size===1&&levels.has(i)))levels=new Set([0,1,2,3]);
   else if(solo)levels=new Set([i]);
   else if(levels.has(i))levels.delete(i);else levels.add(i);
@@ -197,6 +223,10 @@ function drawTable(visible){
 }
 function render(fit=false){
   const visible=pkgs().filter(matches);
+  if(inside&&(!is3d||!visible.some(inRoom)||(selected&&!inRoom(byId.get(selected))))){inside=null;fit=true}
+  $("room-tools").hidden=!inside;
+  $("room-title").textContent=inside?"L"+(4-inside.index)+" · "+inside.name:"";
+  $("explode").hidden=!!inside;
   $("stage").classList.toggle("flat",!is3d);
   $("threeD").classList.toggle("active",is3d);
   $("table").classList.toggle("active",!is3d);
@@ -205,7 +235,7 @@ function render(fit=false){
   $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
   document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
   $("filters").classList.toggle("active",levels.size!==4||kinds.size!==Object.keys(data.kinds).length);
-  if(is3d)model.update(data,visible,selected,levels,separated,tones,fit,connected);
+  if(is3d)model.update(data,visible,selected,levels,separated,tones,fit,connected,inside);
   else drawTable(visible);
   inspect();
 }
@@ -231,6 +261,7 @@ document.addEventListener("click",evt=>{
   if(!evt.target.closest("#pop,#filters,.searchbox"))closePop();
   if(!b)return;
   const d=b.dataset;
+  if("visit" in d)enterRoom(Number(d.visit),d.name);
   if("pick" in d)select(d.pick);
   if("layer" in d){closePop();showLevels(Number(d.layer))}
   if("multi" in d){showLevels(Number(d.multi),false);filterPop()}
@@ -245,16 +276,17 @@ document.addEventListener("click",evt=>{
   if("back" in d){
     const old=back.pop();
     if(!old || (old[0]&&!byId.has(old[0])))unselect();
-    else{[selected,view,tab]=old;connected=false;render()}
+    else{[selected,view,tab,inside]=old;connected=false;render(true)}
   }
 });
 document.addEventListener("keydown",evt=>{
-  if(evt.key==="Escape"){$("query").value="";$("query").blur();unselect()}
+  if(evt.key==="Escape"){$("query").value="";$("query").blur();if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
   if(evt.key==="/"&&!evt.target.matches("input,textarea")){evt.preventDefault();$("query").focus()}
   if(evt.key==="Enter"&&document.activeElement===$("query"))$("pop").querySelector("[data-pick]")?.click();
 });
 $("query").oninput=search;$("query").onfocus=search;
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
+tool("leave-room","left","返回整栋楼",()=>leaveRoom(true));
 tool("filters","filter","筛选",()=>{if($("pop").hidden)filterPop();else closePop()});
 tool("table","table","依赖表",()=>{is3d=false;render()});
 tool("threeD","cube","3D 模型",()=>{is3d=true;render()});
@@ -263,7 +295,7 @@ tool("explode","layers","分离楼层",()=>{separated=!separated;$("explode").cl
 tool("plus","zoom","放大",()=>model.zoom(1.24),true);
 tool("minus","minus","缩小",()=>model.zoom(.8),true);
 tool("reset","reset","恢复全景",()=>{
-  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;
+  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;inside=null;
   $("explode").classList.remove("active");unselect();model.reset();
 },true);
 tool("export","export","导出网页",()=>{
@@ -276,7 +308,7 @@ function status(alive){
   $("mode").classList.toggle("live",initial.live&&alive);
 }
 status(true);index();
-try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels)}
+try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels,enterRoom)}
 catch(error){
   is3d=false;$("threeD").disabled=true;
   $("threeD").title="WebGL 不可用，当前为依赖表";

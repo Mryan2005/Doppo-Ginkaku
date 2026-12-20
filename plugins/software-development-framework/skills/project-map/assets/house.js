@@ -8,9 +8,9 @@ function floorPlan(visible,levels,priority,separated){
       groups.get(n.room).push(n);
     }
     if(!groups.size)groups.set(i===1?"待 AI 提炼":"暂无数据",[]);
-    return [...groups].sort(([a],[b])=>order.indexOf(a)-order.indexOf(b)).map(([name,nodes])=>{
+    return [...groups].sort(([a],[b])=>order.indexOf(a)-order.indexOf(b)).map(([name,nodes],position)=>{
       nodes.sort((a,b)=>Number(priority.has(b.id))-Number(priority.has(a.id)));
-      return {name,nodes};
+      return {name,nodes,position};
     });
   }
   const floors=[0,1,2,3].filter(i=>levels.has(i)).map(index=>({index,rooms:roomsOn(index)}));
@@ -42,14 +42,14 @@ function floorPlan(visible,levels,priority,separated){
   return {w,d,height,gap,bottom,floors};
 }
 
-function buildHouse(plan,scene,plates,metal,glow,shade,place){
+function buildHouse(plan,scene,plates,metal,glow,shade,place,doors){
   const T=THREE,{w,d,height:h,bottom,floors}=plan;
   const front=d/2,side=w/2;
   const ivory=0xf2f6fc,steel=0x587691,trim=0x274460;
   const accents=[0x2573d8,0xe99738,0x159889,0x6451b6];
   const wall=(...row)=>plates.push(row);
   const strip=(...row)=>glow.push(row);
-  function sign(name,x,y,z,width,tone){
+  function sign(name,x,y,z,width,tone,index,occupied){
     const c=document.createElement("canvas");
     c.width=640;c.height=110;
     const ctx=c.getContext("2d");
@@ -60,6 +60,10 @@ function buildHouse(plan,scene,plates,metal,glow,shade,place){
     const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
     const plane=new T.Mesh(new T.PlaneGeometry(width,.92),new T.MeshBasicMaterial({map:texture}));
     plane.position.set(x,y,z);scene.add(plane);
+    if(occupied){
+      plane.userData={room:name,index,label:"进入房间 · "+name};
+      doors.push(plane);
+    }
   }
   function planter(x,y,z){
     wall(x,y+.34,z,1.62,.68,.95,ivory);
@@ -146,7 +150,7 @@ function buildHouse(plan,scene,plates,metal,glow,shade,place){
       strip(x,y+h-1.44,-front+.54,width*.59,.21,.06,0xfff9d8);
       const signWidth=Math.min(width-.45,Math.max(2.4,Math.min(6.3,name.length*.94+1.23)));
       wall(x,y+h-.54,front+.27,signWidth+.14,1.03,.24,trim);
-      sign(name,x,y+h-.54,front+.406,signWidth,tone);
+      sign(name,x,y+h-.54,front+.406,signWidth,tone,index,nodes.length);
       if(!nodes.length)return;
       const offset=rows===1?.5:.03;
       const pitch=Math.min((d-1.12)/rows,Math.max(2.02*s,1.6));

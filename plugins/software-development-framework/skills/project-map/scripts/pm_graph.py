@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+from pm_classes import describe_classes
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
 from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
 
@@ -165,7 +166,12 @@ def explain_inputs(data):
         key = n["id"]
         if n["kind"] == "flow":
             continue
+        classes = [dict(id=c["id"], name=c["name"], bases=c["bases"],
+                        attributeCount=len(c["attributes"]), methodCount=len(c["methods"]),
+                        attributes=[a["name"] for a in c["attributes"][:12]],
+                        methods=[m["name"] for m in c["methods"][:12]]) for c in n.get("classes", [])]
         yield dict(id=key, stamp=n["stamp"], name=n["name"], kind=KINDS[n["kind"]],
+                   **({"classes": classes} if classes else {}),
                    **({"handle": n["handle"]} if "handle" in n else {}),
                    summary=n["summary"], uses=uses[key][:4], depends=sorted(deps[key])[:10],
                    files=n.get("files", [])[:5], evidence=n.get("evidence", [])[:4],
@@ -190,6 +196,7 @@ def annotate(data, notes):
             raise ValueError("duplicate note or description longer than 400 characters")
         used.add(key)
         if key in nodes and item["stamp"] == nodes[key].get("stamp"):
+            describe_classes(nodes[key], item.get("classes", {}))
             nodes[key]["ai"] = {k: item[k].strip() for k in ("what", "role")}
             if nodes[key]["kind"] == "table" and isinstance(item.get("room"), str) and item["room"].strip():
                 nodes[key]["room"] = item["room"].strip()[:24]

@@ -47,9 +47,23 @@ Q_DECL_EXPORT BookHandle book_create();
 Q_DECL_EXPORT int book_query(BookHandle h, const char *key);
 Q_DECL_EXPORT void book_close(BookHandle h);
 `);
+  fs.writeFileSync(path.join(root,"book.py"),`class Record:
+    key: str
+
+class Notebook(Record):
+    def __init__(self, token="internal-default-42"):
+        self.pages = []
+    async def get_page(self, i: int) -> str:
+        return self.pages[i]
+`);
+  const scan=JSON.parse(execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"scan"]));
+  const book=scan.nodes.find(n=>n.id==="local:book");
+  const notes=path.join(root,"classes.json");
+  fs.writeFileSync(notes,JSON.stringify([{id:book.id,stamp:book.stamp,what:"书本",role:"记录页面",
+    classes:{"book.py:1":"保存记录的主键。","book.py:4":"按页码查阅 <b>正文</b>。"}}]));
   function page(name,...extra){
     const out=path.join(root,name+".html");
-    execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"export","--output",out,...extra]);
+    execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
     return pathToFileURL(out).href;
   }
   return {url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
@@ -135,7 +149,23 @@ async function exercise(browser,{url,offline}){
   await find("#explode").click();
   await find("#reset").click();
   assert.equal(await attr("boxes"),String(count));
+  await search("Notebook.get_page");
+  assert.equal(await attr("selected"),"local:book");
+  assert.equal(await attr("edges"),"0");
+  assert.equal(await find("#choose-class").inputValue(),"book.py:4");
+  assert.equal(await find(".class-purpose").textContent(),"按页码查阅 <b>正文</b>。");
+  assert.equal(await find(".class-purpose b").count(),0);
+  assert.match(await find(".class-member.matched").textContent(),/异步.*get_page\(i: int\) -> str/);
+  await find(".class-member.matched").click();
+  assert.match(await find(".code-site.matched a").getAttribute("href"),/book\.py#L7$/);
+  await find(".base-link").click();
+  assert.equal(await find(".class-purpose").textContent(),"保存记录的主键。");
+  await find("#choose-class").selectOption("book.py:4");
+  assert.equal(await find(".attributes .class-member code").textContent(),"pages");
+  await find(".class-heading button").click();
+  assert.equal(await find(".code-site.matched button").getAttribute("data-copy-site"),"book.py:4");
   await search("dist:only-declared");
+  assert.equal(await find("#class-view").count(),0);
   await codeSites([]);
   assert.match(await find("#refs").textContent(),/未找到可定位的项目代码/);
   await find('[data-tab="refs"]').click();
@@ -192,11 +222,14 @@ async function exercise(browser,{url,offline}){
   const download=page.waitForEvent("download");
   await find("#export").click();
   const contents=fs.readFileSync(await (await download).path(),"utf8");
-  assert.doesNotMatch(contents,/private-header-42|private-value-42|<b>echo/);
+  assert.doesNotMatch(contents,/private-header-42|private-value-42|internal-default-42|<b>echo/);
   await page.setViewportSize({width:390,height:844});
   await search("table:notes");
   assert.equal(await find("#sql").textContent(),sql);
   await codeSites(["api.py:8","schema #1 & 2.sql:1"]);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await search("pages");
+  assert.equal(await find(".attributes .matched code").textContent(),"pages");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.addInitScript(()=>{
     Object.defineProperty(navigator,"clipboard",{value:undefined});
@@ -214,6 +247,8 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".code-site a").count(),0);
   await find("[data-copy-site]").first().click();
   assert.equal(await find(".code-site input").inputValue(),"api.py:8");
+  await search("Notebook");
+  assert.equal(await find(".methods .class-member").count(),2);
   assert.deepEqual(errors,[]);
   await context.close();
 }
@@ -226,7 +261,7 @@ async function exercise(browser,{url,offline}){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exercise(browser,url);
-    console.log("3D, room navigation, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("3D, room navigation, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

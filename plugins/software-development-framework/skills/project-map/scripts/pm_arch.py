@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 
 from pm_api import contract, routes
+from pm_classes import class_contracts, link_bases
 from pm_messages import python_receivers
 from pm_native import native_interfaces
 from pm_sources import NATIVE, SOURCES
@@ -88,6 +89,9 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
                         pending.append((key, other, file, at, column, True, cascade))
                 continue
             tree = ast.parse(raw)
+            classes = list(class_contracts(tree, file, units))
+            if classes:
+                nodes[owner(file)].setdefault("classes", []).extend(classes)
             for fn in ast.walk(tree):
                 if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
@@ -115,6 +119,8 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
         else:
             warn(file, line, "表关系目标未确认：" + target)
     for n in nodes.values():
+        if n.get("classes"):
+            link_bases(n["classes"])
         n.pop("definitions", None)
         if n["kind"] != "table" or "ddl" in n:
             continue

@@ -28,7 +28,9 @@ def report_data(data):
 def coverage(data):
     nodes = data["nodes"]
     missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
+    classes = [cls for n in nodes for cls in n.get("classes", [])]
     return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
+                classes=len(classes), missingClasses=[cls["id"] for cls in classes if not cls.get("purpose")],
                 flows=sum(n["kind"] == "flow" for n in nodes),
                 handles=sum(n["kind"] == "handle" for n in nodes),
                 tables=sum(n["kind"] == "table" for n in nodes),
@@ -55,7 +57,7 @@ def render(data, live=False, *, github=None):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)

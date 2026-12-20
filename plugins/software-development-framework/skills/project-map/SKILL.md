@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Analyze an existing Python project and visualize its architecture, API contracts, external window message and library handle interfaces, business flows, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查找外部应用通过句柄调用的接口、查看表结构和包的实际用途或定位依赖冲突。
+description: Analyze an existing Python project and visualize its architecture, API contracts, external window message and library handle interfaces, business flows, SQL table definitions and package dependencies as an interactive 3D building. 用于 /project-map、解析当前项目、生成三维架构网页、查找外部应用通过句柄调用的接口、查看自研类的用途、属性和方法、表结构和包的实际用途或定位依赖冲突。
 ---
 
 # 项目三维架构
@@ -31,6 +31,8 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" explain --start 0 --l
 | L2 数据访问 | 按业务分组。每张表优先展示源码 `CREATE TABLE`，其余按映射推导或注明字段未知。解释主外键、级联和读写依据。禁止猜默认 schema、展示行数据或执行 SQL。 |
 | L1 基础设施 | 包、框架、标准库和自研模块全部放在底层。逐包解释通用作用与项目实际用途。只发现间接引用时说明依赖方，不推断源码使用。 |
 
+自研包中有 Python 类时，逐类阅读定义、继承关系及调用位置，解释它负责什么、由谁使用、产生什么结果。区分同名类和同名包。未找到调用点时只描述可见行为。把用途写入该包的 `notes[].classes`，类保留在原包详情内。属性和方法由扫描器提取，勿猜测运行时成员或复制属性值、参数默认值及原始文档字符串。
+
 核对两种句柄接口，按接收方解释调用方式和对应的业务操作。
 
 - 窗口消息。查看 Qt 的 `nativeEvent`、`nativeEventFilter` 或 Win32 窗口过程内的接收分支，写明 `HWND`、消息标识和接收函数。仅获取窗口 ID、普通信号槽、发送消息或处理绘制事件均不足以认定入口。
@@ -47,7 +49,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" expo
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" serve --port 0
 ```
 
-- 核对 `check` 的缺漏、过期解释和分析提示。修正缺失的解释，抽查一条业务路径和相关建表语句。按用户选择运行 `export` 或 `serve`。默认文件按项目根目录隔离保存在 Codex 状态目录，`--output PATH.html` 可指定位置。`serve` 仅监听本机，提供带随机路径的预览地址。需要自动打开时在子命令后加 `--open`。
+- 核对 `check` 的缺漏、过期解释和分析提示。补齐 `missing` 和 `missingClasses` 中的解释。有自研类时抽查一个属性或方法到「相关代码」的定位，并核对一条业务路径和相关建表语句。按用户选择运行 `export` 或 `serve`。默认文件按项目根目录隔离保存在 Codex 状态目录，`--output PATH.html` 可指定位置。`serve` 仅监听本机，提供带随机路径的预览地址。需要自动打开时在子命令后加 `--open`。
 - 在详情的「相关代码」里抽查文件路径、行号和用途。相同位置合并显示。区分直接读写和业务步骤，依赖清单保留在「依据」。只有文件级证据时保留文件名，避免猜测行号。
 - 默认可离线复制位置。导出已确认的公开 GitHub 仓库时，可在 `export` 后加 `--github OWNER/REPO@完整提交哈希` 生成源码链接。先核对仓库根目录、版本和工作区，存在未提交差异或无法确认时省略。不要读取私有远程地址作为网页链接。
 - 确认网页能打开，初始无连线。点门牌进入小房间。直接点击对象才画关联线，其余对象变为虚影。返回整栋楼时核对跨房间连线、搜索、楼层和详情。没有 WebGL 时使用依赖表。

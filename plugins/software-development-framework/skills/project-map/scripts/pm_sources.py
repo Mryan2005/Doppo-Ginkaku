@@ -54,6 +54,10 @@ def index_sources(paths):
 
 
 def resolve(module, target, level, units):
+    return units.get(resolve_module(module, target, level, units))
+
+
+def resolve_module(module, target, level, units):
     """Resolve against the source directory, its ancestors and a src layout."""
     folder = Path(module).parent
     parts = target.split(".") if target else []
@@ -67,7 +71,7 @@ def resolve(module, target, level, units):
         path = parent.joinpath(*parts).as_posix()
         for item in (path, path + "/__init__"):
             if item in units:
-                return units[item]
+                return item
     return None
 
 

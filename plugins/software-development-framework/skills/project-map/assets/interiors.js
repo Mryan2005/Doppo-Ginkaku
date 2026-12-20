@@ -246,7 +246,7 @@ function buildInterior({room,d,sceneRoot,instance,shade,register,selected,colors
     pen.fillRect(0,0,384,46);
     pen.fillStyle="#ffffff";pen.textAlign="center";pen.textBaseline="middle";
     const pin=n.declarations.find(d=>d.version);
-    const tag=n.api?.method||({table:"SQL",handle:n.handle?.mode==="window"?"HWND":"EXPORT",flow:"FLOW"})[n.kind]||pin?.version||n.declarations[0]?.spec||"PKG";
+    const tag=classTag(n)||n.api?.method||({table:"SQL",handle:n.handle?.mode==="window"?"HWND":"EXPORT",flow:"FLOW"})[n.kind]||pin?.version||n.declarations[0]?.spec||"PKG";
     pen.font="bold 36px monospace";pen.fillText(conflict?"!  "+tag:tag,192,25,310);
     const label=n.api?n.api.path.replace(/<[^>]+>|\{[^}]+\}/g,":id"):n.name;
     pen.font="bold 72px Arial, sans-serif";pen.fillStyle=dark?"#ffffff":"#253f56";

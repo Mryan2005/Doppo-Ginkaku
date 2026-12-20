@@ -102,6 +102,35 @@ small{font-size:12px;line-height:1.6;color:var(--dim)}
 .code-site small{display:block;margin-top:2px;font-size:11.5px}
 .code-site a:hover,.code-site button:hover{color:var(--blue);background:#eaf0fb}
 .code-site .copied{color:#087757;background:#dcf9ec}
+.code-site.matched,.class-member.matched{background:#ecf3ff;box-shadow:inset 3px 0 var(--blue)}
+.class-heading{margin-bottom:10px}
+.class-heading button{padding:3px;color:#4b67a0;font:12px ui-monospace,monospace;white-space:normal;text-align:left}
+.class-heading svg{width:14px;height:14px}
+.class-card{border:1px solid #cbdaf0;border-radius:10px;overflow:hidden;background:#f2f6ff}
+.class-title{padding:12px 14px 0;gap:9px}
+.class-title b,.class-mark{display:grid;place-items:center;flex:none;width:23px;height:23px;background:#2a5dd1;color:white;font:bold 14px ui-monospace,monospace;border-radius:6px}
+.class-title select,.class-title strong{width:100%;color:#173977;font:650 16px ui-monospace,monospace;min-width:0}
+.class-title select{background:transparent;cursor:pointer;border:0;padding:4px 0;text-overflow:ellipsis}
+.class-bases{font-size:12px;color:var(--dim);margin:5px 14px 0}
+.class-bases code{color:#2b598f}
+.base-link{display:inline-flex;gap:2px;padding:0 2px;color:var(--blue);font:600 12px ui-monospace,monospace;white-space:normal}
+.base-link svg{width:12px;height:12px}
+.base-link:hover{text-decoration:underline}
+.class-purpose{display:block;margin:8px 14px 12px;font-size:13px;line-height:1.7}
+.class-members{background:white;border-top:1px solid #d7e2f4}
+.class-members summary{cursor:pointer;padding:9px 14px;background:#f8faff;font-size:13px;color:#334b70;font-weight:650}
+.class-members summary::marker{color:#748bb3;font-size:11px}
+.class-members summary b{font-size:12px;margin-left:4px;color:#5b7297}
+.class-member{display:grid;grid-template-columns:auto minmax(0,1fr) auto;width:100%;text-align:left;padding:9px 13px;border-top:1px solid #eef2f8;white-space:normal;border-radius:0;gap:9px;align-items:baseline}
+.class-member span{font-size:11px;color:#16735e;background:#e2f6f0;border-radius:4px;padding:1px 5px;white-space:nowrap}
+.methods .class-member span{color:#5645a3;background:#f0edff}
+.class-member code{line-height:1.6;color:#536683;font-size:12.5px}
+.class-member strong{color:#213653}
+.class-member small{font:11px ui-monospace,monospace;color:#496798}
+.class-member:hover small{text-decoration:underline;color:var(--blue)}
+.no-members{display:block;padding:9px 14px}
+#pop .class-hit span{overflow-wrap:anywhere;min-width:0}
+#pop .class-hit .class-mark{width:20px;height:20px;font-size:12px}
 .code-site input{grid-column:1/-1;border:1px solid var(--line);margin-top:6px;border-radius:5px;padding:6px;font:12px ui-monospace,monospace}
 @media(max-width:1120px){.tabs{gap:8px}.tabs button{gap:3px;font-size:12px}.tabs b{padding:1px 4px}}
 .linkrow,.lineitem{border-bottom:1px solid #eef2f7;padding:11px 2px;gap:10px}
@@ -150,7 +179,7 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 #details li::marker{color:var(--blue);font-weight:700}
 #legend{gap:6px}
 #tip{overflow-wrap:anywhere}
-@media(min-width:980px){aside:has(#debug[open]),aside:has(#sql){width:clamp(385px,33vw,530px)}}
+@media(min-width:980px){aside:has(#debug[open]),aside:has(#sql),aside:has(#class-view){width:clamp(385px,33vw,530px)}}
 @media(max-width:1230px){.gesture{display:none}}
 @media(max-width:1060px){#legend{row-gap:0;font-size:11px}#controls{bottom:61px}}
 @media(max-width:760px){#legend{justify-content:center}#controls{bottom:61px}#viewport,#badges{bottom:82px}.bottom{padding:6px}}

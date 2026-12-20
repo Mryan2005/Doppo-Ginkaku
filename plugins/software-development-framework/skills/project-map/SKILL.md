@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成三维架构网页、解释 API 和外部句柄、追踪函数、类成员的用途、调用方及改动关联的 API 和测试、表结构和包依赖冲突。
+description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成三维架构网页、按类型搜索 API、外部句柄、类和包、追踪函数、类成员的用途、调用方及改动关联的 API 和测试、表结构和包依赖冲突。
 ---
 
 # 项目三维架构
@@ -20,7 +20,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --id "$ID"
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --impact "$ID"
 ```
 
-- 第一次用 `read` 看规模、修订和不同类型的入口。结合项目说明和启动代码找到主路径。把用户问题中的术语、路径、处理函数或类名填入 `--query`，可用 `--kind api`、`--kind method` 等缩小范围。按完整 ID 查一个对象的相关证据、类成员、调用方或属性读写。`--start` 从 0 开始，`--limit` 默认 8，最大 50，按 `total` 判断是否还有下一页。
+- 第一次用 `read` 看规模、修订和不同类型的入口。结合项目说明和启动代码找到主路径。把用户问题中的术语、路径、处理函数或类名填入 `--query`，用 `--kind interface` 合查 API 和外部句柄，用 `api`、`handle` 分查。`package` 查自研包、框架和依赖。还可选 `function`、`class`、`method`、`attribute`、`flow` 或 `table`。同名时按文件、行号和所属类核对。按完整 ID 查一个对象的相关证据、类成员、调用方或属性读写。`--start` 从 0 开始，`--limit` 默认 8，最大 50，按 `total` 判断是否还有下一页。
 - 追问“改这里要检查什么”时，用 `read --impact` 查模块级函数、方法或属性。先看直接使用位置，再按调用路径核对关联 API 和候选测试。优先说明哪个调用方依赖哪些输入、输出或失败行为，给出最小的回归检查建议。逐条区分静态证据、合理推断和缺口。候选测试需核实断言，不能据此宣称已有覆盖、执行成功或完全没有影响。
 - 只读相关定义、调用点、配置及测试附近的代码，遇到无法解释的分支再扩大范围。需要流程时用同一份 `--notes` 读取已提炼的 `flow`。分页限制输出量，每次命令仍会在本地扫描。
 - 完整地图用 `explain --start 0 --limit 20` 按 `total` 分批核对全部对象。需要完整路由签名、SQL 或警告时，将 `scan` 的 JSON 在本地按 ID 或路径过滤。`business` 包含全部符号和目标，避免把大型项目的全量索引送入上下文。
@@ -72,6 +72,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" --notes "$NOTES" serv
 - 有业务流程时点开流程图，沿正常和异常分支核对条件、终点与代码位置。遇到循环时检查回到哪一步和如何退出。
 - 在详情的「相关代码」里抽查文件路径、行号和用途。相同位置合并显示。区分直接读写和业务步骤，依赖清单保留在「依据」。只有文件级证据时保留文件名，避免猜测行号。
 - 默认可离线复制位置。导出已确认的公开 GitHub 仓库时，可在 `export` 后加 `--github OWNER/REPO@完整提交哈希` 生成源码链接。先核对仓库根目录、版本和工作区，存在未提交差异或无法确认时省略。不要读取私有远程地址作为网页链接。
+- 核对地图上方的搜索栏。按 `/` 或 `Ctrl/Cmd + K` 聚焦，空关键词按类型浏览，输入名称或路径查全项目。核对同一路由的不同操作、处理函数、同名定义和类成员分别指向正确的详情或源码。搜索期间不发送 API 请求。
 - 确认网页能打开，初始无连线。点门牌进入小房间。直接点击对象才画关联线，其余对象变为虚影。返回整栋楼时核对跨房间连线、搜索、楼层和详情。没有 WebGL 时使用依赖表。
 - API 调试仅供用户手动填写地址并点击发送。不要自动调用真实接口，验证交互时使用本地模拟服务。跨域限制由浏览器执行。
 - 交付时先说明建议从哪个问题读起、能看到什么结果。给出可用链接、分析范围、解释覆盖率、冲突证据和限制。离线快照可能含项目结构、源码位置与表结构，交付前核对脱敏情况。

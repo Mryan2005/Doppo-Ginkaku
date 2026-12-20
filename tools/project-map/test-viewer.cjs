@@ -35,6 +35,11 @@ def add_note(key):
 @app.get('/notes/<key>')
 def read_note(key):
     return jsonify({'ok':True}), 200
+
+def outer():
+    def inner_lookup():
+        return 42
+    return inner_lookup()
 `);
   fs.writeFileSync(path.join(root,"requirements.txt"),"only-declared==1.2.3");
   fs.writeFileSync(path.join(root,"schema #1 & 2.sql"),"CREATE TABLE notes(id INTEGER PRIMARY KEY,title TEXT NOT NULL);");
@@ -92,6 +97,77 @@ class Loader:
     return pathToFileURL(out).href;
   }
   return {url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
+}
+
+async function exerciseSearch(browser,url){
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  const issues=[];
+  page.on("pageerror",e=>issues.push(e.message));
+  page.on("request",req=>{if(!req.url().startsWith("file:"))issues.push(req.url())});
+  page.setDefaultTimeout(5000);
+  await page.goto(url);
+  const f=s=>page.locator(s),input=f("#query"),type=f("#search-type"),hits=f("#search-list [data-result]");
+  const enter=async q=>{await input.fill(q);await input.press("Enter")};
+  for(const selector of ["#search-type","#query","#run-search"])assert.ok(await f(selector).isVisible());
+  assert.ok((await input.boundingBox()).width>210);
+  await page.keyboard.press("/");
+  assert.equal(await input.getAttribute("aria-expanded"),"true");
+  await type.selectOption("interface");
+  assert.equal(await hits.count(),5);
+  await f('[data-scope="handle"]').click();
+  assert.equal(await hits.count(),3);
+  await input.fill("Qt HWND 0x004a");
+  await f("#run-search").click();
+  assert.equal(await hits.count(),1);
+  await hits.first().click();
+  assert.equal(await f("#details h1").textContent(),"WM_COPYDATA");
+  await page.keyboard.press("Control+k");
+  assert.ok(await input.evaluate(el=>document.activeElement===el));
+  await input.fill("句柄：BookHandle book_create");
+  assert.equal(await type.inputValue(),"handle");
+  assert.equal(await hits.count(),2);
+  await f("#clear-search").click();
+  assert.equal(await hits.count(),3);
+  await input.fill("missing <b>item</b>");
+  assert.equal(await hits.count(),0);
+  assert.equal(await f("#search-list b").count(),0);
+  await input.press("Escape");
+  assert.equal(await input.getAttribute("aria-expanded"),"false");
+  assert.equal(await f("#details h1").textContent(),"WM_COPYDATA");
+  await input.fill("add_note");
+  assert.equal(await f('[data-result="api"]').count(),1);
+  assert.equal(await f('[data-result="function"]').count(),1);
+  await enter("API:POST /notes title");
+  assert.equal(await f("#details h1").textContent(),"POST /notes/<key>");
+  await enter("函数：add_note()");
+  assert.equal(await f("#details h1").textContent(),"add_note()");
+  await enter("函数：inner_lookup");
+  assert.match(await f(".code-site.matched a").getAttribute("href"),/api\.py#L16$/);
+  await input.fill("类：Loader");
+  assert.equal(await hits.count(),2);
+  const sites=await hits.locator("small").allTextContents();
+  assert.deepEqual(sites.sort(),["one/use.py:2","two/use.py:2"]);
+  await input.press("ArrowDown");
+  const site=await f('[data-result][aria-selected="true"] small').textContent();
+  await input.press("Enter");
+  assert.equal(await f(".class-heading button").getAttribute("data-jump-site"),site);
+  await input.fill("方法：Reader.");
+  assert.equal(await hits.count(),2);
+  await enter("方法：Reader.register");
+  assert.match(await f(".class-member.matched").textContent(),/register/);
+  await enter("属性：Notebook.pages");
+  assert.equal(await f(".class-member.matched code").textContent(),"pages");
+  await enter("流程：拒绝保存");
+  assert.equal(await f(".flow-info strong").textContent(),"拒绝保存");
+  await enter("数据表：title TEXT");
+  assert.match(await f("#sql").textContent(),/CREATE TABLE notes/);
+  await enter("包：1.2.3");
+  assert.equal(await f("#details h1").textContent(),"only-declared");
+  await f("#filters").click();
+  await input.click();
+  assert.ok(await f("#filter-pop").isHidden());
+  assert.deepEqual(issues,[]);
+  await page.close();
 }
 
 async function exercise(browser,{url,offline}){
@@ -349,8 +425,9 @@ async function exercise(browser,{url,offline}){
     await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+    await exerciseSearch(browser,url.url);
     await exercise(browser,url);
-    console.log("3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("Project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

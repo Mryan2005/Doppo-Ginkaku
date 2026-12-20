@@ -16,6 +16,8 @@ NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-reading.cjs
 ```
 
+`test-viewer.cjs` 在桌面浏览器中检查常驻搜索栏、按类型浏览、同名结果、接口与处理函数、类成员、嵌套函数源码、流程步骤、表字段和依赖版本。搜索阶段单独核对无外部请求，再用本地模拟 API 验证调试功能。
+
 `test-reading.cjs` 生成 1,201 个 Python 文件，覆盖 1,200 个类、一个依赖大量模块的入口和被上百处调用的方法。检查导读路线、分组、列表翻页、源码跨页定位、手机和缺少 WebGL 的情况。另用独立项目核对函数引用、跨文件调用、同一入口的多条路径、候选测试分页和源码跳转。输出的 `bytes` 是不同命令返回的 UTF-8 数据量，无法据此推算扫描时长或完整会话的 token。
 
 查看器使用已入库的 `three.min.js`，安装插件和生成网页无需 npm。更新 Three.js 或修改导出列表时运行 `tools/project-map/build.sh`，复核 MIT 许可声明及生成文件，然后重新跑交互测试。

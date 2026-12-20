@@ -37,6 +37,7 @@ const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
 const flowView=createFlowView(esc,icon);
 const reading=createReadingView(esc,icon);
+const searchPanel=createProjectSearch(esc,icon,summary);
 let classFocus={},memberTargets,impactView;
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>ordered;
@@ -66,6 +67,7 @@ function index(){
     links.get(edge.source).deps.push(edge);links.get(edge.target).used.push(edge);
   }
   if(selected&&!byId.has(selected)){selected=null;connected=false;view="overview"}
+  searchPanel.index(data,ordered,links);
   document.title=data.project+" · 项目架构";
   $("project").textContent=data.project;
   const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
@@ -237,7 +239,7 @@ function inspect(keepScroll=false){
   flowView.bind(panel,byId.get(selected),byId);
   if(!keepScroll)aside.scrollTop=0;
 }
-function closePop(){$("pop").hidden=true}
+function closePop(){$("filter-pop").hidden=true;searchPanel.close()}
 function unselect(){
   if(trail&&!selected){trail=null;slice=null}
   closePop();connected=false;selected=null;view="overview";back=[];render();
@@ -247,7 +249,7 @@ function showRoute(index){
   trail=index==null?null:reading.open(data.guide.paths[index],byId);
   levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
   inside=slice=selected=null;connected=false;view="overview";back=[];
-  closePop();$("query").value="";render(true);
+  closePop();searchPanel.reset();render(true);
   if(innerWidth<=760)$("details").scrollIntoView();
 }
 function jumpSite(position,section){
@@ -293,7 +295,7 @@ function select(key,e,fromBox=false,focus={}){
   const link=links.get(key);
   tab=link.used.length?"used":link.deps.length?"deps":null;
   if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
-  closePop();$("query").value="";render(!!exit||switching);
+  closePop();searchPanel.reset();render(!!exit||switching);
   if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
   if(focus.memberId)revealMember();
 }
@@ -345,41 +347,12 @@ function wide(){
 }
 function filterPop(){
   const check=(active)=>active?icon("check"):"";
-  $("pop").innerHTML=`<button data-layer="-1">全部楼层<span class="grow"></span>${check(levels.size===4)}</button>`+
+  searchPanel.close();
+  $("filter-pop").innerHTML=`<button data-layer="-1">全部楼层<span class="grow"></span>${check(levels.size===4)}</button>`+
     data.layers.map((l,i)=>`<button data-multi="${i}">${l}<span class="grow"></span>${check(levels.has(i))}</button>`).join("")+
     '<div class="block" style="padding:0"></div>'+
     availableKinds().map(k=>`<button data-kind="${k}">${dot(k)}${data.kinds[k]}<span class="grow"></span>${check(kinds.has(k))}</button>`).join("");
-  $("pop").hidden=false;
-}
-function search(page=0){
-  const q=$("query").value.toLowerCase().trim(),all=pkgs();
-  const hits=[],other=[];
-  if(q){
-    (data.guide?.paths||[]).forEach((path,i)=>{
-      if([path.question,path.answer].some(s=>s.toLowerCase().includes(q)))hits.push(()=>reading.card(path,i));
-    });
-    const named=Array.from(classView.search(all,q));
-    for(const hit of named)hits.push(hit);
-    if(!named.length)for(const hit of classView.search(all,q,true))other.push(hit);
-  }
-  for(const n of all){
-    const exact=[n.name,n.id,n.api?.handler,n.handle?.handler].some(s=>s?.toLowerCase()===q);
-    if(!q||exact||[
-      n.name,n.id,n.room,n.api?.handler,n.handle?.handler,n.handle?.type,n.handle?.value,
-      n.ai?.what,n.ai?.role,n.summary,...(n.handle?.parameters||[]),
-      ...(n.evidence||[]).flatMap(e=>[e.file,e.role,e.title]),...(n.files||[]),
-      ...n.declarations.map(d=>d.file),...links.get(n.id).used.map(e=>e.file)
-    ].some(t=>typeof t==="string"&&t.toLowerCase().includes(q))){
-      (exact?hits:other).push(()=>row(n,summary(n)));
-    }
-  }
-  if(q)for(const hit of impactView.search(q))hits.push(hit);
-  const matches=hits.concat(other),pop=$("pop");
-  const body=matches.slice(24*page,24*page+24).map(build=>build()).join("");
-  const controls=pageControls(icon,page,Math.ceil(matches.length/24),"search-page");
-  pop.innerHTML=(controls?`<div class="row page-nav">${matches.length} 项<span class="grow"></span>${controls}</div>`:"")+
-    (body||"<p>未找到匹配项</p>");
-  pop.scrollTop=0;pop.hidden=false;
+  $("filter-pop").hidden=false;
 }
 function memberCaption(){
   const panel=$("details"),caption=panel.querySelector(".headline .grow");
@@ -414,7 +387,7 @@ $("details").addEventListener("change",evt=>{
 });
 document.addEventListener("click",evt=>{
   const b=evt.target.closest("button");
-  if(!evt.target.closest("#pop,#filters,.searchbox"))closePop();
+  if(!evt.target.closest("#filter-pop,#filters,.search-wrap"))closePop();
   if(!b)return;
   const d=b.dataset;
   if("read" in d)showRoute(Number(d.read));
@@ -422,7 +395,6 @@ document.addEventListener("click",evt=>{
   if("endRead" in d)showRoute(null);
   if("stop" in d)readStop(Number(d.stop));
   if("stopSite" in d)readStop(Number(d.stopSite),true);
-  if("searchPage" in d)search(Number(d.searchPage));
   if("refPage" in d){
     const refs=$("refs");
     refs.innerHTML=tabs(byId.get(selected),Number(d.refPage));
@@ -437,14 +409,18 @@ document.addEventListener("click",evt=>{
   if("impactSite" in d)openSymbol(d.impactSite,d.position);
   if("impactPage" in d)impactView.changePage(b);
   if("visit" in d)enterRoom(Number(d.visit),d.name);
-  if("pick" in d)select(d.pick,null,false,{classId:d.classId,memberId:d.memberId});
+  if("pick" in d){
+    if(d.flowStep)flowView.focus(byId.get(d.pick),Number(d.flowStep));
+    select(d.pick,null,false,{classId:d.classId,memberId:d.memberId});
+    if(d.showSource)jumpSite(d.showSource);
+  }
   if("layer" in d){closePop();showLevels(Number(d.layer))}
   if("multi" in d){showLevels(Number(d.multi),false);filterPop()}
   if("kind" in d){
     slice=trail=null;back=[];
     if(kinds.has(d.kind))kinds.delete(d.kind);else kinds.add(d.kind);
     if(selected&&!matches(byId.get(selected)))unselect();else render();
-    if(b.closest("#pop"))filterPop();
+    if(b.closest("#filter-pop"))filterPop();
   }
   if("baseId" in d)switchClass(d.baseId);
   if("inspectMember" in d)toggleMember(b);
@@ -469,15 +445,16 @@ document.addEventListener("click",evt=>{
   }
 });
 document.addEventListener("keydown",evt=>{
-  if($("flow-dialog").open)return;
-  if(evt.key==="Escape"){$("query").value="";$("query").blur();if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
-  if(evt.key==="/"&&!evt.target.matches("input,textarea,select")){evt.preventDefault();$("query").focus()}
-  if(evt.key==="Enter"&&document.activeElement===$("query"))$("pop").querySelector("[data-pick],[data-read],[data-impact]")?.click();
+  if($("flow-dialog").open||evt.isComposing||evt.defaultPrevented)return;
+  if(evt.key==="Escape"){if(searchPanel.dismiss())return;if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
+  if(!evt.target.matches("input,textarea,select,[contenteditable]")&&
+    (evt.key==="/"||(evt.metaKey||evt.ctrlKey)&&evt.key.toLowerCase()==="k")){
+    evt.preventDefault();searchPanel.focus();
+  }
 });
-$("query").oninput=$("query").onfocus=()=>search();
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 tool("leave-room","left","返回整栋楼",()=>leaveRoom(true));
-tool("filters","filter","筛选",()=>{if($("pop").hidden)filterPop();else closePop()});
+tool("filters","filter","筛选",()=>{if($("filter-pop").hidden)filterPop();else closePop()});
 tool("table","table","依赖表",()=>{is3d=false;render()});
 tool("threeD","cube","3D 模型",()=>{is3d=true;render()});
 tool("expand","expand","收起或展开详情面板",wide,true);

@@ -24,6 +24,7 @@ function createLocations(esc,icon){
       uses(symbol.record,symbol.name);
       return result();
     }
+    for(const fn of n.innerFunctions||[])add(fn,"函数定义 · "+fn.name+"()");
     for(const fn of n.functions||[]){
       add(fn,"函数 · "+fn.name+"()");
       uses(fn,fn.name);

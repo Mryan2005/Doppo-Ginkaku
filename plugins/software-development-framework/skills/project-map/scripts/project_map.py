@@ -13,7 +13,8 @@ import webbrowser
 try:
     from pm_graph import KINDS, graph, annotate, explain_inputs, inventory, canon
     from pm_packages import Version
-    from pm_reading import read_project
+    from pm_reading import catalog, read_project
+    from pm_search import FIELDS, GROUPS
 except ModuleNotFoundError as exc:
     if exc.name == "packaging":
         sys.exit("Install project-map/scripts/requirements-map.txt for the Python map scanner.")
@@ -23,7 +24,17 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 
 
 def report_data(data):
-    return {k: v for k, v in data.items() if k != "architecture"}
+    report = {k: v for k, v in data.items() if k != "architecture"}
+    # Only supplement the viewer with definitions not already attached to a module or class.
+    inner = {}
+    for owner, obj in catalog(data):
+        if obj["kind"] == "function" and "record" not in obj:
+            inner.setdefault(owner["id"], []).append(obj)
+    if inner:
+        report["nodes"] = [dict(n, innerFunctions=inner[n["id"]]) if n["id"] in inner else n
+                           for n in data["nodes"]]
+    report["searchSpec"] = dict(groups=GROUPS, fields=FIELDS)
+    return report
 
 
 def coverage(data):
@@ -63,7 +74,7 @@ def render(data, live=False, *, github=None):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "SEARCH", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -179,7 +190,7 @@ def main():
     choose.add_argument("--query", default="", help="search for a topic, path, symbol or handler")
     choose.add_argument("--id", help="look up a node, class, function or member ID")
     choose.add_argument("--impact", help="find upstream APIs and test candidates for a function, method or attribute ID")
-    read.add_argument("--kind", choices=[*KINDS, "class", "method", "attribute", "function"],
+    read.add_argument("--kind", choices=[*KINDS, *GROUPS, "class", "method", "attribute", "function"],
                       help="only list this type of entry, optionally with --query")
     read.add_argument("--start", type=int, default=0)
     read.add_argument("--limit", type=int, default=8)

@@ -3,6 +3,7 @@ from collections import Counter
 from itertools import chain
 
 from pm_impact import impact
+from pm_search import GROUPS, match_rank, normalize
 
 
 def catalog(data, owner=None):
@@ -144,7 +145,7 @@ def read_project(data, query="", target=None, start=0, limit=8, only=None, trace
     """Return one page of orientation or evidence from the local scan."""
     if start < 0 or not 1 <= limit <= 50:
         raise ValueError("expected nonnegative start and limit in 1..50")
-    term = query.strip().casefold().removesuffix("()")
+    term = normalize(query)
     counts, samples, rows = Counter(), Counter(), []
     result = dict(project=data["project"], architecture=data["architecture"]["stamp"],
                   files=len(data["architecture"]["lines"]), relationships=len(data["edges"]),
@@ -178,7 +179,7 @@ def read_project(data, query="", target=None, start=0, limit=8, only=None, trace
             counts["unexplainedMembers" if kind != "class" else "unexplainedClasses"] += 1
         if owner is obj and kind != "flow" and not obj.get("ai"):
             counts["unexplainedObjects"] += 1
-        if only and kind != only:
+        if only and kind not in GROUPS.get(only, (only,)):
             continue
         if not term and not only and kind not in priorities and not (kind == "function" and obj["name"] == "main"):
             continue
@@ -188,18 +189,9 @@ def read_project(data, query="", target=None, start=0, limit=8, only=None, trace
             priority += samples[kind] * (max(priorities.values())+1)
             samples[kind] += 1
         if term:
-            names = [obj["id"], obj["name"], (obj.get("api") or obj.get("handle") or {}).get("handler", "")]
-            names = [s.casefold() for s in names]
-            if term in names:
-                priority = -2
-            elif any(term in name for name in names):
-                priority = -1
-            else:
-                fields = [obj.get("file"), obj.get("room"), obj.get("purpose"), obj.get("summary"),
-                          *obj.get("ai", {}).values()]
-                sites = (s.get(field) for s in obj.get("evidence", []) for field in ("file", "title", "role"))
-                if not any(s and term in s.casefold() for s in chain(fields, sites, obj.get("files", []))):
-                    continue
+            priority = match_rank(obj, term)
+            if priority is None:
+                continue
         rows.append((priority, owner, obj))
     rows.sort(key=lambda r: r[0])
     page = []

@@ -112,21 +112,5 @@ function createClassView(esc,icon){
     document.querySelector(`[data-use="${kind}"]`).scrollIntoView({block:"nearest"});
   }
 
-  function* search(nodes,q,byPurpose=false){
-    if(!q)return;
-    const term=q.replace(/\(\)$/,"");
-    for(const n of nodes){
-      for(const c of n.classes||[]){
-        const hit=(byPurpose?c.purpose:c.name)?.toLowerCase().includes(term);
-        const member=hit?null:[...c.attributes,...c.methods].find(m=>
-          (byPurpose?m.purpose:c.name+"."+m.name)?.toLowerCase().includes(term));
-        if(!hit&&!member)continue;
-        const label=c.name+(member?"."+member.name+(member.signature?"()":""):"");
-        const site=c.file+":"+(member?.line||c.line);
-        yield ()=>`<button class="linkrow class-hit" data-pick="${esc(n.id)}" data-class-id="${esc(c.id)}" data-member-id="${esc(member?.id)}">
-          <span class="class-mark">C</span><span><b>${esc(label)}</b><small>${esc(site)}</small></span>${icon("right")}</button>`;
-      }
-    }
-  }
-  return {render,search,changeUsagePage};
+  return {render,changeUsagePage};
 }

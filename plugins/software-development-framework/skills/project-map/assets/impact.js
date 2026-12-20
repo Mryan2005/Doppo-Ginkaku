@@ -124,18 +124,5 @@ function createImpactView(nodes,esc,icon){
       ${section("functions",fns,fn=>`<button class="linkrow" data-impact="${esc(fn.id)}"><i>ƒ</i><span><b>${esc(fn.name)}()</b>
         <small>${esc(fn.file)} · L${fn.line}</small></span>${icon("right")}</button>`)}</section>`;
   }
-  function* search(q){
-    const term=q.replace(/\(\)$/,"");
-    const others=[];
-    for(const [id,s] of symbols){
-      if(s.kind!=="function")continue;
-      const name=s.name.toLowerCase(),exact=name===term||id.toLowerCase()===term;
-      if(!exact&&!name.includes(term)&&!s.record.purpose?.toLowerCase().includes(term))continue;
-      const row=()=>`<button class="linkrow function-hit" data-impact="${esc(id)}"><i>ƒ</i>
-        <span><b>${esc(s.name)}()</b><small>${esc(s.file)} · L${s.line}</small></span>${icon("right")}</button>`;
-      if(exact)yield row;else others.push(row);
-    }
-    yield* others;
-  }
-  return {symbols,handlers,trace,detail,list,search,changePage};
+  return {symbols,handlers,trace,detail,list,changePage};
 }

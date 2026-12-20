@@ -1,21 +1,52 @@
 /* Reading order is editorial. Only real project evidence creates link geometry. */
-function createReadingView(esc,icon){
-  function card(path,index){
-    return `<button class="read-card" data-read="${index}">
-      <i>${String(index+1).padStart(2,"0")}</i><span><b>${esc(path.question)}</b>
-      <small>${path.stops.length} 个阅读点 · 从「${esc(path.stops[0].title)}」开始</small></span>${icon("right")}</button>`;
+function createReadingView(esc,icon,tones){
+  // Hash links work when the exported HTML is opened directly from disk.
+  const href=i=>i?"#quick-start/"+(i+1):"#quick-start";
+  function question(hash,guide){
+    const match=/^#quick-start(?:\/(\d+))?$/.exec(hash);
+    if(!match)return null;
+    const i=Number(match[1])-1;
+    return guide?.paths[i]?i:0;
+  }
+  function card(path,i,active){
+    return `<a class="read-card" href="${href(i)}" ${i===active?'aria-current="page"':""}>
+      <i>${String(i+1).padStart(2,"0")}</i><span><b>${esc(path.question)}</b>
+      <small title="从「${esc(path.stops[0].title)}」开始">${path.stops.length} 个阅读点 · ${esc(path.stops[0].title)}</small></span>${icon("right")}</a>`;
+  }
+  function layers(data){
+    const counts=data.layers.map(()=>0);
+    for(const n of data.nodes)counts[n.layers[0]]++;
+    const labels=["接口","业务流程","数据表","包"];
+    const icons=["interface","flow","table","cube"];
+    const colors=[tones.api,tones.flow,tones.table,tones.framework];
+    return `<div class="quick-floors">${counts.map((count,i)=>`<div style="--tone:${colors[i]}">
+      <span>${icon(icons[i])}${labels[i]}</span><b>${count}</b></div>`).join("")}</div>`;
+  }
+  function page(data,byId,i){
+    const guide=data.guide;
+    const summary=guide?.summary||"当前快照没有与源码匹配的阅读路线。可以先查看已识别的项目入口和数据。";
+    const content=guide?`<div class="quick-columns">
+      <section class="questions" aria-label="从问题读代码">
+        <h2 class="row">${icon("book")}从问题读代码</h2>
+        ${guide.paths.map((path,j)=>card(path,j,i)).join("")}
+      </section>
+      ${route(guide.paths[i],byId)}
+    </div>`:preview(data);
+    return `<div class="quick-inner">
+      <div class="read-intro"><div><h1>快速了解</h1><p>${esc(summary)}</p></div>${layers(data)}</div>
+      ${content}</div>`;
+  }
+  function preview(data){
+    const groups=data.layers.map((name,i)=>{
+      const nodes=data.nodes.filter(n=>n.layers[0]===i);
+      if(!nodes.length)return "";
+      return `<section><h2>${esc(name)} · ${nodes.length}</h2>${nodes.slice(0,6).map(n=>
+        `<button data-pick="${esc(n.id)}"><span>${esc(n.name)}</span>${icon("right")}</button>`).join("")}</section>`;
+    });
+    return `<div class="quick-preview">${groups.join("")||"<p>未识别到可展示的架构对象。</p>"}</div>`;
   }
 
-  function intro(guide){
-    if(!guide)return "";
-    const paths=guide.paths;
-    return `<section class="read-intro"><p>${esc(guide.summary)}</p>
-      <h2 class="row">${icon("book")} 从问题读代码</h2>
-      ${paths.slice(0,4).map(card).join("")}
-      ${paths.length>4?`<details><summary>更多问题 · ${paths.length-4}</summary>${paths.slice(4).map((p,i)=>card(p,i+4)).join("")}</details>`:""}</section>`;
-  }
-
-  function open(path,byId){
+  function open(path,byId,index){
     const ids=new Set(),files=new Set();
     for(const s of path.stops){
       ids.add(s.id);
@@ -27,34 +58,34 @@ function createReadingView(esc,icon){
       }
     }
     for(const n of byId.values())if(n.files?.some(f=>files.has(f)))ids.add(n.id);
-    return {path,ids};
+    return {path,ids,index};
   }
 
-  function route({path,ids},byId){
+  function route(path,byId){
     const stops=path.stops.map((s,i)=>{
       const name=s.step?s.title+" · "+byId.get(s.id).evidence[s.step-1].title:s.title;
-      const site=s.file&&s.line?s.file.split("/").pop()+(s.line?" · L"+s.line:""):"";
+      const site=s.file&&s.line?s.file.split("/").pop()+":"+s.line:"";
       return `<li><button data-stop="${i}"><i>${i+1}</i><span>
         <b>${esc(name)}</b><span>${esc(s.why)}</span>
-        </span>${icon("right")}</button>
-        ${site?`<button class="stop-site" data-stop-site="${i}" title="定位代码 · ${esc(s.file)}">${icon("file")}${esc(site)}</button>`:""}</li>`;
+        </span></button>
+        ${site?`<button class="stop-site" data-stop-site="${i}" title="定位代码 · ${esc(s.file)}:${s.line}">${icon("file")}${esc(site)}</button>`:""}</li>`;
     });
-    return `<div class="row read-nav"><button data-end-read>${icon("left")} 项目全貌</button>
-      <span class="grow"></span>聚焦 ${ids.size} 个对象</div>
-      <h1 class="overview-title">${esc(path.question)}</h1>
+    return `<article class="quick-route">
+      <div class="row route-heading"><h2>${esc(path.question)}</h2>
+        <button class="primary" data-start-read>${icon("cube")}在地图中查看</button></div>
       <p class="read-answer">${esc(path.answer)}</p>
-      <h2 class="row">${icon("book")} 建议阅读顺序</h2>
-      <ol class="read-stops">${stops.join("")}</ol>`;
+      <h3>建议阅读顺序</h3>
+      <ol class="read-stops">${stops.join("")}</ol></article>`;
   }
 
-  function nav({path},index){
+  function nav({path,index},stop){
     const n=path.stops.length;
-    return `<div class="read-nav row"><button data-read-home>${icon("book")} 阅读路线</button><span class="grow"></span>
-      ${index!=null?`<button data-stop="${index-1}" ${index===0?"disabled":""}>${icon("left")}上一处</button>
-      ${index+1} / ${n}<button data-stop="${index+1}" ${index===n-1?"disabled":""}>下一处${icon("right")}</button>`:
-      `<button data-end-read>项目全貌</button>`}</div>`;
+    return `<div class="read-nav row"><a data-read-home href="${href(index)}">${icon("book")} 阅读路线</a><span class="grow"></span>
+      ${stop!=null?`<button data-stop="${stop-1}" ${stop===0?"disabled":""}>${icon("left")}上一处</button>
+      ${stop+1} / ${n}<button data-stop="${stop+1}" ${stop===n-1?"disabled":""}>下一处${icon("right")}</button>`:
+      `<button data-home>项目全貌</button>`}</div>`;
   }
-  return {intro,open,route,nav,card};
+  return {question,href,page,open,nav};
 }
 
 /* A dense map first presents room totals. Open a room to page through its real objects.

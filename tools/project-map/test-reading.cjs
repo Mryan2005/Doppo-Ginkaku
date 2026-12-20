@@ -55,7 +55,10 @@ def submit():
       {file:"main.py",line:count+2,text:"接收请求",links:[index.items[0].id]},
       {file:"main.py",line:count+3,text:"完成任务",links:["local:task_1199"]}
     ]}],
-    guide:{summary:"任务处理 <b>服务</b>",paths:[{question:"谁来收尾？",answer:"最后一个任务。",stops}]}
+    guide:{summary:"任务处理 <b>服务</b>",paths:[
+      {question:"谁来收尾？",answer:"最后一个任务。",stops},
+      {question:"入口在哪里？",answer:"从 submit() 开始。",stops:[stops[2]]}
+    ]}
   }));
   const out=path.join(root,"map.html");
   run("--notes",notes,"export","--output",out);
@@ -77,12 +80,47 @@ async function exercise(browser,url){
   await page.goto(url);
   assert.equal(await stat("boxes"),3);
   assert.equal(await stat("edges"),0);
+  assert.equal(await f("#details .read-card, #details .read-intro").count(),0);
+  assert.equal(await f("#details h1").textContent(),"项目概览");
+  await f("#quick-link").click();
+  await f("#quick-view").waitFor();
+  assert.equal(page.url(),url+"#quick-start");
+  assert.ok(await f("#map-view").isHidden());
+  assert.equal(await f(".read-intro p").textContent(),"任务处理 <b>服务</b>");
   assert.equal(await f(".read-intro p b").count(),0);
+  await f(".read-card").nth(1).click();
+  await f(".read-card:nth-of-type(2)[aria-current]").waitFor();
+  assert.equal(page.url(),url+"#quick-start/2");
+  assert.equal(await f(".read-answer").textContent(),"从 submit() 开始。");
+  await page.goBack();
+  await f(".read-card:first-of-type[aria-current]").waitFor();
+  assert.equal(await f(".read-answer").textContent(),"最后一个任务。");
+  await page.goForward();
+  await f(".read-card:nth-of-type(2)[aria-current]").waitFor();
+  await page.reload();
+  assert.equal(await f("#viewport canvas").count(),0);
+  assert.equal(await f(".read-answer").textContent(),"从 submit() 开始。");
+  const pendingDownload=page.waitForEvent("download");
+  await f("#export").click();
+  const snapshot=path.join(root,"exported.html");
+  await (await pendingDownload).saveAs(snapshot);
+  const exported=await browser.newPage();
+  await exported.goto(pathToFileURL(snapshot).href+"#quick-start/2");
+  assert.equal(await exported.locator(".read-answer").textContent(),"从 submit() 开始。");
+  await exported.close();
+  await f("#map-link").click();
+  await f("#map-view").waitFor();
   await f('#details [data-visit="3"]').click();
   assert.equal(await stat("boxes"),24);
   const first=await f("#details [data-pick]").first().textContent();
   await f('[data-map-page="1"]').click();
-  assert.notEqual(await f("#details [data-pick]").first().textContent(),first);
+  const secondPage=await f("#details [data-pick]").first().textContent();
+  assert.notEqual(secondPage,first);
+  await f("#quick-link").click();
+  await f("#quick-view").waitFor();
+  await page.keyboard.press("Escape");
+  await f("#map-view").waitFor();
+  assert.equal(await f("#details [data-pick]").first().textContent(),secondPage);
   await pick("Job1199.finish()");
   assert.equal(await f(".class-member.matched").count(),1);
   assert.equal(await f("#viewport canvas").getAttribute("data-selected"),"local:task_1199");
@@ -133,9 +171,19 @@ async function exercise(browser,url){
   await f("#threeD").click();
   await f("#query").fill("收尾");
   await f("#query").press("Enter");
-  assert.equal(await stat("boxes"),3);
+  await f("#quick-view").waitFor();
   assert.equal(await f(".read-stops li").count(),3);
-  await f('[data-stop="0"]').click();
+  assert.equal(await f(".read-answer").textContent(),"最后一个任务。");
+  await f('[data-start-read]').click();
+  assert.equal(await stat("boxes"),3);
+  assert.equal(await stat("edges"),0);
+  assert.equal(await f(".flow-site").getAttribute("data-jump-site"),"main.py:1203");
+  await f("[data-expand-flow]").click();
+  await page.goBack();
+  await f("#quick-view").waitFor();
+  assert.ok(await f("#flow-dialog").isHidden());
+  await page.goForward();
+  await f("#map-view").waitFor();
   assert.equal(await f(".flow-site").getAttribute("data-jump-site"),"main.py:1203");
   await f('[data-stop="1"]').click();
   assert.equal(await f(".class-member.matched").getAttribute("data-inspect-member"),"task_1199.py:2:finish");
@@ -147,11 +195,15 @@ async function exercise(browser,url){
   assert.ok(bounds.y>=0&&bounds.y+bounds.height<=900);
   await f("[data-back]").click();
   assert.equal(await f(".class-member.matched").count(),1);
-  await page.keyboard.press("Escape");
+  await f('[data-read-home]').click();
   await f('[data-stop-site="0"]').click();
   assert.equal(await f(".code-site.matched button").getAttribute("data-copy-site"),"main.py:1203");
   await f('[data-read-home]').click();
-  await f('[data-end-read]').click();
+  await f("#map-link").click();
+  await f(".code-site.matched").waitFor();
+  assert.equal(await f(".code-site.matched button").getAttribute("data-copy-site"),"main.py:1203");
+  await f("[data-home]").click();
+  assert.equal(await stat("boxes"),3);
   await page.setViewportSize({width:390,height:844});
   await f('#details [data-visit="3"]').click();
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
@@ -161,9 +213,10 @@ async function exercise(browser,url){
   await page.reload();
   assert.equal(await f("#threeD").isDisabled(),true);
   assert.equal(await f("#list tbody tr").count(),96);
-  await f(".read-card").click();
-  assert.equal(await f("#list tbody tr").count(),3);
+  await page.setViewportSize({width:1280,height:800});
+  await f("#quick-link").click();
   await f('[data-stop="1"]').click();
+  assert.equal(await f("#list tbody tr").count(),3);
   assert.equal(await f(".class-member.matched").count(),1);
   assert.deepEqual(errors,[]);
 }
@@ -197,7 +250,10 @@ def hook():
   page.on("pageerror",e=>issues.push(e.message));
   page.on("request",r=>{if(!r.url().startsWith("file:"))issues.push(r.url())});
   const f=s=>page.locator(s);
-  await page.goto(pathToFileURL(out).href);
+  await page.goto(pathToFileURL(out).href+"#quick-start/99");
+  assert.equal(await f(".read-card").count(),0);
+  await f(".quick-preview [data-pick]").first().click();
+  await f("#details [data-home]").click();
   await f("#query").fill("save()");
   await f("#query").press("Enter");
   assert.equal(await f("#impact h1").textContent(),"save()");

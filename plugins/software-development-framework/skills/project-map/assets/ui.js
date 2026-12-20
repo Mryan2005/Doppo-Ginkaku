@@ -5,10 +5,12 @@ const initial=JSON.parse($("projectData").textContent);
 const original="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
 let data=initial.data, connected=false, selected=null, view="overview", tab="used", is3d=true, separated=false;
 let inside=null,trail=null,slice,ordered;
+let quickIndex=null,mapDirty=true;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
 const tones={api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
   book:"M12 6C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 2Zm0 0v14",
+  interface:"M9 7l-5 5 5 5M15 7l5 5-5 5M14 3l-4 18",
   flow:"M8 2h8v5H8z M2 17h8v5H2z M14 17h8v5h-8z M12 7v5M6 17v-5h12v5",
   cube:"M12 2 22 7v10l-10 5L2 17V7Z M2 7l10 5 10-5M12 12v10M7 4.5l10 5",
   table:"M3 4h18v16H3z M3 9h18M3 14h18M10 9v11",
@@ -36,7 +38,7 @@ const inspector=createInspector(esc,at);
 const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
 const flowView=createFlowView(esc,icon);
-const reading=createReadingView(esc,icon);
+const reading=createReadingView(esc,icon,tones);
 const searchPanel=createProjectSearch(esc,icon,summary);
 let classFocus={},memberTargets,impactView;
 const uniq=arr=>[...new Set(arr)];
@@ -68,7 +70,7 @@ function index(){
   }
   if(selected&&!byId.has(selected)){selected=null;connected=false;view="overview"}
   searchPanel.index(data,ordered,links);
-  document.title=data.project+" · 项目架构";
+  mapDirty=true;
   $("project").textContent=data.project;
   const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
   $("language").textContent=language;
@@ -197,7 +199,6 @@ function overview(){
       <div class="block"><h2>房间内的对象　<small>${slice.total}</small></h2>
       ${objects.map(n=>row(n,summary(n))).join("")}</div>`;
   }
-  if(trail)return reading.route(trail,byId);
   const all=pkgs(),packages=all.filter(n=>n.layers[0]===3);
   const explained=packages.filter(n=>n.ai).length;
   const groups=data.layers.map((name,i)=>({i,name,items:all.filter(n=>n.layers[0]===i)}));
@@ -216,8 +217,7 @@ function overview(){
       ${!items.length&&i===1?"<p>待 AI 根据源码提炼业务流程。</p>":""}
       ${rooms.map(room=>`<h3>${is3d?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
   }).join("");
-  return `<h1 class="overview-title">${data.guide?"项目导读":"项目概览"}</h1>
-    ${reading.intro(data.guide)}
+  return `<h1 class="overview-title">项目概览</h1>
     <p class="guide">${slice.mode==="rooms"?"当前按房间汇总。点击门牌或箱子进入房间，搜索可直接定位全项目中的对象。":is3d?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
     <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
     ${bars}<small>${explained} / ${packages.length} 个包有 AI 解释</small></div>
@@ -241,16 +241,15 @@ function inspect(keepScroll=false){
 }
 function closePop(){$("filter-pop").hidden=true;searchPanel.close()}
 function unselect(){
-  if(trail&&!selected){trail=null;slice=null}
-  closePop();connected=false;selected=null;view="overview";back=[];render();
+  const wasReading=!!trail;
+  if(wasReading)trail=slice=null;
+  closePop();connected=false;selected=null;view="overview";back=[];render(wasReading);
 }
-function showRoute(index){
-  if(document.body.classList.contains("wide"))wide();
-  trail=index==null?null:reading.open(data.guide.paths[index],byId);
+function startReading(index,stop,source){
+  trail=reading.open(data.guide.paths[index],byId,index);
   levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
-  inside=slice=selected=null;connected=false;view="overview";back=[];
-  closePop();searchPanel.reset();render(true);
-  if(innerWidth<=760)$("details").scrollIntoView();
+  inside=slice=selected=null;back=[];
+  readStop(stop,source);
 }
 function jumpSite(position,section){
   tab=section||"code";
@@ -284,7 +283,8 @@ function select(key,e,fromBox=false,focus={}){
   if(document.body.classList.contains("wide"))wide();
   if(!byId.has(key))return;
   const switching=focus.symbolId!==classFocus.symbolId;
-  if(selected!==key||switching||(focus.memberId&&focus.memberId!==classFocus.memberId)||focus.stop!=null)
+  const firstStop=!!trail&&!selected&&focus.stop!=null;
+  if(!firstStop&&(selected!==key||switching||(focus.memberId&&focus.memberId!==classFocus.memberId)||focus.stop!=null))
     back.push([selected,view,tab,inside,classFocus,trail]);
   if(trail&&(!trail.ids.has(key)||focus.symbolId&&focus.stop==null))trail=null;
   if(selected!==key)slice=null;
@@ -295,7 +295,7 @@ function select(key,e,fromBox=false,focus={}){
   const link=links.get(key);
   tab=link.used.length?"used":link.deps.length?"deps":null;
   if(!matches(byId.get(key))){levels=new Set([0,1,2,3]);kinds.add(byId.get(key).kind)}
-  closePop();searchPanel.reset();render(!!exit||switching);
+  closePop();searchPanel.reset();render(!!exit||switching||firstStop);
   if(innerWidth<=760&&!document.body.classList.contains("wide"))$("details").scrollIntoView({block:"start"});
   if(focus.memberId)revealMember();
 }
@@ -390,11 +390,17 @@ document.addEventListener("click",evt=>{
   if(!evt.target.closest("#filter-pop,#filters,.search-wrap"))closePop();
   if(!b)return;
   const d=b.dataset;
-  if("read" in d)showRoute(Number(d.read));
-  if("readHome" in d)showRoute(data.guide.paths.indexOf(trail.path));
-  if("endRead" in d)showRoute(null);
-  if("stop" in d)readStop(Number(d.stop));
-  if("stopSite" in d)readStop(Number(d.stopSite),true);
+  if("read" in d){location.hash=reading.href(Number(d.read));return}
+  if("startRead" in d||"stop" in d||"stopSite" in d){
+    const stop=Number(d.stop??d.stopSite??0);
+    if(quickIndex==null)readStop(stop);
+    else{
+      const index=quickIndex;
+      openMap();
+      startReading(index,stop,"stopSite" in d);
+    }
+    return;
+  }
   if("refPage" in d){
     const refs=$("refs");
     refs.innerHTML=tabs(byId.get(selected),Number(d.refPage));
@@ -410,6 +416,7 @@ document.addEventListener("click",evt=>{
   if("impactPage" in d)impactView.changePage(b);
   if("visit" in d)enterRoom(Number(d.visit),d.name);
   if("pick" in d){
+    if(quickIndex!=null)openMap();
     if(d.flowStep)flowView.focus(byId.get(d.pick),Number(d.flowStep));
     select(d.pick,null,false,{classId:d.classId,memberId:d.memberId});
     if(d.showSource)jumpSite(d.showSource);
@@ -435,7 +442,8 @@ document.addEventListener("click",evt=>{
   if("home" in d)unselect();
   if("back" in d){
     const old=back.pop();
-    if(!old || (old[0]&&!byId.has(old[0])))unselect();
+    if(!old&&trail)location.hash=reading.href(trail.index);
+    else if(!old || (old[0]&&!byId.has(old[0])))unselect();
     else{
       [selected,view,tab,inside,classFocus,trail]=old;
       const stop=trail?.path.stops[classFocus.stop];
@@ -446,10 +454,13 @@ document.addEventListener("click",evt=>{
 });
 document.addEventListener("keydown",evt=>{
   if($("flow-dialog").open||evt.isComposing||evt.defaultPrevented)return;
+  if(evt.key==="Escape"&&quickIndex!=null){openMap();return}
   if(evt.key==="Escape"){if(searchPanel.dismiss())return;if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
   if(!evt.target.matches("input,textarea,select,[contenteditable]")&&
     (evt.key==="/"||(evt.metaKey||evt.ctrlKey)&&evt.key.toLowerCase()==="k")){
-    evt.preventDefault();searchPanel.focus();
+    evt.preventDefault();
+    if(quickIndex!=null)openMap();
+    searchPanel.focus();
   }
 });
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
@@ -474,14 +485,48 @@ function status(alive){
   $("mode").textContent=initial.live?(alive?"实时更新":"连接中断"):"离线快照";
   $("mode").classList.toggle("live",initial.live&&alive);
 }
-status(true);index();
-try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels,enterRoom)}
-catch(error){
-  is3d=false;$("threeD").disabled=true;
-  $("threeD").title="WebGL 不可用，当前为依赖表";
-  $("threeD").querySelector("span").textContent="3D 不可用";
+// Keep the map mounted while reading. Only a jump to a stop changes its selection.
+function openMap(){
+  location.hash="map";
+  syncPage();
 }
-render(true);
+function syncPage(){
+  const map=$("map-view"),quick=$("quick-view");
+  const wasReading=quickIndex!=null;
+  quickIndex=reading.question(location.hash,data.guide);
+  const readingPage=quickIndex!=null;
+  if(readingPage)flowView.collapse();
+  map.hidden=$("quick-link").hidden=$("map-alerts").hidden=readingPage;
+  quick.hidden=$("map-link").hidden=!readingPage;
+  document.title=data.project+(readingPage?" · 快速了解":" · 项目架构");
+  if(readingPage){
+    closePop();$("tip").hidden=true;
+    $("quick-link").href=reading.href(quickIndex);
+    quick.innerHTML=reading.page(data,byId,quickIndex);
+    quick.scrollTop=0;
+    const active=quick.querySelector('[aria-current="page"]');
+    (wasReading&&active?active:quick).focus({preventScroll:true});
+    active?.scrollIntoView({block:"nearest"});
+    return;
+  }
+  if(wasReading){
+    quick.replaceChildren();
+    $("quick-link").focus({preventScroll:true});
+  }
+  if(!mapDirty)return;
+  // A direct link to a reading question does not need WebGL.
+  if(!model&&!$("threeD").disabled){
+    try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels,enterRoom)}
+    catch(error){
+      is3d=false;$("threeD").disabled=true;
+      $("threeD").title="WebGL 不可用，当前为依赖表";
+      $("threeD").querySelector("span").textContent="3D 不可用";
+    }
+  }
+  render(true);mapDirty=false;
+}
+window.addEventListener("hashchange",syncPage);
+status(true);index();syncPage();
 if(initial.live){
   let etag="";
   const poll=async()=>{
@@ -489,7 +534,7 @@ if(initial.live){
       const result=await fetch("graph",{headers:etag?{"If-None-Match":etag}:{}});
       if(result.status!==304){
         if(!result.ok)throw Error();
-        data=await result.json();etag=result.headers.get("etag");index();render();
+        data=await result.json();etag=result.headers.get("etag");index();syncPage();
       }
       status(true);
     }catch{status(false)}

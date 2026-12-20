@@ -60,9 +60,9 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 查看已有项目的架构
 
-刚接手一个代码量很大的 Python 项目时，用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 从业务问题开始。Codex 先说明项目解决什么问题，再列出建议阅读的关键位置和理由。点一个问题就能聚焦相关入口、流程、表和包，沿步骤定位源文件和行号。也可以只问某个函数由谁调用。修改前可沿调用位置反查相关 API 和候选测试，逐步核对文件与行号。
+刚接手一个代码量很大的 Python 项目时，用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 从业务问题开始。点地图顶部的 **快速了解** 打开独立子页面。先看项目用途，再选问题查看简答、阅读顺序和每一步的理由。点「在地图中查看」聚焦相关对象，或点文件和行号定位源码。也可以只问某个函数由谁调用。修改前可沿调用位置反查相关 API 和候选测试，逐步核对文件与行号。
 
-完整地图默认导出离线 HTML，支持只监听本机的实时预览。大项目先按功能房间汇总。`no-save` 只在回复里给出分析。
+完整地图和「快速了解」共用一个离线 HTML。可在地址末尾加 `#quick-start` 直接进入导读，也支持只监听本机的实时预览。大项目先按功能房间汇总。`no-save` 只在回复里给出分析。
 
 地图上方的搜索栏可按类型浏览全项目，也可以按 `/` 或 `Ctrl/Cmd + K` 直接输入名称、路径或业务词。「接口」同时查 API 和外部句柄。选「函数」可直接查处理函数。类、方法、属性、包、流程、数据表和导读也能单独查找。用 ↑ ↓ 选择结果，按 Enter 打开详情。
 

@@ -183,5 +183,5 @@ function createFlowView(esc,icon){
       }
     };
   }
-  return {bind,focus:(node,step)=>positions.set(node,step)};
+  return {bind,focus:(node,step)=>positions.set(node,step),collapse:()=>{if(dialog.open)resize(false)}};
 }

@@ -199,7 +199,7 @@ def prepare_acceptance(args, receipt):
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 
-def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None):
+def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None, strict=False):
     receipt["command_sha256"] = digest(json.dumps(command, separators=(",", ":")).encode())
     with TemporaryDirectory(prefix="framework-acceptance-") as scratch:
         report = Path(scratch) / "acceptance.xml"
@@ -215,7 +215,7 @@ def run_tests(project, command, receipt, *, private=False, timeout=None, keep_ju
                                  stdout=subprocess.DEVNULL if private else sys.stderr,
                                  stderr=subprocess.DEVNULL if private else None)
         receipt["test_exit_code"] = process.returncode
-        if not report.is_file():
+        if not report.is_file() or (strict and report.is_symlink()):
             receipt["diagnostic"] = "test command did not produce a JUnit report"
             return {}, False
         report_bytes = report.read_bytes()
@@ -223,7 +223,7 @@ def run_tests(project, command, receipt, *, private=False, timeout=None, keep_ju
             fd = os.open(keep_junit, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(report_bytes)
-        results, suite_failed, receipt["assertion_failures"] = read_results(report_bytes)
+        results, suite_failed, receipt["assertion_failures"] = read_results(report_bytes, strict=strict)
         receipt["junit_sha256"] = digest(report_bytes)
         return results, suite_failed
 

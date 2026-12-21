@@ -1,19 +1,17 @@
 """Join routes, handles, tables and evidenced Codex business processes to the package graph."""
-import ast
 from hashlib import sha256
 import json
 
-from pm_api import contract, routes
 from pm_classes import link_bases
-from pm_messages import python_receivers
 from pm_native import native_interfaces
-from pm_references import Definitions, References
+from pm_references import Definitions
 from pm_sources import NATIVE, SOURCES
-from pm_tables import format_ddl, python_tables, sql_records
+from pm_tables import format_ddl
 from pm_java import java_models
 
 
-def inspect_architecture(root, files, units, nodes, edges, digests, warn):
+def inspect_architecture(root, files, index, nodes, edges, digests, warn):
+    units = index.units
     symbols, entities, pending, counts = [], {}, [], {}
     models = java_models(root, files, warn)
     native = {}
@@ -70,49 +68,40 @@ def inspect_architecture(root, files, units, nodes, edges, digests, warn):
     for file in files:
         if not file.endswith(SOURCES):
             continue
+        if file in index.rows:
+            row = index.rows[file]
+            counts[file], digests[file] = row["lines"], row["sha"]
+            if file.endswith(".py"):
+                index.references(file, definitions)
+            for line, message in row["warnings"]:
+                warn(file, line, message)
+            symbols.extend(row["symbols"])
+            for at, api in row["api"]:
+                line, method = api["registered"], api["method"]
+                key = f"api:{file}:{line}:{method}"
+                n = item(key, method+" "+api["path"], "api", 0, "API", file, at, "处理函数")
+                n["api"] = api
+                relate(key, owner(file), "route", file, line, api["handler"]+"()")
+            for entry in row["handles"]:
+                handle(file, entry)
+            for record in row["tables"]:
+                table(*record)
+            continue
         try:
             raw = (root / file).read_bytes()
             counts[file] = len(raw.splitlines())
             digests[file] = sha256(raw).hexdigest()
             if file.endswith(NATIVE):
                 native[file] = raw.decode("utf-8-sig")
-                continue
-            if file.endswith(".sql"):
-                for record in sql_records(raw.decode("utf-8-sig"), 1):
-                    table(*record)
-                continue
-            if file.endswith(".java"):
-                entity = models.get(file)
-                if entity:
-                    cls, name, line, cols, joins, key_sites = entity
-                    key = table(name, "JPA 映射", line, cols, [])
-                    entities.setdefault(cls, set()).add(key)
-                    nodes[key]["evidence"].extend(key_sites)
-                    for other, column, at, cascade in joins:
-                        pending.append((key, other, file, at, column, True, cascade))
-                continue
-            tree = ast.parse(raw)
-            if definitions.classes or definitions.functions:
-                try:
-                    References(file, units, definitions).visit(tree)
-                except RecursionError:
-                    warn(file, 0, "语法树嵌套过深，部分函数或成员引用未能识别")
-            for fn in ast.walk(tree):
-                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    continue
-                symbols.append([file, fn.lineno, fn.name])
-                for method, path, line in routes(fn):
-                    key = f"api:{file}:{line}:{method}"
-                    n = item(key, method+" "+path, "api", 0, "API", file, fn.lineno, "处理函数")
-                    n["api"] = dict(contract(fn, path), method=method, registered=line)
-                    relate(key, owner(file), "route", file, line, fn.name+"()")
-            for entry in python_receivers(tree):
-                handle(file, entry)
-            for record in python_tables(tree, file, warn, raw.decode("utf-8", errors="replace")):
-                table(*record)
-        except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError):
-            if not file.endswith(".py"):
-                warn(file, 0, "未能读取源码或 SQL 文件")
+            elif entity := models.get(file):
+                cls, name, line, cols, joins, key_sites = entity
+                key = table(name, "JPA 映射", line, cols, [])
+                entities.setdefault(cls, set()).add(key)
+                nodes[key]["evidence"].extend(key_sites)
+                for other, column, at, cascade in joins:
+                    pending.append((key, other, file, at, column, True, cascade))
+        except (OSError, UnicodeError):
+            warn(file, 0, "未能读取源码文件")
     for file, entry in native_interfaces(native):
         handle(file, entry)
     for key, target, file, line, label, jpa, cascade in pending:

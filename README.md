@@ -1,6 +1,8 @@
 # Software Development Framework
 
-一个适用于不同技术栈的 Codex 插件，用于维护需求、设计、开发、验证和发布之间的联系。可以把它用于一次变更，也可以用于持续迭代的项目。
+**让 Codex 在大型软件项目中用更少的 Token 理解完整需求，准确交付变更，保护已有功能。**
+
+Framework 按任务提取相关入口、依赖和测试，把每条需求从原句和修订追踪到实现与验收。用独立复测查漏项，用对照评测衡量准确率和完整任务成本。
 
 ## 文档导航
 
@@ -8,8 +10,9 @@
 | --- | --- |
 | [Wiki 首页](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki) | Framework 概览和文档目录。 |
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
+| [大型项目开发](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Large-Project-Workflow) | 从一个词典收藏需求看增量索引、复用分析、独立验收与质量对照。 |
 | [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
-| [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 查漏项，用 `/eval` 比较相同任务在启用插件前后的结果。 |
+| [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 独立重跑，用 `/eval` 比较原生、pstack 适配版、当前和上一版 Framework。 |
 | [项目开发经验](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Experience) | 复用九类项目经验，追溯实际结果，停用过期记录。 |
 | [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 按业务问题读懂大型 Python 项目，沿流程图追到接口、类、表和源码位置。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
@@ -61,7 +64,7 @@ codex plugin add software-development-framework@mryan2005-framework
 /dev rigorous 重构整个订单支付系统
 ```
 
-Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Rigorous 将测试用例与开发会话隔离，再由需求和源码两位评审员独立核对。自动模式发现影响扩大时会升档。手动选择优先，仍遵守项目已有审批和必检要求。[选择规则、例子与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Modes)
+开发与最终验收使用不同会话。Quick 只做针对性复核。Standard 在验收前另设需求审查。Rigorous 还隔离设计审查、隐藏测试和源码审查。[角色分工](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md)由宿主执行，缺少独立会话时明确标出未验收项。自动模式发现影响扩大时会升档。手动选择优先，仍遵守项目已有审批和必检要求。[选择规则、例子与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Modes)
 
 ### 核验需求与评估准确率
 
@@ -70,10 +73,11 @@ Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Ri
 ```text
 /verify 逐条核对刚才的词典需求，列出实际操作、结果和漏测项
 /eval 用词典联想样例对比原生 Codex 和启用本插件后的准确率
+/eval 对固定的三项历史变更做四组多轮盲测，计入所有子代理和返工的 Token
 ```
 
-- [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 从原始请求或完整需求清单出发，复核本轮代码、测试报告和对应模式的独立验收。局部测试通过不会自动变成整个任务完成。单独核验不改实现。
-- [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 在独立工作区使用相同需求、起始代码、模型、预算和评分用例，统计需求通过率、整题通过率和相差的百分点。可从[词典样例](benchmarks/dictionary)开始。缺少有效配对时不报提升数字。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
+- [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 由独立验收者从原始要求和当前源码找反例，重跑对应断言及受影响的回归测试。只读回放旧报告时 `delivery_verified` 为 `false`。单独核验不改实现。
+- [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 保留[两组配对](benchmarks/dictionary)，新增[四组校准套件](benchmarks/calibration)。固定题面、版本、模型与预算，追踪完成率、首次验收、隐藏测试、回归、重复代码、返工、总 Token 和错误完成声明。质量相当时节省 20% Token 是待实测目标。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
 
 ### Framework Approvals
 
@@ -95,7 +99,9 @@ Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Ri
 
 用 `/wish` 形成愿望初稿，明确目标、范围和待确认项。用 `/design` 细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
 
-[项目地图](plugins/software-development-framework/skills/software-development-framework/references/project-context.md)贯穿开发。`/wish` 定位已有能力，`/design` 把入口、复用位置、调用方和回归范围关联到需求，`/dev` 动手前复核源码版本和真实调用链，`/verify` 根据最终差异回查受影响的旧入口。Quick 只取摘要。日常开发无需生成 3D 网页。静态索引未覆盖的部分由源码、配置和实际测试补证。
+[项目地图](plugins/software-development-framework/skills/software-development-framework/references/project-context.md)贯穿开发。`/wish` 定位已有能力，`/design` 把入口、复用位置、调用方和回归范围关联到需求，`/dev` 动手前复核源码版本和真实调用链，`/verify` 根据最终差异回查受影响的旧入口。允许保存时在项目外按内容增量索引 Python 与 SQL。Quick 只取摘要。独立验收从当前源码重建。日常开发无需生成 3D 网页。
+
+[质量变化报告](plugins/software-development-framework/skills/software-development-framework/references/quality.md)对照开发前后的重复代码、循环依赖和复杂函数，标出需要核对的变更范围、复用点和遗留风险。自动指标主要覆盖 Python，其他语言使用项目工具补证。
 
 保存设计前核对需求覆盖，并通过独立语法与逻辑审查。检查入口需要 Python 3.10 或以上，SQL 检查另需安装随 Skill 提供的依赖，独立审查需要可运行且能登录的 Codex CLI。[独立审查与环境要求](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md)
 

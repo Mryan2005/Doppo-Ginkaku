@@ -50,7 +50,7 @@ def run_hidden(args, packet, participants):
     command[pos:pos+1] = paths
     run = {}
     try:
-        results, failed = run_tests(args.project, command, run, private=True)
+        results, failed = run_tests(args.project, command, run, private=True, strict=True)
         check_suite(args)
     except (OSError, ValueError, ParseError) as exc:
         raise ValueError("hidden execution, report or file verification failed") from exc

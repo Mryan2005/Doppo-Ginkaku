@@ -1,13 +1,13 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 逐条核验需求、/eval 对照评估插件准确率、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
 
-先核对请求、仓库、分支、已有改动和项目指令。可能改错项目或范围时先确认。仅加载当前阶段材料，按授权衔接。显式命令先于自然语言开发分流。状态查询、单独恢复、查看版本及 `no-save` 只读。讨论、许愿和设计本身不授权实现。
+目标是在大型项目中用尽量少的上下文还原完整需求、复用已有实现、验证新行为并保护旧功能。先核对请求、仓库、分支、已有改动和项目指令。可能改错项目或范围时先确认。仅加载当前阶段材料，按授权衔接。显式命令先于自然语言开发分流。状态查询、单独恢复、查看版本及 `no-save` 只读。讨论、许愿和设计本身不授权实现。
 
-`/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
+`/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。用 `--task` 按阶段检索，允许保存时加 `--index`。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
 
 有实际取舍、反复出错或用户纠正时，由协调者或设计者按阶段查询[本项目经验](references/design-experience.md)，依据可追溯结果更新。Quick 默认跳过。评审、隐藏测试、独立开发代理和评估会话不读写经验，只使用本轮材料。
 
@@ -16,15 +16,17 @@ description: Software development from natural language or Framework commands. �
 自然语言要求实现或修改等同 `/dev 任务`。先定位入口和调用方，按影响范围、风险和相关模块的复杂度选档。大项目里只改支付页错字也可用 Quick。
 
 - **Rigorous** 改核心业务、权限、数据库读写或结构、并发控制、大规模重构，或高耦合跨系统联动。按[严格流程](references/rigorous.md)完成设计、多代理审查、开发、隐藏测试和独立验收。
-- **Quick** 仅局部、低风险、依赖清晰的文案、小修复或简单调整。定位 → 复用现有实现做最小修改 → 运行能检出原问题的针对性检查，核对差异。到此交付，默认不读后续流程、不建档、不启动评审。
+- **Quick** 仅局部、低风险、依赖清晰的文案、小修复或简单调整。定位 → 复用现有实现做最小修改 → 运行能检出原问题的针对性检查，核对差异。只做针对性的独立复核，不建档、不启动设计或源码评审。
 - **Standard** 其余普通功能及影响尚不明确的任务。按[常规流程](references/delivery.md)确认需求、简要设计、开发、独立验收。
 
 `/dev quick`、`/dev standard`、`/dev rigorous` 后接任务，首参数独立匹配，忽略大小写。用户用命令或自然语言指定时优先，仅本任务生效。引用、文件名和示例不切档。简述模式和依据后直接执行。自动模式发现影响扩大时先升档、补齐前置步骤。手动模式不自行换档，风险超出该档时说明差异并针对性验证。保留项目硬性要求、已有[详细设计交接](references/handoff.md)和明确要求的检查。未验证或未通过要明说。
 
+按[角色分配](references/engineering-team.md)隔离开发与最终验收。每次交付说明[质量变化](references/quality.md)、复用点和回归结果。Quick 纯文案可压缩为一行变更与针对性检查。没有独立证据只报告自测，不得宣称已独立验收。
+
 ## 其他入口
 
 - `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按 [Framework Approvals](references/merge.md)。本地结果不能代替 GitHub App 的检查。开发者无权签发许可或代点确认。
-- `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[配对评估](references/eval.md)实测启用插件前后的准确率。两者不授权修改原项目。
+- `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[对照评估](references/eval.md)做两组配对或四组盲测，实测需求、回归与全会话 Token。两者不授权修改原项目。
 - `/init` 核对项目指令、运行测试、需求及发布规则，只补缺项。
 - `/wish` 逐轮维护[需求清单](references/intake.md)，交付愿望初稿。
 - `/design`、`/design review` 按清单[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。

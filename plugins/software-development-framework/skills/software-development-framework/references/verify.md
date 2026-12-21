@@ -1,24 +1,53 @@
 # /verify 完成核验
 
-核验目前实际交付的行为。单独调用不改实现、不改断言、不自动修复。只执行已确认安全且不影响真实数据的验证。`no-save` 仅核对已有材料，在回复中列出无法新验的部分。
+由独立验收代理从当前源码和用户要求寻找反例，执行测试并逐项报告。单独调用不修改项目、不调整原有断言、不自动修复。只执行已确认安全且不影响真实数据的验证。`no-save` 仅核对已有材料，在回复中列出无法新验的部分。
 
-核验只用当前需求与本轮证据，不读取或更新项目经验。核验结束后，开发流程的协调者可用公开测试记录已复现的漏测边界。核验员的结论不得计分。
+## 谁来核验
 
-1. 先独立还原用户的完整要求，按最新原句、修正及已确认选择逐项列出 ID、原文、含义和状态。优先用当前项目的 `--task` 和获批交接包。无任务时在评审包之外提供[清单](intake.md)条目数组 `--requirements`。不能用改动、通过的测试或开发者总结倒推分母。没有可恢复的目标时只询问缺失部分。
-2. 按[当前项目地图](project-context.md)检查入口、相关调用点、范围外差异和回归风险。按[验收证据](dev-evidence.md)从真实入口复跑。至少查正常、失败和适用的边界与禁止副作用。修复尽量保留失败到通过的反例。每条用可以复现的输入、预期、实际、位置和用例 ID 支撑。对 UI 或无 JUnit 项目，在 `acceptance.requirements.ID` 逐条填写 `action`、`expected`、`actual` 和 `evidence` 四个非空文本字段，附当前 `snapshot`。无证据写 `unverified`，不能用代码存在或构建通过代替。
-3. 用同一实现和测试快照按原模式核对。Quick 只查针对性证据，显式 `/verify` 才需要生成核验包。Standard 由独立需求验收员审查。Rigorous 还要核对[隐藏测试和双评审](rigorous.md)。独立会话只收原始证据。完整回执可复用，变动后重跑。当前任务只有局部检查时，只报告该部分。
-4. 报告每条要求、实际证据、通过或失败原因、未确认/延期/排除项及通过数。`pass` 才可声明当前范围完成。`fail` 为实际失败，`blocked` 为证据缺口或已失效，二者均列出下一项所需验证。用户只要求核验时止于报告。
+1. 协调者另开无上下文继承、无共享记忆的验收会话，记录宿主提供的真实会话 ID。验收者与开发、设计、设计审查、隐藏测试作者、需求和源码评审各自独立。缺少独立会话时明确报告未完成。各方不传评语、开发者的通过结论、隐藏用例或经验库内容。
+2. 验收者先按最新原句、修正和已确认选择恢复完整范围。优先采用当前项目的 `--task` 和获批交接包。无任务时在评审包之外提供[清单](intake.md)条目数组 `--requirements`。保留待定、排除和延期项。无法恢复时只询问缺失部分。
+3. 从[当前项目地图](project-context.md)和真实调用点读取实现，检查范围外差异、共享依赖和回归风险。按每条要求写出可证伪的预期，再检查现有断言。覆盖正常、失败、适用的边界和禁止副作用。主动寻找开发者未覆盖的反例，必要时在项目外写临时探针。修复尽量保留相同反例从失败到通过的记录。
+4. 验收者固定自己的映射、测试文件和可信测试命令后，由协调者将其与本轮[验收证据](dev-evidence.md)和对应评审回执合并核验。Quick 核查本次针对性证据，Standard 还须有独立需求评审，Rigorous 还要核查[隐藏测试和双评审](rigorous.md)。核验过程不读写项目经验，核验结论不得计分。
 
-## 核对全量回执
+## 独立重跑
 
-`SCRIPTS` 为本 Skill 脚本目录。使用[原始评审包](dev-evidence.md#提交评审)和对应的评审输出，包内声明 `mode`。所有模式均须有当前文件快照，手工观察可用 `dev_snapshot.snapshot_paths`。`--base` 评审的差异由脚本重新读取。机器检查验证输入的一致性，仍须核查原句、测试断言和来源可信度。
+`SCRIPTS` 为本 Skill 的脚本目录。使用原始评审包和对应回执，包内声明 `mode`。所有模式都须提供当前源码和测试快照，`--base` 评审的差异会重新读取。自动化验收附本轮 `--keep-junit` 留存的原始公开报告和原始 `--map`。通过 `--design` 验收时再附同一候审包。
+
+另用项目外的 `VERIFY_MAP` 保存验收者自己的 JSON。键覆盖全部且仅已确认的需求。每条 `implementation` 至少给一个快照内的真实实现位置，行号从 1 开始。每个 `assertions` 键为 JUnit 的 `classname#name`，无类名时用 `name`。记录输入、预期与断言所在文件。普通路径相对项目，`@` 开头的临时探针相对映射文件所在目录，须位于项目外。
+
+```json
+{
+  "R001": {
+    "implementation": ["orders.py:12"],
+    "assertions": {
+      "tests.test_orders#test_small": {"file": "tests/test_orders.py", "expected": "输入 2，保留 2"},
+      "test_probe#test_boundary": {"file": "@test_probe.py", "expected": "输入 5，限制为 4"}
+    }
+  }
+}
+```
+
+独立核验会自动推导回归范围。省略 `--regression-plan` 时，脚本优先按本轮评审 Git 基线的实际差异推导。缺少基线或没有差异时，使用完整验收快照。无论是否提供项目地图版本，所有候选测试文件都会逐一执行，包括验收者映射未列出的文件。自动推导不受地图展示条数限制。
+
+需要提前核对回归计划时，用编辑后的项目运行 `project_map.py --project "$ROOT" context --stage verify --change orders.py`，将完整 JSON 保存为项目外的 `PLAN`。按实际变更重复传入 `--change`，有 Git 基线时可改用 `--base "$BASE"`。截断时将 `--test-limit` 增至候选总数并重新导出。
+
+传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有非测试文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补充人工核查及测试。
 
 ```sh
 python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \
   --task "$TASK" --developer "$DEV_SESSION" --packet "$REVIEW_PACKET" --review "$REVIEW_RECEIPT" \
-  --map "$MAP" --junit "$JUNIT"
+  --map "$MAP" --junit "$JUNIT" --regression-plan "$PLAN" \
+  --independent "$VERIFY_SESSION" --independent-map "$VERIFY_MAP" -- \
+  python3 -B -m pytest -p no:cacheprovider '{tests}' --junitxml={junit}
 ```
 
-- 自动化验收使用本轮 `--keep-junit` 保存的原始公开报告及同一 `--map` 重算，通过 `--design` 验收时再附同一候审包。纯手工观察省略 `--map` 与 `--junit`。
-- 独立 Quick 任务改用 `--mode quick --requirements "$CHECKLIST" --packet "$REVIEW_PACKET"`，无需开发会话和评审回执。`diff` 填实际差异，有依据的既有行为可用空字符串。
-- 交接任务改用封存模式，传入同一 `--handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256" --developer "$DEV_SESSION"`，任务标识可沿用交接包。Rigorous 评审通过后核验同一评审回执。无独立评审能力时明确该步骤未完成。
+- Quick 独立任务使用 `--mode quick --requirements "$CHECKLIST"` 替换模式和任务，省略 `--review`，保留开发和验收会话 ID。交接任务使用封存模式和同一 `--handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256"`，任务标识可沿用交接包。
+- 命令由验收者核实。脚本逐文件运行映射和计划中测试的并集，每次将独立参数 `{tests}` 替换为一个真实文件路径，`{junit}` 为本次临时报告位置。每个文件都必须实际收集到用例。JUnit 各层显式声明的用例数、错误数和失败数须分别与明细一致。跨目录时核实测试框架生成的选择器。有需要时使用可信适配器保留真实结果和跳过状态。
+- 重跑使用临时 Codex 目录，移除继承的 Codex 配置和 OpenAI 密钥，屏蔽测试日志。测试仍在项目目录执行，需用独立可丢弃的工作副本、隔离数据和受限权限，关闭写入缓存。脚本会复核文件和输入是否变化，无法鉴别伪造会话或伪造报告的运行器。协调者须核实会话来源，验收者须阅读实际断言。
+- UI 等无法输出 JUnit 的项目按项人工操作，记录 `action`、`expected`、`actual` 和 `evidence` 四个非空文本及当前 `snapshot`。单独报告独立观察和未能自动复跑的范围。无证据标记 `unverified`。
+
+## 回放与判定
+
+只核对已有材料时，从上述命令去掉 `--independent`、`--independent-map`、`--regression-plan` 和 `--` 起的测试命令。独立 Quick 任务还须省略 `--developer`。纯手工回执省略 `--map` 与 `--junit`。回放结果为 `verification=replay`、`rerun=false`、`delivery_verified=false`。此时 `verdict=pass` 仅说明原始回执与输入一致。
+
+独立自动核验须同时检查 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。逐项报告来源、要求、修订、实现位置、输入与预期、断言结果，另列回归文件、通过数及未确认、延期、排除项。有清单时修订为版本号，其余使用清单或交接文件指纹。`fail` 表示实际失败，`blocked` 表示缺证、跳过、未收集、结果歧义或证据失效。列明下一项所需验证。仅核验时止于报告。

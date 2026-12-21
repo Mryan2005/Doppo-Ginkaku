@@ -16,7 +16,9 @@ try:
     from pm_reading import catalog, read_project
     from pm_search import FIELDS, GROUPS
     from pm_context import add_context, change_context
-    from pm_workspace import workspace
+    from pm_workspace import manifest
+    from pm_index import SourceIndex
+    from pm_quality import add_quality, quality_report
 except ModuleNotFoundError as exc:
     if exc.name == "packaging":
         sys.exit("Install project-map/scripts/requirements-map.txt for the Python map scanner.")
@@ -94,22 +96,22 @@ def allow_release(value):
 
 
 class Snapshot:
-    def __init__(self, root, allowed, notes):
+    def __init__(self, root, allowed, notes, *, index=None):
         self.root, self.allowed, self.notes = root, allowed, notes
         self.revision = 0
         self.cache = {}
         self.fingerprint = None
         self.fixed = json.load(sys.stdin) if notes == "-" else None
-        self.refresh()
+        self.refresh(index)
 
-    def refresh(self):
+    def refresh(self, index=None):
         if not self.root.is_dir():
             raise ValueError("project directory is unavailable")
         files = inventory(self.root)
         note_text = Path(self.notes).read_text(encoding="utf-8") if self.notes and self.notes != "-" else ""
         if (files, note_text) == self.fingerprint:
             return
-        data = graph(self.root, files=files, allowed=self.allowed, cache=self.cache)
+        data = graph(self.root, files=files, allowed=self.allowed, cache=self.cache, index=index)
         if self.notes:
             annotate(data, json.loads(note_text) if note_text else self.fixed)
         self.data = data
@@ -186,6 +188,7 @@ def main():
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
     actions = cli.add_subparsers(dest="command", required=True)
     add_context(actions)
+    add_quality(actions)
     check = actions.add_parser("check", help="check explanation coverage and report conflicts")
     check.add_argument("--summary", action="store_true", help="only show counts, including missing explanations")
     read = actions.add_parser("read", help="page through entry points, search or read one object's evidence")
@@ -215,11 +218,25 @@ def main():
         read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
         root = args.project.expanduser().resolve()
-        if args.command == "context":
-            pin, paths = workspace(root, args.file)
-        snapshot = Snapshot(root, set(args.pypi), args.notes)
-        if args.command == "context":
-            print(json.dumps(change_context(root, snapshot.data, args, pin, paths), ensure_ascii=False))
+        index = None
+        if args.command in ("context", "quality"):
+            pin, fingerprints = manifest(root, args.file)
+            if getattr(args, "expect", None) is not None and args.expect != pin["revision"]:
+                raise ValueError("project context changed; refresh source evidence before editing")
+            index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
+                                measure=args.command == "quality")
+        snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
+        if args.command in ("context", "quality"):
+            if args.command == "quality":
+                if manifest(root, args.file)[0] != pin:
+                    raise ValueError("project changed during the scan; re-run quality")
+                result = quality_report(root, index.rows, args, pin, fingerprints)
+            else:
+                result = change_context(root, snapshot.data, args, pin, list(fingerprints), index=index)
+            if index.path:
+                index.save()
+                result["index"] = index.stats
+            print(json.dumps(result, ensure_ascii=False))
         elif args.command == "scan":
             print(json.dumps(snapshot.data, ensure_ascii=False))
         elif args.command == "check":

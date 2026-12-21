@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit the entire request against current acceptance evidence and mode-specific reviews."""
+"""Replay delivery evidence, or additionally run an independent, requirement-based verification."""
 import argparse
 from collections import Counter
 import json
@@ -17,6 +17,7 @@ from review_dev_change import (check_current_evidence, check_requirement_text, o
 from review_io import digest, emit_verdict, has_text_fields, nonempty, unique_keys
 from review_session import validated_verdict
 from verify_dev_coverage import prepare_acceptance, summarize_acceptance
+from verify_independent import evidence_hashes, run_independent
 
 
 def fingerprint(value):
@@ -173,7 +174,11 @@ def audit(args, report):
         replay_public(args, acceptance, confirmed)
     handoff = check_current_evidence(args, packet)
     report["reviews"] = audit_review(args, packet, report["sha256"], handoff)
-    report["verdict"] = "pass"
+    if args.independent is None:
+        report["verdict"] = "pass"
+    else:
+        report["receipt_verdict"] = "pass"
+        run_independent(args, report, packet, items, handoff)
 
 
 def main():
@@ -188,15 +193,30 @@ def main():
     cli.add_argument("--task", help="original intake task UUID")
     cli.add_argument("--requirements", type=Path, help="original full checklist for a standalone task")
     add_handoff_options(cli)
+    cli.add_argument("--independent", metavar="SESSION", help="actual verifier session, distinct from all previous roles")
+    cli.add_argument("--independent-map", type=Path, help="verifier's source locations, assertions and test files")
+    cli.add_argument("--regression-plan", type=Path, help="complete project-map context --stage verify --change output")
+    cli.add_argument("command", nargs=argparse.REMAINDER, help="trusted runner after --, with {tests} and {junit}")
     args = cli.parse_args()
-    check_handoff_options(cli, args)
+    independent = args.independent is not None
+    if args.command[:1] == ["--"]:
+        args.command = args.command[1:]
+    if not independent and (args.independent_map or args.regression_plan or args.command):
+        cli.error("independent verification options and test command require --independent SESSION")
+    # A standalone Quick rerun also needs to identify the developer.
+    if not (independent and args.mode == "quick" and not args.handoff and not args.handoff_sha256):
+        check_handoff_options(cli, args)
     if args.requirements and (args.task or args.handoff):
         cli.error("use --requirements only without --task or --handoff")
-    report = dict(verdict="blocked", mode=args.mode, requirements={}, diagnostics=[])
+    report = dict(verdict="blocked", mode=args.mode, requirements={}, diagnostics=[],
+                  verification="independent" if independent else "replay", rerun=False)
     try:
+        if independent:
+            report["evidence_sha256"] = evidence_hashes(args)
         audit(args, report)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, ParseError) as error:
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError, ParseError) as error:
         report["diagnostics"].append(str(error))
+    report["delivery_verified"] = report["rerun"] and report["verdict"] == "pass"
     return emit_verdict(report)
 
 

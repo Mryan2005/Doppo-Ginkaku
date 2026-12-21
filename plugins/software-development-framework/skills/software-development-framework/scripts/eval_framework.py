@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare matched workspaces and score both implementations against the same external tests."""
+"""Prepare matched workspaces and score implementations against the same external tests."""
 import argparse
 from collections import Counter
 import json
@@ -121,8 +121,8 @@ def validate_sessions(plan, sessions, schedule):
             raise ValueError(f"{job}: model, budget or plugin activation does not match the plan")
 
 
-def execute(args, case, job):
-    source = args.run / "work" / job
+def execute(args, case, job, *, snapshot=None, timeout=120):
+    source = snapshot if snapshot is not None else args.run / "work" / job
     run = dict(implementation_sha256=tree_hash(source))
     with TemporaryDirectory(prefix="framework-eval-") as temp:
         project = Path(temp) / "project"
@@ -132,10 +132,12 @@ def execute(args, case, job):
         shutil.copytree(args.suite / case["id"] / "checks", checks, ignore=ignore)
         expected = tree_hash(checks)
         command = [arg.replace("{checks}", str(checks)) for arg in args.command]
-        results, failed = run_tests(project, command, run, private=True, timeout=120)
+        results, failed = run_tests(project, command, run, private=True, timeout=timeout, strict=snapshot is not None)
         if tree_hash(checks) != expected or tree_hash(source) != run["implementation_sha256"]:
             raise ValueError(f"{job}: tests or submitted files changed while scoring")
     selectors = {key for group in case["mapping"].values() for key in group}
+    if snapshot is not None:
+        selectors.update(case["regression"])
     if set(results) != selectors or not set(results.values()) <= {"passed", "failed"}:
         raise ValueError(f"{job}: missing, extra, skipped or ambiguous tests")
     failures = {key for key, outcome in results.items() if outcome == "failed"}
@@ -143,8 +145,11 @@ def execute(args, case, job):
             or run["test_exit_code"] != int(failed)):
         raise ValueError(f"{job}: require successful execution or reported assertion failures, not runner errors")
     rows = acceptance_results(case["mapping"], dict.fromkeys(case["requirements"], "confirmed"), results)
-    return dict(implementation_sha256=run["implementation_sha256"], junit_sha256=run["junit_sha256"],
-                passed=not failed, requirements={key: row["status"] == "passed" for key, row in rows.items()})
+    result = dict(implementation_sha256=run["implementation_sha256"], junit_sha256=run["junit_sha256"],
+                  passed=not failed, requirements={key: row["status"] == "passed" for key, row in rows.items()})
+    if snapshot is not None:
+        result["tests"] = {key: outcome == "passed" for key, outcome in results.items()}
+    return result
 
 
 def paired(pairs):
@@ -192,20 +197,35 @@ def main():
     actions = parser.add_subparsers(dest="action", required=True)
     start = actions.add_parser("prepare")
     start.add_argument("--model", required=True)
-    start.add_argument("--budget", required=True, help="same reasoning effort, tools and time limit for both arms")
+    start.add_argument("--budget", required=True, help="same reasoning effort, tools and time limit for all arms")
     start.add_argument("--trials", type=int, default=1)
+    start.add_argument("--benchmark", action="store_true", help="prepare four pinned arms, with at least two trials")
+    submit = actions.add_parser("submit", help="freeze each benchmark delivery before any rework")
+    submit.add_argument("--run", type=Path, required=True)
+    submit.add_argument("--expected", required=True)
+    submit.add_argument("--job", required=True)
+    submit.add_argument("--claim", required=True, choices=("yes", "no", "unknown"))
     finish = actions.add_parser("score")
     finish.add_argument("--expected", required=True, help="plan fingerprint retained outside the workspaces")
     for action in (start, finish):
         action.add_argument("--suite", type=Path, required=True)
         action.add_argument("--run", type=Path, required=True)
+        action.add_argument("--pstack", type=Path, help="frozen pstack adaptation directory")
+        action.add_argument("--previous", type=Path, help="previous release's Framework plugin directory")
         action.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
-    if args.command[:1] == ["--"]:
+    if args.action != "submit" and args.command[:1] == ["--"]:
         args.command = args.command[1:]
     try:
-        args.suite, args.run = args.suite.resolve(), args.run.resolve()
-        result = prepare(args) if args.action == "prepare" else score(args)
+        args.run = args.run.resolve()
+        if args.action != "submit":
+            args.suite = args.suite.resolve()
+        if (args.action == "submit" or args.pstack or args.previous or getattr(args, "benchmark", False)
+                or (args.action == "score" and "arms" in load(args.run / "plan.json"))):
+            from eval_benchmark import benchmark
+            result = benchmark(args)
+        else:
+            result = prepare(args) if args.action == "prepare" else score(args)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ParseError, subprocess.TimeoutExpired) as exc:
         print(json.dumps(dict(status="incomplete", diagnostic=str(exc)), ensure_ascii=False))
         return 2

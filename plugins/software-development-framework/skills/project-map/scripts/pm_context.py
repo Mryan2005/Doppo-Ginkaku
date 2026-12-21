@@ -1,5 +1,9 @@
 """Bounded project evidence for the current stage. Never execute project code."""
+from pathlib import Path
+
 from pm_impact import impact
+from pm_regression import git_changes, regression_plan
+from pm_task import requirement_signals, task_page
 from pm_reading import catalog, read_project
 from pm_search import normalize
 from pm_workspace import overview, workspace
@@ -11,6 +15,15 @@ def add_context(actions):
     focus = cli.add_mutually_exclusive_group()
     focus.add_argument("--query", default="", help="search term, path, or API")
     focus.add_argument("--id", help="exact map object ID, e.g. a method or API")
+    focus.add_argument("--task", default="", help="short feature description for grouped retrieval")
+    cli.add_argument("--term", action="append", default=[], help="project-specific search term, repeatable")
+    cli.add_argument("--requirements", type=Path, help="local checklist to check for possible duplicate or opposing clauses")
+    cli.add_argument("--index", action="store_true", help="reuse and update local per-project Python/SQL facts")
+    cli.add_argument("--no-save", action="store_true", help="scan from scratch without reading or updating local state")
+    changes = cli.add_mutually_exclusive_group()
+    changes.add_argument("--change", action="append", default=[], help="changed path for regression planning")
+    changes.add_argument("--base", help="use changes since this Git commit, including untracked files")
+    cli.add_argument("--test-limit", type=int, default=50, help="separate test file budget for regression plans")
     cli.add_argument("--file", action="append", default=[], help="also pin a project file, e.g. runtime configuration")
     cli.add_argument("--expect", help="stop on a different pre-edit source revision")
     cli.add_argument("--brief", action="store_true", help="only show orientation and affected entry counts")
@@ -18,10 +31,15 @@ def add_context(actions):
     cli.add_argument("--start", type=int, default=0)
 
 
-def change_context(root, data, args, pin, paths):
+def change_context(root, data, args, pin, paths, *, index=None):
     if args.expect is not None and args.expect != pin["revision"]:
         raise ValueError("project context changed; refresh source evidence before editing")
-    page = read_project(data, args.query, args.id, args.start, args.limit)
+    if args.start < 0 or not 1 <= args.limit <= 50:
+        raise ValueError("expected nonnegative start and limit in 1..50")
+    if args.term and (args.query or args.id):
+        raise ValueError("use --term on its own or with --task")
+    page = task_page(data, args) if args.task or args.term else read_project(
+        data, args.query, args.id, args.start, args.limit)
     report = dict(stage=args.stage, project_context=pin, **overview(paths, args.limit), **page)
     term = normalize(args.query)
     if term:
@@ -54,10 +72,17 @@ def change_context(root, data, args, pin, paths):
         report.update(owner=owner["id"], ownerLinkCount=len(links), ownerLinks=[
             {k: e[k] for k in ("source", "target", "file", "line", "kind") if k in e} for e in links[:args.limit]
         ])
+    if args.requirements:
+        report["requirementSignals"] = requirement_signals(args.requirements, args.task, args.limit)
+    if args.base is not None or args.change:
+        if args.brief:
+            raise ValueError("regression planning needs a full context pin; omit --brief")
+        changed = git_changes(root, args.base) if args.base is not None else args.change
+        report["regression"] = regression_plan(root, changed, args.test_limit, index=index)
     if workspace(root, args.file)[0] != pin:
         raise ValueError("project changed during the scan; re-run context")
     if args.brief:
-        compact = {k: report[k] for k in ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles") if k in report}
+        compact = {k: report[k] for k in ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals") if k in report}
         compact["revision"] = pin["revision"]
         compact["targets"] = [report["selected"]] if args.id else report["items"]
         if "impact" in report:

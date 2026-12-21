@@ -106,7 +106,8 @@ class Definitions:
 
 
 class References(ast.NodeVisitor):
-    def __init__(self, file, units, definitions):
+    def __init__(self, file, units, definitions, sites=None):
+        self.sites = sites
         self.file, self.units, self.defs = file, units, definitions
         self.env, self.fields = {}, {}
         self.module_paths = defaultdict(set)
@@ -125,6 +126,8 @@ class References(ast.NodeVisitor):
             field = "functionId" if self.caller["kind"] == "function" else "callerId"
             site[field] = self.caller["id"]
         member["uses"].append(site)
+        if self.sites is not None:
+            self.sites.append((member["id"], site))
 
     def visit_ImportFrom(self, node):
         source = resolve_module(self.file[:-3], node.module or "", node.level, self.units)
@@ -214,10 +217,9 @@ class References(ast.NodeVisitor):
             # At call time, global functions defined later in the file can be visible.
             for name, target in self.defs.functions.get(self.file, {}).items():
                 self.env.setdefault(name, target)
-        if self.defs.functions or self.module_paths:
-            # Even a later assignment shadows a global throughout a Python function.
-            for name in Bindings(node.body).counts:
-                self.shadow(name)
+        # Local bindings shadow globals even in a project containing only classes.
+        for name in Bindings(node.body).counts:
+            self.shadow(name)
         self.scope = (self.scope+"." if self.scope else "")+node.name+"()"
         if self.owner and not self.caller:
             member = self.defs.member(self.owner, node.name)

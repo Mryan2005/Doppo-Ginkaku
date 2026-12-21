@@ -4,10 +4,11 @@ import re
 
 ID = r'[a-zA-Z_][\w$]*'
 NAME = rf'{ID}(?:\.{ID})?'
-ACTION = {"create": "建表", "insert": "新增", "update": "更新", "delete": "删除", "from": "查询", "join": "联查"}
+ACTION = {"create": "建表", "insert": "新增", "update": "更新", "delete": "删除", "from": "查询", "join": "联查",
+          "alter": "改表", "drop": "删表"}
 TOKEN = rf'(?:{ID}|"[\w$]+"|\[[\w$]+\]|`[\w$]+`)'
 QUALIFIED = rf"{TOKEN}(?:\s*\.\s*{TOKEN})?"
-TABLE_USE = re.compile(rf"\b(create\s+table(?:\s+if\s+not\s+exists)?|insert\s+into|update|delete\s+from|from|join)\s+({QUALIFIED})(?=\s|$|[;(,])", re.I)
+TABLE_USE = re.compile(rf"\b(create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table|drop\s+table(?:\s+if\s+exists)?|insert\s+into|update|delete\s+from|from|join)\s+({QUALIFIED})(?=\s|$|[;(,])", re.I)
 REFERENCE = re.compile(rf"\bREFERENCES\s+({QUALIFIED})", re.I)
 LITERALS = re.compile(r"'(?:''|[^'])*'|/\*.*?\*/|--[^\n]*", re.S)
 
@@ -56,7 +57,7 @@ def sql_records(body, line, end_line=None):
 
     original = body
     body = LITERALS.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), body)
-    if not re.search(r"\b(select|update|delete|insert|create)\s", body, re.I):
+    if not re.search(r"\b(select|update|delete|insert|create|drop|alter)\s", body, re.I):
         return
     for match in TABLE_USE.finditer(body):
         op, name = match[1].split()[0].lower(), re.sub(r'[\s\[\]"`]', "", match[2])
@@ -124,7 +125,7 @@ def python_tables(tree, file, warn, source=""):
         if item in examples:
             continue
         if isinstance(item, ast.Constant) and isinstance(item.value, str):
-            if re.match(r"\s*(IF\s+NOT\s+EXISTS|SELECT|CREATE\s+TABLE|UPDATE(?=\s+[\w.\[\]]+\s+SET\b)|DELETE\s+FROM|INSERT\s+INTO)\s+", item.value, re.I):
+            if re.match(r"\s*(IF\s+NOT\s+EXISTS|SELECT|(?:CREATE|DROP|ALTER)\s+TABLE|UPDATE(?=\s+[\w.\[\]]+\s+SET\b)|DELETE\s+FROM|INSERT\s+INTO)\s+", item.value, re.I):
                 yield from sql_records(item.value, item.lineno, item.end_lineno)
         if isinstance(item, ast.ClassDef):
             name, columns = "", []

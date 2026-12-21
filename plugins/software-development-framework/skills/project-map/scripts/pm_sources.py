@@ -5,7 +5,8 @@ from pathlib import Path
 import re
 
 SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", "build", "dist", ".tox",
-        ".cache", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+        ".cache", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+        "target", ".next", ".nuxt", ".gradle", "coverage", ".turbo"}
 NATIVE = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx")
 SOURCES = (".py", ".java", ".sql", *NATIVE)
 MANIFESTS = {"pyproject.toml", "uv.lock", "poetry.lock", "setup.py"}

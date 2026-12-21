@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.7.0",
-  "description": "Automatically choose Quick, Standard or Rigorous development for natural-language requests. Reuse project-local feedback, verify full requests, measure accuracy, and check GitHub pull requests with Framework Approvals.",
+  "version": "0.8.0",
+  "description": "Develop large projects with focused context, traceable requirements and independent regression checks. Compare accuracy and total token usage across matched tasks.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
   "repository": "https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework",
@@ -11,7 +11,7 @@
       "interface": {
         "displayName": "Software Development Framework",
         "shortDescription": "Design and verify software and explore architecture",
-        "longDescription": "Preflight a branch and follow independent GitHub PR checks with Framework Approvals and /merge. Explore source-linked project context before design and implementation, audit complete requests with /verify, compare matched tasks with /eval, preserve requirements, choose Quick, Standard or Rigorous development from change scope, risk and project complexity, set UI themes, recall scoped project outcomes across development while keeping reviewers isolated, generate pseudocode and source skeletons, independently review syntax and behavior, and inspect API routes, window messages and exported handle-based interfaces, business flows, SQL schemas and package dependencies in a 3D project map.",
+        "longDescription": "Preflight a branch and follow independent GitHub PR checks with Framework Approvals and /merge. Incrementally index project context, assess quality changes, independently rerun affected tests with /verify, compare four matched development setups with /eval, preserve requirements, choose Quick, Standard or Rigorous development from change scope, risk and project complexity, set UI themes, recall scoped project outcomes across development while keeping reviewers isolated, generate pseudocode and source skeletons, independently review syntax and behavior, and inspect API routes, window messages and exported handle-based interfaces, business flows, SQL schemas and package dependencies in a 3D project map.",
         "developerName": "Mryan2005",
         "category": "Productivity",
         "capabilities": ["Interactive"]

@@ -1,22 +1,82 @@
-# /eval 插件准确率对照
+# /eval 对照评估
 
-只比较两组在同一批任务上的实际结果。单项工作是否完成用 [/verify](verify.md)。评估不修改原项目或发布作品。`no-save` 只读已有结果，缺少成对数据时说明缺口，不能估算提升。
+单项工作是否完成用 [/verify](verify.md)。比较原生 Codex 与当前 Framework 时沿用[两组配对](#两组配对)。评估大型项目时用[四组多轮盲测](#四组多轮盲测)。评估只处理匿名副本，不修改原项目或发布作品。`no-save` 只读已有结果。没有实测数据就列出缺口。
 
-配对评估期间两组、出题与评分会话都禁用项目经验读写，防止污染比较。若要衡量某段上下文有没有帮助，另做只改变该段上下文的对照。全部结束后，协调者才能依据实际用量和相同验收结果记入[Token 经验](experience-records.md)，不可用 `/eval` 的准确率差值估算用量。
+## 选题和隔离
 
-## 选择任务
+预先选定有代表性的独立变更，例如跨模块权限、旧接口兼容、失败恢复和并发写入。固定同一原始题面、起点、锁定依赖、模型快照、推理强度、工具、时限、重试上限和统计口径。单独登记项目版本、题型、规模与环境镜像。不同轮次只表示重复试验。不要依据结果改题、删掉失败样本或只取最好一轮。
 
-优先使用用户指定任务和匿名化的项目起点。无指定时可用仓库的[词典样例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/tree/main/benchmarks/dictionary)，或按下述格式从项目建立一组覆盖典型变更的可执行小任务。项目外、插件外准备 `SUITE`，每题放入 `题号/starter/` 干净起点和 `题号/checks/` 评分用例。使用可信的独立验收者按原始需求预先写好区分错误实现的断言，先检查能检出原问题。评分目录、答案和另一组输出不交给开发会话。公开样例只用于校准。不要复制私有凭据、环境、依赖缓存或无关文件。
+协调者在项目与插件外准备 `SUITE`。每题提供 `题号/starter/` 和 `题号/checks/`。起点去掉私有凭据、真实用户数据、仓库历史、缓存、个人配置和答案。独立出题者先写能检出错误实现的行为断言，单独审查原始需求与测试的对应关系。将公共评分适配器放在套件内以纳入指纹。只在无凭据、断网、无真实副作用的隔离环境执行可信评分命令，临时目录本身不能隔离不可信代码。
 
-`suite.json` 每题独立列出需求和 JUnit 选择器。评估前确认所有原句都有对应的行为断言，各组取得完全相同的题面。选择器应覆盖整个评分报告。
+开发、出题和评分会话全部禁用历史、记忆继承及项目经验读写，子代理遵循同一规则。每次只挂载该份工作区到统一的中性目录，发对应的 `题号.txt`。隔离宿主配置与其他目录，不提供 `RUN`、评分器、答案、组间差异、其他会话、计划或上一轮结果。评分者只看匿名提交，不接触组别及成本。全部交付冻结后统一评分。协调者单独保留原始记录与指纹，确认实际激活版本。无法证明隔离或激活时只交付准备结果。
+
+## 四组多轮盲测
+
+`SUITE/suite.json` 逐题列出需求和 JUnit 选择器。`mapping` 覆盖全部需求和隐藏断言。`hidden` 与 `regression` 不得重叠。回归断言可以额外列出。无适用检查时显式给空数组。脚本先在起点运行全部检查，要求每个回归断言在起点通过。大型套件可在顶层用 `test_timeout` 预设单次评分时限，默认 120 秒，所有组共用。
 
 ```json
-{"cases":[{"id":"suggest","prompt":"修复词典联想。","requirements":{"R1":"空白输入返回空列表。"},"mapping":{"R1":["acceptance#test_blank"]}}]}
+{"cases":[{"id":"quota","prompt":"修复限额。","requirements":{"R1":"最多返回四条。"},"mapping":{"R1":["limit","boundary"]},"hidden":["boundary"],"regression":["keep_order"]}]}
 ```
 
-## 实施
+[公开校准套件](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/tree/main/benchmarks/calibration) 包含词典收藏、离线采集重试与平台承重三道原创小题。其 `calibration: true` 表示仅用于检查流程。公开的隐藏标签只验证统计口径，不能充当真实保密题或大型项目实测。以下使用它的标准库入口。真实评估换成预先封存的套件和适配器。
 
-`RUN` 为项目外一个尚不存在的专用目录。`SCRIPTS` 指本 Skill 脚本目录。用同一 Python、依赖和可信测试入口。下面是 pytest 示例，其他项目可直接替换为输出 JUnit 的命令。适配器以 0 表示通过，1 表示存在 JUnit `failure` 断言失败，运行错误和其他退出码视为评估不完整。每组在临时副本中执行，`{checks}` 是外置测试目录，`{junit}` 是本轮报告文件。仅在无凭据、无真实副作用的隔离测试环境运行，临时目录本身不能隔离不可信代码。
+`SCRIPTS` 指本 Skill 脚本目录，`SUITE` 用绝对路径，`RUN` 为项目外尚不存在的专用目录。核实 `PSTACK` 是固定的 pstack 适配版，`PREVIOUS` 是上一个正式发布版本的插件目录，包含 `plugin.json`。保留两者的来源与提交号。脚本固定两份目录及当前插件的内容指纹，检查上版名称和较早的三段版本号。是否紧邻上一发行版由协调者核实。
+
+```sh
+python3 -B "$SCRIPTS/eval_framework.py" prepare --benchmark \
+  --suite "$SUITE" --run "$RUN" --pstack "$PSTACK" --previous "$PREVIOUS" \
+  --model "$MODEL" --budget "$BUDGET" --trials 4 -- \
+  python3 -I -B "$SUITE/grade.py" '{checks}' '{junit}'
+```
+
+单独保留返回的 `expected`。按 `jobs` 执行，每题每轮轮换先后顺序，至少两轮。每个 `work/题号/轮次/组别` 都使用新的独立会话。`native` 关闭两种扩展，`pstack` 仅启用适配版，`framework` 仅启用当前版本，`previous` 仅启用上一版本。
+
+每次交付由协调者立即冻结，包括首次、每次返工和未成功的最终版本。预先统一返工规则，只使用约定的公开反馈，不回传隐藏测试。依据原始回复记录是否明确宣称已完成，不能核实时填 `unknown`。在独立日志中保留每次的 `last_submission`，禁止在评分后补交。
+
+```sh
+python3 -B "$SCRIPTS/eval_framework.py" submit --run "$RUN" \
+  --expected "$EXPECTED" --job "$JOB" --claim yes
+```
+
+协调者据宿主记录填写 `sessions.json` 中对应任务，保留脱敏日志供核查。每份记录包含下列字段。
+
+| 字段 | 取值 |
+| --- | --- |
+| `session`、`model`、`budget` | 宿主会话 ID、实际模型和预算。所有主会话和子会话的 ID 全局唯一，模型与预算匹配计划。 |
+| `activation`、`isolated`、`evidence` | 据实际加载记录填写 `native` 或对应插件目录的 SHA-256，须匹配计划 `arms`。确认隔离填 `true`，每个主会话及子代理都要有独立可追溯的日志定位符。同一日志可用 `日志编号#会话ID` 精确定位。脚本拒绝重复定位符，只核对登记值，不能验证宿主日志真伪。 |
+| `tokens`、`subagents` | 本会话全部交付、工具调用及返工累计的独占 Token 总数。将所有层级子会话平铺成数组，各填 `session`、`model`、`budget`、`evidence`、`tokens`。无子会话填 `[]`。输入输出按统一宿主口径只算一次，勿重复加已包含的缓存或推理量。无法剥离子会话用量时填 `null`，不可填零。 |
+| `last_submission` | 与独立记录核对后的末次提交回执，逐次绑定代码、声明与前序提交。 |
+
+```sh
+python3 -B "$SCRIPTS/eval_framework.py" score --suite "$SUITE" --run "$RUN" \
+  --pstack "$PSTACK" --previous "$PREVIOUS" --expected "$EXPECTED" -- \
+  python3 -I -B "$SUITE/grade.py" '{checks}' '{junit}'
+```
+
+首次 `score` 核齐所有输入后，在执行第一份交付的外置检查前独占写入 `sealed.json`，绑定计划、会话和提交清单。此后禁止补交，评分异常也只允许原样复评。协调者单独保留封存记录和 `seal_sha256`，防止本地记录被替换。
+
+评分使用每份快照的独立临时副本。`{checks}` 是外置测试副本，`{junit}` 是本次报告。适配器以 0 表示全过，1 表示存在 JUnit `failure` 断言失败。会话不全、快照变动、运行错误、异常退出、选择器缺漏、多出、跳过或歧义都会得到 `incomplete`，不得挑选余下数据比较。对无法启动的实现，预设能明确判定该失败的断言。
+
+### 解读指标
+
+`results` 保留每份提交的实现与 JUnit 指纹、断言结果和完成声明。`metrics` 分组汇总。比例提供分子 `count`、分母 `total` 和百分比 `percent`。零分母或缺失值用 `null` 表示未测。
+
+| 指标 | 计数口径 |
+| --- | --- |
+| 需求完成率 `requirements` | 最终所有映射断言都通过的需求条数 ÷ 全部需求条数，逐题逐轮计数 |
+| 首次验收通过率 `first_acceptance` | 首次交付全部断言通过的任务数 ÷ 全部任务数 |
+| 隐藏测试通过率 `hidden` | 最终通过的隐藏断言数 ÷ 全部隐藏断言数 |
+| 回归缺陷率 `regression_defects` | 起点通过且最终失败的回归断言数 ÷ 全部回归断言数 |
+| 重复代码增量 `duplicate_delta` | 各任务最终重复行数减起点后求和。沿用项目地图的 Python 生产代码 AST 口径，缺少适用源码或解析失败则未测。 |
+| 平均返工次数 `mean_rework` | 首次之后的追加交付总数 ÷ 全部任务数 |
+| 总 Token `total_tokens` | 所有主会话与子代理独占用量之和，任一缺数则该组未测 |
+| 错误宣称完成率 `false_completion` | 声称完成但当次验收失败的次数 ÷ 明确宣称完成的次数。任一声明未知则该组未测。 |
+
+`comparisons` 按题号和轮次将当前 Framework 分别与其余三组配对。`requirements` 和 `tasks` 列出变化百分点，`differences` 定位逐条改善和退步，`token_delta` 为当前总量减对照总量，任一方缺失则为空。报告独立题数、轮次、各组实测值、失败明细和限制。事前约定基准组、质量相当的判据和样本要求。只有真实完整配对且质量相当时才计算 `(基准总 Token − 当前总 Token) ÷ 基准总 Token`，保留负值。**节省 20% 是待验证目标**。未经约定、缺项、模拟记录、静态检查或小型公开校准均不能证明达标。全部结束后，只有相同验收结果和实际用量才可作为[Token 经验](experience-records.md)。
+
+## 两组配对
+
+原有[词典联想样例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/tree/main/benchmarks/dictionary) 和未标注隐藏、回归的旧套件沿用两组命令。这里用已装 pytest 的隔离环境。
 
 ```sh
 python3 -B "$SCRIPTS/eval_framework.py" prepare --suite "$SUITE" --run "$RUN" \
@@ -24,15 +84,11 @@ python3 -B "$SCRIPTS/eval_framework.py" prepare --suite "$SUITE" --run "$RUN" \
   python3 -B -m pytest -p no:cacheprovider --rootdir={checks} {checks}/acceptance.py --junitxml={junit}
 ```
 
-1. 单独保留 `expected`。按 `jobs` 顺序，每个 `work/题号/轮次/组别` 交给全新、无记忆继承的独立会话。只发对应的 `题号.txt` 和独立工作区。两组模型、推理强度、工具、时间、重试预算和起点一致。`baseline` 禁用本插件，`framework` 启用同一固定版本的本插件并按 Skill 执行。核对实际激活情况。禁止借用前一组的经验、答案或把评分器交给任一组。不同轮交替先后顺序。
-2. 协调者据宿主记录填写 `sessions.json` 每项实际的 `session`、`model`、`budget` 和布尔 `framework`，保留执行日志供核查。脚本只能校验这些记录是否一致。两边完成后再统一评分，不根据初次结果修改用例、重新抽题或选择最好的一轮。无法开启独立会话或无法证明激活状态时只交付准备结果，说明缺口。
-3. 使用相同的入口评分。每组报告有缺项、多项、歧义、跳过、命令异常或不成对时为 `incomplete`。修好评估环境后复核，不能删掉不利样本。如实现本身无法启动，为此预设可执行的失败断言。
+保留 `expected`，按 `jobs` 交替顺序在全新隔离会话中执行。`baseline` 关闭本插件，`framework` 启用当前固定版本。将实际 `session`、`model`、`budget` 和布尔 `framework` 写入 `sessions.json`。两组直接评分最终工作区。
 
 ```sh
 python3 -B "$SCRIPTS/eval_framework.py" score --suite "$SUITE" --run "$RUN" --expected "$EXPECTED" -- \
   python3 -B -m pytest -p no:cacheprovider --rootdir={checks} {checks}/acceptance.py --junitxml={junit}
 ```
 
-## 报告
-
-分别列 `requirements` 和 `tasks` 两组通过数、分母、通过率、`change_pp`（启用减基线的百分点）、改善、退步和持平数量。每条需求的所有断言通过才计一条，整题全过才计一题。按 `pairs` 定位改善与退步的题号和需求 ID。写明题型、独立题数、轮次、插件版本、模型、预算和限制。重复轮次不等于独立题目。零提升和负值照实报告。小样本不外推，模拟结果、单组通过率或静态检查不计为插件收益。
+分别列 `requirements` 和 `tasks` 两组通过数、分母、通过率、`change_pp`（启用减基线的百分点）、改善、退步与持平数量。按 `pairs` 定位题号和需求 ID。缺少有效配对不估算提升。

@@ -1,0 +1,68 @@
+"""Complete denominators and exclusive session accounting for the /eval benchmark."""
+
+from review_io import nonempty
+
+
+def validate_sessions(plan, sessions, jobs):
+    if set(sessions) != {job for job, _, _ in jobs}:
+        raise ValueError("missing or unexpected benchmark sessions")
+    seen = set()
+    references = set()
+    usage = {}
+    for job, _, arm in jobs:
+        row = sessions[job]
+        if row.get("activation") != plan["arms"][arm] or row.get("isolated") is not True:
+            raise ValueError(f"{job}: verify activation and isolation")
+        if not isinstance(row.get("subagents"), list):
+            raise ValueError(f"{job}: list all child sessions, including descendants")
+        counts = []
+        for agent in [row, *row["subagents"]]:
+            key = agent["session"]
+            if not nonempty(key) or key.strip() in seen:
+                raise ValueError(f"{job}: use a unique fresh session for each participant")
+            seen.add(key.strip())
+            evidence = agent.get("evidence")
+            if not nonempty(evidence) or evidence.strip() in references:
+                raise ValueError(f"{job}: provide a distinct host evidence locator for each participant")
+            references.add(evidence.strip())
+            if agent["model"] != plan["model"] or agent["budget"] != plan["budget"]:
+                raise ValueError(f"{job}: model or budget changed")
+            if agent is not row and agent.get("subagents"):
+                raise ValueError(f"{job}: flatten child sessions before scoring")
+            tokens = agent.get("tokens")
+            if tokens is not None and (type(tokens) is not int or tokens <= 0):
+                raise ValueError(f"{job}: require positive exclusive token totals or null")
+            counts.append(tokens)
+        usage[job] = sum(counts) if None not in counts else None
+    return usage
+
+
+def rate(values):
+    hits = sum(values)
+    return dict(count=hits, total=len(values), percent=round(100 * hits / len(values), 2) if values else None)
+
+
+def arm_metrics(rows):
+    first = [row["attempts"][0] for _, row in rows]
+    final = [(case, row["attempts"][-1]) for case, row in rows]
+    claims = [attempt for _, row in rows for attempt in row["attempts"]]
+    rework = sum(len(row["attempts"]) - 1 for _, row in rows)
+    usage = [row["tokens"] for _, row in rows]
+    deltas = [row["duplicate_delta"] for _, row in rows]
+    return dict(
+        jobs=len(rows),
+        requirements=rate([ok for _, attempt in final for ok in attempt["requirements"].values()]),
+        first_acceptance=rate([attempt["passed"] for attempt in first]),
+        hidden=rate([attempt["tests"][key] for case, attempt in final for key in case["hidden"]]),
+        regression_defects=rate([not attempt["tests"][key] for case, attempt in final for key in case["regression"]]),
+        duplicate_delta=sum(deltas) if None not in deltas else None,
+        mean_rework=round(rework / len(rows), 4),
+        total_tokens=sum(usage) if None not in usage else None,
+        false_completion=(rate([not attempt["passed"] for attempt in claims if attempt["claim"] == "yes"])
+                          if all(attempt["claim"] != "unknown" for attempt in claims) else None),
+    )
+
+
+def summarize(plan, jobs, results):
+    return {arm: arm_metrics([(case, results[job]) for job, case, group in jobs if group == arm])
+            for arm in plan["arms"]}

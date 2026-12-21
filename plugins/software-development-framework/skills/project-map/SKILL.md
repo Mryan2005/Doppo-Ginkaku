@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成含「快速了解」子页面的三维架构网页、按类型搜索 API、外部句柄、类和包、追踪函数、类成员的用途、调用方及改动关联的 API 和测试、表结构和包依赖冲突。
+description: Help readers understand large or unfamiliar Python projects with source-linked reading paths, flowcharts and an interactive 3D architecture map. 用于 /project-map、接手陌生项目、代码太多不知道从哪看、按业务问题找入口与关键源码、生成含「快速了解」子页面的三维架构网页、按任务增量索引、分析代码质量变化和回归范围，搜索 API、外部句柄、类和包，追踪函数、类成员的用途、调用方及改动关联的 API 和测试、表结构和包依赖冲突。
 ---
 
 # 项目三维架构
@@ -11,7 +11,7 @@ description: Help readers understand large or unfamiliar Python projects with so
 
 ## 开发中的地图
 
-Framework 的 `/wish`、`/design`、`/dev`、`/verify` 按[分阶段读取](../software-development-framework/references/project-context.md)使用 `context --stage wish|design|dev|verify`，共享同一静态图、搜索和调用关系，不导出网页。需要网页时再按下文交付。
+Framework 的 `/wish`、`/design`、`/dev`、`/verify` 按[分阶段读取](../software-development-framework/references/project-context.md)使用 `context --stage wish|design|dev|verify`，共享同一静态图、搜索和调用关系，不导出网页。按短任务用 `--task` 找已有入口、类、表、鉴权及测试，`--term` 补充本地词汇。允许保存时用 `--index` 更新增量索引，`--no-save` 始终重查本轮源码。用 `--base` 或 `--change` 找回归范围。检查复用、复杂度或技术债时按[代码质量变化](../software-development-framework/references/quality.md)使用 `quality`。需要网页时再按下文交付。
 
 ## 提取事实
 

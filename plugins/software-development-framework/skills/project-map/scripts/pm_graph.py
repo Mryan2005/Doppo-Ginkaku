@@ -1,17 +1,17 @@
 """One evidence graph for the CLI, exported report and live view."""
-import ast
 from collections import defaultdict, deque
 from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
-from pm_classes import class_contracts, describe_symbols
+from pm_arch import inspect_architecture
+from pm_classes import describe_symbols
 from pm_reading import add_guide
-from pm_references import function_contracts
+from pm_index import SourceIndex
 from pm_impact import mark_entries
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
-from pm_sources import NATIVE, OTHER, SOURCES, index_sources, inventory, read_imports, resolve
+from pm_sources import NATIVE, OTHER, SOURCES, inventory, resolve
 
 FRAMEWORKS = {"flask", "scrapy", "django", "fastapi", "tornado", "starlette", "twisted",
               "pyqt5", "pyqt6", "pyside2", "pyside6", "pyramid", "sanic", "streamlit",
@@ -23,10 +23,11 @@ KINDS = {"local": "自研包", "framework": "框架", "library": "第三方包",
          "api": "API", "handle": "接口句柄", "flow": "业务流程", "table": "数据表"}
 
 
-def graph(root, *, files=None, allowed=(), cache=None):
+def graph(root, *, files=None, allowed=(), cache=None, index=None):
     root = Path(root).resolve()
     files = inventory(root) if files is None else files
-    units = index_sources(files)
+    index = index or SourceIndex(root, files)
+    units = index.units
     warnings = []
     nodes, edges = {}, []
     seen = set()
@@ -65,26 +66,13 @@ def graph(root, *, files=None, allowed=(), cache=None):
     for module, unit in units.items():
         file = module + ".py"
         definitions["local:" + unit].append(file)
-        try:
-            raw = (root / file).read_bytes()
-            digests[file] = sha256(raw).hexdigest()
-        except OSError:
-            warn(file, 0, "无法读取文件")
-            continue
         origin = local(unit)
-        # Index definitions before the second pass resolves cross-file uses.
-        try:
-            tree = ast.parse(raw)
-            classes = list(class_contracts(tree, file, units))
-            functions = list(function_contracts(tree, file))
-        except (SyntaxError, UnicodeError, ValueError, RecursionError) as exc:
-            warn(file, getattr(exc, "lineno", 0) or 0, "无法解析 Python 源码，已跳过文件")
-            continue
+        classes, functions = index.declarations(file)
         if functions:
             origin.setdefault("functions", []).extend(functions)
         if classes:
             origin.setdefault("classes", []).extend(classes)
-        for target, depth, member, line in read_imports(tree, warn, file):
+        for target, depth, member, line in index.rows[file]["imports"]:
             part = target.split(".")[0]
             if part == "__future__":
                 continue
@@ -145,8 +133,7 @@ def graph(root, *, files=None, allowed=(), cache=None):
             if identity not in seen:
                 seen.add(identity)
                 edges.append(edge)
-    from pm_arch import inspect_architecture
-    architecture = inspect_architecture(root, files, units, nodes, edges, digests, warn)
+    architecture = inspect_architecture(root, files, index, nodes, edges, digests, warn)
     mark_entries(nodes.values())
     outgoing = defaultdict(list)
     incoming = defaultdict(list)

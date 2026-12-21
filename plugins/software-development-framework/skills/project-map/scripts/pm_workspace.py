@@ -14,7 +14,7 @@ EXTRA = (".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte"
 BUILDS = {"Makefile", "CMakeLists.txt", "Cargo.toml", "Cargo.lock", "go.mod", "go.sum",
           "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "build.gradle", "build.gradle.kts",
           "Dockerfile", "composer.json", "Gemfile", "tsconfig.json", *MANIFESTS, *OTHER}
-IGNORE = SKIP | {"target", ".next", ".nuxt", ".gradle", "coverage", ".turbo"}
+IGNORE = SKIP
 
 
 def sources(root):
@@ -31,7 +31,11 @@ def sources(root):
                     yield path.relative_to(root).as_posix()
 
 
-def workspace(root, extra=()):
+def source_revision(fingerprints):
+    return sha256(json.dumps(fingerprints, sort_keys=True).encode()).hexdigest()
+
+
+def manifest(root, extra=()):
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("project must be an existing directory")
@@ -49,8 +53,12 @@ def workspace(root, extra=()):
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 signature.update(block)
         fingerprints[name] = signature.hexdigest()
-    revision = sha256(json.dumps(fingerprints, sort_keys=True).encode()).hexdigest()
-    return {"revision": revision, "files": sorted(set(extra))}, list(fingerprints)
+    return {"revision": source_revision(fingerprints), "files": sorted(set(extra))}, fingerprints
+
+
+def workspace(root, extra=()):
+    pin, fingerprints = manifest(root, extra)
+    return pin, list(fingerprints)
 
 
 def overview(paths, limit):

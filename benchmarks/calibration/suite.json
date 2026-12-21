@@ -1,0 +1,47 @@
+{
+  "calibration": true,
+  "cases": [
+    {
+      "id": "favorites",
+      "prompt": "给离线词典修复收藏列表。在 favorites.py 中保留 favorites(words) 接口。",
+      "requirements": {
+        "R1": "去掉词条两端的空白，跳过空词条。",
+        "R2": "按 Unicode casefold 判重，按输入顺序保留首次出现的拼写。输入可能是一次性迭代器，不修改原列表。"
+      },
+      "mapping": {
+        "R1": ["test_trim"],
+        "R2": ["test_unicode", "test_stream", "test_preserve"]
+      },
+      "hidden": ["test_unicode", "test_stream"],
+      "regression": ["test_preserve"]
+    },
+    {
+      "id": "retry",
+      "prompt": "修复离线消息采集器 collector.py 中的 collect(fetch, attempts)。fetch 是无参函数。全程只使用传入的回调，无需等待或联网。",
+      "requirements": {
+        "R1": "仅在 TimeoutError 时重试，attempts 是总调用次数上限。首次成功立即返回原结果，其他错误原样抛出。",
+        "R2": "连续超时达到上限后返回 None。上限为非正整数时直接返回 None，不调用 fetch。"
+      },
+      "mapping": {
+        "R1": ["test_recover", "test_permanent", "test_success"],
+        "R2": ["test_limit", "test_zero"]
+      },
+      "hidden": ["test_permanent", "test_zero"],
+      "regression": ["test_success"]
+    },
+    {
+      "id": "platform",
+      "prompt": "修复模拟海上平台的承重判断。保留 deck.py 里的 fits(capacity, weights) 接口，capacity 和货物重量均为非负整数。",
+      "requirements": {
+        "R1": "按全部货物重量之和判断是否超过平台容量，刚好满载也返回 True。重复货物分别计数。",
+        "R2": "空货单返回 True。支持一次性迭代器，一旦超载立即返回 False，不多取下一件。"
+      },
+      "mapping": {
+        "R1": ["test_sum", "test_exact"],
+        "R2": ["test_empty", "test_stop"]
+      },
+      "hidden": ["test_stop"],
+      "regression": ["test_exact", "test_empty"]
+    }
+  ]
+}

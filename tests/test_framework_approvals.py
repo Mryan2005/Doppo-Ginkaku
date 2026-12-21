@@ -42,7 +42,7 @@ def configuration(mode="team"):
 
 class Policies(unittest.TestCase):
     def test_project_templates_and_matrix(self):
-        team = policy((ROOT/POLICY).read_bytes())
+        team = policy((app.SCRIPTS.parent/"assets/approvals/team.yml").read_bytes())
         personal = policy((app.SCRIPTS.parent/"assets/approvals/personal.yml").read_bytes())
         for name, required, confirmation in (
             ("docs", 0, 0), ("feature", 1, 0), ("api", 1, 1), ("auth", 2, 1),
@@ -188,6 +188,24 @@ class GitAndApp(unittest.TestCase):
                 review, "run_structured", side_effect=run):
             coordinator.process(api, 4, event or dict(kind="refresh"), self.state, ["main"], lambda s: None)
         return packets
+
+    def test_no_base_policy_is_not_a_gate_or_permission_to_merge(self):
+        (self.root / POLICY).unlink()
+        target = self.commit()
+        self.write(POLICY, "version: 1\nmode: personal\n")
+        proposed = self.commit()
+        for command in ("policy", "check"):
+            info = merge.local(self.root, target, command)
+            self.assertFalse(info["policy_present"])
+            self.assertTrue(info["preflight_only"])
+            self.assertNotIn("required_approvals", info)
+        self.assertEqual(merge.local(self.root, proposed, "policy")["policy"]["mode"], "personal")
+        # A deployed App still requires the target branch policy.
+        with self.assertRaises(ValueError):
+            inspect_change(self.root, target, proposed)
+        self.write(POLICY, "version: 1\nmode: invalid\n")
+        with self.assertRaises(ValueError):
+            merge.local(self.root, self.commit(), "policy")
 
     def test_proposed_policy_must_not_authorize_itself(self):
         self.write(POLICY, "version: 1\nmode: personal\npersonal_confirm: []")

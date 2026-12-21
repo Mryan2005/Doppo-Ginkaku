@@ -1,0 +1,4 @@
+interface:
+  display_name: "初始化开发流程"
+  short_description: "检查项目约定和测试入口，为目标项目按需配置个人或团队合并审批"
+  default_prompt: "用 Doppo-Ginkaku 的 $init no-save 检查本项目还缺哪些开发约定，列出已有配置和缺项。"

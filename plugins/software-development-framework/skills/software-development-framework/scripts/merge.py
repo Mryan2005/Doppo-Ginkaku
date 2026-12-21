@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 
+from approvals import POLICY
 from approvals.github import GitHub, active_check, effective_app
 from approvals.gate import static_checks
 from approvals.policy import requirement
@@ -46,11 +47,15 @@ def remote(api, number, command, expected=None, authorized=False, app_id=None, p
 
 def local(root, base, command):
     target = revision(root, base)
+    # A template, working-tree edit or candidate PR cannot opt the base branch in.
+    if not git(root, "ls-tree", "-z", target, "--", POLICY):
+        return dict(base=target, policy_present=False, preflight_only=True,
+                    note="目标分支无审批配置。按项目实际规则和 GitHub 必要检查核对合并条件。")
     if command == "policy":
-        return dict(base=target, policy=base_policy(root, target))
+        return dict(base=target, policy_present=True, policy=base_policy(root, target))
     cfg, change = inspect_change(root, target, revision(root, "HEAD"))
     level, count = requirement(cfg, change["categories"])
-    return dict(preflight_only=True, dirty=bool(git(root, "status", "--porcelain")),
+    return dict(preflight_only=True, policy_present=True, dirty=bool(git(root, "status", "--porcelain")),
                 base=target, head=change["head"], paths=change["paths"], categories=change["categories"],
                 mode=cfg["mode"], risk=level, required_approvals=count, local_checks=static_checks(change),
                 pending="远端独立审查、测试与人工审批以 GitHub App 为准")

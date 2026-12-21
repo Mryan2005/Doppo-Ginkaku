@@ -132,6 +132,10 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### Framework Approvals
 
+在使用插件的项目中运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，选择个人模式、团队模式或暂不接入。可以直接说 `/init 按团队模式接入 Framework Approvals`。初始化只在所选项目补齐审批配置和适配该项目测试的工作流。测试入口待定时只生成配置。加 `no-save` 可预览。
+
+**Doppo-Ginkaku 仓库只提供模板。** 安装插件或提交、合并插件源码不会启用审批。未接入的项目沿用自身的合并规则。
+
 启用项目的 GitHub App 后，在 PR 的 Checks 中查看 **Framework Approvals / Merge Gate**。个人项目对公共接口、迁移、权限、核心架构和规则变更要求作者点击「确认此版本」。团队项目按风险默认需要 0、1 或 2 位合格评审者。必要检查失败、超时或证据缺失均阻止放行。新提交需要重新核验。
 
 | 请求 | 用途 |
@@ -140,9 +144,9 @@ codex plugin add software-development-framework@mryan2005-framework
 | `/merge check` | 本地预检已提交的变更、风险、架构和复用。 |
 | `/merge review` | 请求 App 对最新 PR 重新审查。 |
 | `/merge status` | 查看对应版本的检查结果、批准人数及阻塞原因。 |
-| `/merge` | 仅在用户授权、当前版本通过且 Ruleset 已绑定时请求 GitHub 合并。 |
+| `/merge` | 获授权后按项目实际规则合并。要求 Merge Gate 的项目还需核实 Ruleset 绑定与当前版本的检查结果。 |
 
-[项目配置](.github/framework/approvals.yml) · [个人模式模板](plugins/software-development-framework/skills/software-development-framework/assets/approvals/personal.yml) · [GitHub App 与 Actions 部署](tools/framework-approvals/README.md) · [命令说明](plugins/software-development-framework/skills/software-development-framework/references/merge.md)
+[团队模式模板](plugins/software-development-framework/skills/software-development-framework/assets/approvals/team.yml) · [个人模式模板](plugins/software-development-framework/skills/software-development-framework/assets/approvals/personal.yml) · [GitHub App 与 Actions 部署](tools/framework-approvals/README.md) · [命令说明](plugins/software-development-framework/skills/software-development-framework/references/merge.md)
 
 安装插件只提供命令和本地预检。要真正限制 GitHub 合并，需独立部署 App、安装测试工作流并启用绑定该 App 的必要检查。开发代理不持有签发权限。已提交的 `/verify` 报告仅作参考。
 

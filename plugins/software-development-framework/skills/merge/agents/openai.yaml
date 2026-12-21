@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目合并审查"
+  short_description: "按目标项目的合并规则预检变更，查看指定 PR 的检查与审批进度"
+  default_prompt: "用 Doppo-Ginkaku 的 $merge check 预检当前分支的变更范围、风险与阻塞原因，不合并。"

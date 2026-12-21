@@ -36,24 +36,11 @@ jobs:
         env:
           HEAD_SHA: ${{ inputs.head }}
         run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-      - name: Install test dependencies
-        run: |
-          python3 -I -m venv "$RUNNER_TEMP/test-env"
-          "$RUNNER_TEMP/test-env/bin/python" -I -m pip install 'PyYAML>=6.0.2,<7' 'packaging>=21.3' 'tomli>=2.0; python_version < "3.11"' 'sqlglot==29.0.1' 'PyJWT[crypto]>=2.10.1,<3' 'tree-sitter==0.25.2' 'tree-sitter-typescript==0.23.2'
-      - name: Test
+      - name: Run project tests
         id: suite
-        run: |
-          "$RUNNER_TEMP/test-env/bin/python" -B - <<'PY'
-          import os, unittest
-          suite = unittest.defaultTestLoader.discover("tests")
-          outcome = unittest.TextTestRunner().run(suite)
-          total = outcome.testsRun
-          passed = max(0, total - sum(len(items) for items in (
-              outcome.failures, outcome.errors, outcome.skipped, outcome.expectedFailures, outcome.unexpectedSuccesses)))
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              print(f"counts={passed}/{total}", file=f)
-          raise SystemExit(0 if outcome.wasSuccessful() and total > 0 and passed == total else 1)
-          PY
+        shell: bash
+        run: |2
+          # PROJECT_TEST_SUITE
 
   report:
     needs: tests
@@ -66,4 +53,7 @@ jobs:
       - name: Require a completed suite
         env:
           RESULT: ${{ needs.tests.result }}
-        run: test "$RESULT" = success
+          COUNTS: ${{ needs.tests.outputs.counts }}
+        run: |
+          [[ "$RESULT" == success && "$COUNTS" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]]
+          [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]

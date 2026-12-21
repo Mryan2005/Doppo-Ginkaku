@@ -35,9 +35,9 @@ description: Software development from natural language or Framework commands. �
 
 ## 其他入口
 
-- `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按 [Framework Approvals](references/merge.md)。本地结果不能代替 GitHub App 的检查。开发者无权签发许可或代点确认。
+- `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按[目标项目的合并规则](../merge/SKILL.md)处理。未接入的项目沿用正常 GitHub 流程。开发者无权签发许可或代点确认。
 - `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[对照评估](references/eval.md)做两组配对或四组盲测，实测需求、回归与全会话 Token。两者不授权修改原项目。
-- `/init` 核对项目指令、运行测试、需求及发布规则，只补缺项。
+- `/init` 按[初始化](../init/SKILL.md)核对项目约定和测试入口，在目标项目按需接入个人或团队模式的 Framework Approvals。
 - `/wish` 逐轮维护[需求清单](references/intake.md)，检索本项目适用的推断提示，区分明确目标、推断建议和待确认项，交付愿望初稿。
 - `/design`、`/design review` 按清单[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
 - `/approve` 只记录明确批准的范围与修订。`/preview` 展示现有行为及限制。

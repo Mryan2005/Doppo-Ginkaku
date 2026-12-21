@@ -4,8 +4,8 @@
 
 ## 1. 准备目标分支
 
-- 用[团队规则](../../.github/framework/approvals.yml)或[个人模板](../../plugins/software-development-framework/skills/software-development-framework/assets/approvals/personal.yml)创建 `.github/framework/approvals.yml`。已有项目按自己的引导流程先落地配置，缺少配置不放行。
-- 把[工作流](../../.github/workflows/framework-tests.yml)放到默认分支和每个受保护的目标分支。样例适配本仓库的 Python unittest。其他项目替换依赖与测试步骤，保留文件名、`workflow_dispatch` 输入、`Framework tests` 任务及 `Framework result 通过数/总数` 汇总任务。测试失败时返回非零，空套件、跳过、报告缺失、作业失败均不能判通过。
+- 在需要接入的项目中运行 [`/init`](../../plugins/software-development-framework/skills/init/SKILL.md)。按[初始化说明](../../plugins/software-development-framework/skills/software-development-framework/references/merge.md#初始化目标项目)选择[团队](../../plugins/software-development-framework/skills/software-development-framework/assets/approvals/team.yml)或[个人](../../plugins/software-development-framework/skills/software-development-framework/assets/approvals/personal.yml)模式，生成 `.github/framework/approvals.yml`。Doppo-Ginkaku 源码库只分发模板。完成项目文件准备后，再在目标仓库启用独立服务和必要检查。
+- 核对目标项目的测试入口，把根据[工作流模板](../../plugins/software-development-framework/skills/software-development-framework/assets/approvals/framework-tests.yml.in)生成的 `.github/workflows/framework-tests.yml` 放到默认分支和每个受保护的目标分支。保留文件名、`workflow_dispatch` 输入、`Framework tests` 任务及 `Framework result 通过数/总数` 汇总任务。测试失败时返回非零，空套件、跳过、报告缺失、作业失败均不能判通过。
 - App 通过 [工作流调度 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) 从目标分支启动一次运行，核对返回的运行 ID、目标 SHA、工作流路径、首次运行、全部作业和结果。只在临时 GitHub 托管运行器检出 `refs/pull/N/head` 并核对输入 SHA。禁止向 PR 测试暴露私钥、模型密钥、生产数据、可写令牌或持久化检出凭据。不要在有权限的工作流中运行不可信代码。参见 [Actions 安全说明](https://docs.github.com/en/actions/reference/security/secure-use)。
 - 由维护者在目标分支准备 `.github/framework/requests/<PR号>.json`。可直接使用已批准的 Framework 候审包，或包含 `reviewed_packet` 的交接包。只向评审提供已确认条目、设计、覆盖映射和选定的上下文文件。以下为最小结构。
 

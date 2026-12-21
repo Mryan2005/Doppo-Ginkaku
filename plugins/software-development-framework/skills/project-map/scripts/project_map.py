@@ -77,6 +77,9 @@ def render(data, live=False, *, github=None, view="3d"):
     def asset(name):
         return (ASSETS / name).read_text(encoding="utf-8")
 
+    if "android" in data:
+        import pm_android
+        pm_android.validate(data)
     report = report_data(data)
     if github:
         report["sourceBase"] = github
@@ -84,7 +87,11 @@ def render(data, live=False, *, github=None, view="3d"):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace('data-map-view="3d"', f'data-map-view="{view}"', 1)
-    page = page.replace("/*STYLE*/", asset("style.css"))
+    styles = asset("style.css")
+    if "android" in data:
+        styles += "\n" + asset("android.css")
+        page = page.replace("/*UI*/", asset("android.js") + "\n/*UI*/")
+    page = page.replace("/*STYLE*/", styles)
     for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "SEARCH", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))

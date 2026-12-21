@@ -179,6 +179,8 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 /project-map 生成带业务流程图和「快速了解」导读的 HTML
 ```
 
+Android 模块采用[Android 项目架构地图标准](plugins/software-development-framework/skills/project-map/references/android-map.md)。Codex 核对页面、流程、数据与实现后整理地图。选择 L4 页面，在详情侧栏切换已有布局和语言、放大查看。L3 只展示业务流程。L2 集中展示 SQLite、JSON 和多语言资源。非界面的 Java/Kotlin 实现归 L1。预览使用本地静态材料，缺失时注明原因。
+
 在网页右上角切换 **3D 模型、2D 平面、依赖表**。默认打开 3D。输入 `/project-map 2d` 可直接从平面图开始，无需 WebGL。平面图按楼层和房间分组，支持拖动平移、滚轮缩放。点击对象才显示有方向的依赖线。切换视图时保留当前选择。
 
 直接生成使用源码中的静态证据，默认保存在项目外，与带讲解的默认导出分开。指定 `--output` 时写入选定位置。需要业务解释时，Codex 结合源码补充讲解。点顶部的 **快速了解** 打开独立子页面，选择问题查看简答、阅读路线和相关源码。只问调用方或影响范围时可以直接查证。
@@ -193,7 +195,7 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 
 自研包详情可切换查看各个类的用途、父类、属性和方法签名。点击成员或搜索 `类名.成员名` 展开用途说明。方法区分直接调用者和回调等函数引用，属性列出谁读取、写入或修改内容。点调用方可继续查看对应成员，点行号可在「相关代码」中定位。静态分析可能遗漏运行时才确定的调用。
 
-解析需要 Python 3.10+ 和 [项目地图依赖](plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt)。默认只读本地文件，明确选用公开发行版时可补充 PyPI 元数据。Java 仅用于补充显式 JPA 表映射，C/C++ 仅用于补充句柄接口。导出文件包含代码位置和表结构，分享前请核对内容。[使用方法及限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map)
+解析需要 Python 3.10+ 和 [项目地图依赖](plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt)。默认只读本地文件，明确选用公开发行版时可补充 PyPI 元数据。通用命令行扫描器对 Java 仅补充显式 JPA 表映射，C/C++ 仅用于补充句柄接口。导出文件包含代码位置和表结构，分享前请核对内容。[使用方法及限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map)
 
 ## 反馈
 

@@ -26,10 +26,13 @@ deps=$(mktemp -d)
 npm install --prefix "$deps" --ignore-scripts --no-fund --no-audit playwright@1.56.1
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-viewer.cjs
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-reading.cjs
+NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-android.cjs
 ```
 
 `test-viewer.cjs` 先在示例项目中直接运行 `html`，离线打开生成的文件，核对三维视图、搜索、快速了解和依赖表。另验证 2D 直接打开、视图切换、无 WebGL 浏览、依赖线、缩放平移和重新导出的初始视图。再对带讲解的导出检查常驻搜索栏、按类型浏览、同名结果、接口与处理函数、类成员、嵌套函数源码、流程步骤、表字段和依赖版本。搜索阶段单独核对无外部请求，再用本地模拟 API 验证调试功能。
 
 `test-reading.cjs` 生成 1,201 个 Python 文件，覆盖 1,200 个类、一个依赖大量模块的入口和被上百处调用的方法。检查「快速了解」子页面的直接访问、刷新、前进后退、重新导出、地图状态恢复和源码跳转，也覆盖分组、列表翻页、源码跨页定位和缺少 WebGL 的情况。另用独立项目核对函数引用、跨文件调用、同一入口的多条路径、候选测试分页和源码跳转。输出的 `bytes` 是不同命令返回的 UTF-8 数据量，无法据此推算扫描时长或完整会话的 token。
+
+按[Android 项目架构地图标准](../../plugins/software-development-framework/skills/project-map/references/android-map.md)，`test-android.cjs` 用合成数据验证 L4 直达和刷新、离线图片、布局与语言切换、放大返回、窄屏和楼层筛选。Python 测试另外核对分层和缺少预览的原因。样例不含真实项目数据。
 
 查看器使用已入库的 `three.min.js`，安装插件和生成网页无需 npm。更新 Three.js 或修改导出列表时运行 `tools/project-map/build.sh`，复核 MIT 许可声明及生成文件，然后重新跑交互测试。

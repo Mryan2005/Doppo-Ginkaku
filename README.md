@@ -14,7 +14,7 @@ Framework 按任务提取相关入口、依赖和测试，把每条需求从原�
 | [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
 | [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 独立重跑，用 `/eval` 比较原生、pstack 适配版、当前和上一版 Framework。 |
 | [项目开发经验](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Experience) | 复用九类项目经验，追溯实际结果，停用过期记录。 |
-| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 按业务问题读懂大型 Python 项目，沿流程图追到接口、类、表和源码位置。 |
+| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 用 `/project-map` 直接生成单文件离线 HTML，搜索接口、类、表和源码位置。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
 | [语句手册](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Statement-Reference) | 按语句查阅写法、示例与检查规则，包括 P/V 操作和 SQL 增删改查。 |
@@ -119,7 +119,15 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 
 ### 查看已有项目的架构
 
-刚接手一个代码量很大的 Python 项目时，用 [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md) 或 Framework 的 `/project-map` 从业务问题开始。点地图顶部的 **快速了解** 打开独立子页面。先看项目用途，再选问题查看简答、阅读顺序和每一步的理由。点「在地图中查看」聚焦相关对象，或点文件和行号定位源码。也可以只问某个函数由谁调用。修改前可沿调用位置反查相关 API 和候选测试，逐步核对文件与行号。
+在项目会话输入 **`/project-map`** 或 **`/project-map html`**，Codex 就会扫描当前项目，直接返回可打开的 `project-map.html` 链接。也可以使用 [`$project-map html`](plugins/software-development-framework/skills/project-map/SKILL.md)。网页内嵌查看器和数据，双击即可离线浏览，无需启动服务。
+
+```text
+/project-map
+/project-map html --output docs/项目地图.html
+/project-map 生成带业务流程图和「快速了解」导读的 HTML
+```
+
+直接生成使用源码中的静态证据，默认保存在项目外，与带讲解的默认导出分开。指定 `--output` 时写入选定位置。需要业务解释时，Codex 结合源码补充讲解。点顶部的 **快速了解** 打开独立子页面，选择问题查看简答、阅读路线和相关源码。只问调用方或影响范围时可以直接查证。
 
 完整地图和「快速了解」共用一个离线 HTML。可在地址末尾加 `#quick-start` 直接进入导读，也支持只监听本机的实时预览。大项目先按功能房间汇总。`no-save` 只在回复里给出分析。
 

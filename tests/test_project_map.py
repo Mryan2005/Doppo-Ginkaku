@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -513,6 +514,79 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
         self.assertNotEqual(tag, updated)
         self.assertIn(b"stdlib:sqlite3", payload)
         self.assertIn(b'"live":false', get(path + "export")[2])
+
+    def test_direct_html_uses_current_project_and_refreshes_only_its_own_map(self):
+        source = self.save("app.py", "import sqlite3\nraise RuntimeError('must not execute')\n")
+        home = self.root.parent / "codex"
+        env = {**os.environ, "CODEX_HOME": str(home)}
+
+        def generate(*args):
+            result = subprocess.check_output([sys.executable, "-B", SCRIPTS / "project_map.py", *args],
+                                             env=env, cwd=self.root, text=True)
+            target = Path(result.strip())
+            self.assertTrue(target.is_absolute() and target.is_file())
+            return target
+
+        direct = generate()
+        self.assertEqual(direct.name, "project-map.html")
+        self.assertTrue(direct.is_relative_to(home))
+        page = direct.read_text(encoding="utf-8")
+        self.assertIn('"live":false', page)
+        self.assertIn('"id":"stdlib:sqlite3"', page)
+        self.assertNotIn("<script src=", page)
+        self.assertEqual([p for p in home.rglob("*") if p.is_file()], [direct])
+        self.assertEqual([source], list(self.root.iterdir()))
+
+        notes = self.root.parent / "notes.json"
+        entry = self.nodes()["local:app"]
+        notes.write_text(json.dumps([dict(id=entry["id"], stamp=entry["stamp"], what="entry", role="old role")]))
+        saved = generate("--project", self.root, "--notes", notes, "export")
+        self.assertNotEqual(saved, direct)
+        original = saved.read_bytes()
+        self.assertIn(b"old role", original)
+        source.write_text("import pathlib\n")
+        self.assertEqual(generate("--project", self.root, "html"), direct)
+        self.assertIn('"id":"stdlib:pathlib"', direct.read_text(encoding="utf-8"))
+        self.assertNotIn('"id":"stdlib:sqlite3"', direct.read_text(encoding="utf-8"))
+        self.assertEqual(saved.read_bytes(), original)
+        self.assertEqual(generate("--project", self.root), direct)
+
+    def test_standalone_map_does_not_need_a_sibling_skill_or_write_to_an_embedded_home(self):
+        self.save("module.py", "import os\n")
+        isolated = self.root.parent / "skills" / "project-map"
+        shutil.copytree(SCRIPTS.parent, isolated)
+        args = [sys.executable, "-B", isolated / "scripts/project_map.py", "html"]
+        env = {**os.environ, "CODEX_HOME": str(self.root / ".codex")}
+        blocked = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("--output", blocked.stderr)
+        self.assertFalse(Path(env["CODEX_HOME"]).exists())
+        home = self.root.parent / "config"
+        env["CODEX_HOME"] = str(home)
+        target = Path(subprocess.check_output(args, cwd=self.root, env=env, text=True).strip())
+        self.assertTrue(target.is_relative_to(home) and target.is_file())
+
+    def test_direct_html_respects_explicit_output_and_rejects_unsafe_destinations(self):
+        self.save("api.py", "import json\n")
+        folder = self.root.parent / "我的地图 folder"
+        custom = folder / "项目地图.html"
+        args = [sys.executable, "-B", SCRIPTS / "project_map.py", "html", "--output"]
+        env = {**os.environ, "CODEX_HOME": str(self.root.parent / "state")}
+        path = subprocess.check_output([*args, custom], env=env, cwd=self.root, text=True).strip()
+        self.assertEqual(Path(path), custom)
+        self.assertIn('"id":"stdlib:json"', custom.read_text(encoding="utf-8"))
+        link = folder / "link.html"
+        link.symlink_to(custom)
+        existing = folder / "other.html"
+        existing.write_text("my personal page")
+        for destination in (existing, link, folder / "map.txt"):
+            failed = subprocess.run([*args, destination], env=env, cwd=self.root, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse(failed.stdout)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(existing.read_text(), "my personal page")
+        self.assertFalse((folder / "map.txt").exists())
+        self.assertFalse(Path(env["CODEX_HOME"]).exists())
 
     def test_scan_is_read_only_and_default_export_is_outside_project(self):
         self.save("app.py", "import os")

@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -32,5 +32,6 @@ description: Software development from natural language or Framework commands. �
 - `/design`、`/design review` 按清单[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
 - `/approve` 只记录明确批准的范围与修订。`/preview` 展示现有行为及限制。
 - `/status`、`/resume`、`/version`（含 `plan`、`goal`）、`/release` 见[进度与版本](references/project.md)。
-- `/project-map`、`$project-map` 见[项目地图](../project-map/SKILL.md)。`/theme`、`$theme-design` 见[主题设计](../theme-design/SKILL.md)。查看、更正、停用或清除[项目经验](references/experience-records.md)时区分项目和类别。
+- `/project-map`、`/project-map html` 和 `$project-map` 默认按[项目地图](../project-map/SKILL.md)直接创建当前项目的单文件离线 HTML，返回可点击的文件链接。仅查询、`no-save` 或其他阶段内部检索时不生成网页。
+- `/theme`、`$theme-design` 见[主题设计](../theme-design/SKILL.md)。查看、更正、停用或清除[项目经验](references/experience-records.md)时区分项目和类别。
 - 报告SoftwareDevelopmentFramework插件问题或建议时按[反馈说明](references/feedback.md)生成脱敏草稿，交给用户提交。

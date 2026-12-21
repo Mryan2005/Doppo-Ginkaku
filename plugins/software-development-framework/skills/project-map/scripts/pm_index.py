@@ -81,12 +81,16 @@ def extract(file, raw, units, measure):
     return row, tree
 
 
+def map_directory(root):
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+    key = sha256(os.fsencode(root.resolve())).hexdigest()
+    return home / "software-development-framework" / "maps" / key
+
+
 def index_path(root):
     if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
         raise ValueError("isolated sessions must use a fresh scan without --index")
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
-    key = sha256(os.fsencode(root)).hexdigest()
-    path = home / "software-development-framework" / "maps" / key / "context.json"
+    path = map_directory(root) / "context.json"
     if path.resolve().is_relative_to(root) or path.is_symlink():
         raise ValueError("keep the local map index outside the project; omit --index for a read-only scan")
     return path

@@ -17,7 +17,7 @@ try:
     from pm_search import FIELDS, GROUPS
     from pm_context import add_context, change_context
     from pm_workspace import manifest
-    from pm_index import SourceIndex
+    from pm_index import SourceIndex, map_directory
     from pm_quality import add_quality, quality_report
 except ModuleNotFoundError as exc:
     if exc.name == "packaging":
@@ -162,31 +162,41 @@ def make_server(snapshot, port=0):
     return httpd, f"http://127.0.0.1:{httpd.server_port}{token}"
 
 
-def default_output(project):
-    sys.path.insert(0, str(ASSETS.parents[1] / "software-development-framework" / "scripts"))
-    from project_state import project_directory
-    return project_directory(project, "maps") / "project-map.html"
+def default_output(project, *, direct=False):
+    directory = map_directory(project)
+    # A fast snapshot must not replace a map with hand-authored flows and explanations.
+    return (directory / "direct" if direct else directory) / "project-map.html"
 
 
 def export(snapshot, output, *, github=None):
     if output.suffix.lower() != ".html":
         raise ValueError("output must be an .html file")
+    if output.is_symlink() or (output.exists() and not output.is_file()):
+        raise ValueError("choose a regular HTML file, not a link or directory")
+    if output.exists():
+        with output.open("rb") as current:
+            if b'name="generator" content="Framework Project Map"' not in current.read(512):
+                raise ValueError("choose a different path to preserve the existing HTML file")
     page = render(snapshot.data, github=github)
-    if output.exists() and 'name="generator" content="Framework Project Map"' not in output.read_text(encoding="utf-8")[:512]:
-        raise ValueError("choose a different path to preserve the existing HTML file")
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", encoding="utf-8", dir=output.parent, delete=False) as tmp:
-        tmp.write(page)
-    Path(tmp.name).replace(output)
+        path = Path(tmp.name)
+        try:
+            tmp.write(page)
+            tmp.close()
+            path.replace(output)
+        finally:
+            path.unlink(missing_ok=True)
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--project", required=True, type=Path)
+    cli = argparse.ArgumentParser(description=__doc__,
+                                  epilog="Run without arguments to create an offline HTML map of the current directory.")
+    cli.add_argument("--project", type=Path, help="project root (defaults to the current directory for html)")
     cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
                      help="allow metadata lookup only for this exact public release; repeatable")
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
-    actions = cli.add_subparsers(dest="command", required=True)
+    actions = cli.add_subparsers(dest="command", help="default: html")
     add_context(actions)
     add_quality(actions)
     check = actions.add_parser("check", help="check explanation coverage and report conflicts")
@@ -205,15 +215,20 @@ def main():
     explain = actions.add_parser("explain", help="emit compact evidence for Codex to explain")
     explain.add_argument("--start", type=int, default=0)
     explain.add_argument("--limit", type=int, default=20)
-    save = actions.add_parser("export")
-    save.add_argument("--output", type=Path)
+    save = actions.add_parser("html", aliases=["export"], help="create a self-contained offline map and print its path")
+    save.add_argument("--output", type=Path, metavar="PATH.html", help="choose the HTML file instead of local Codex storage")
     save.add_argument("--github", type=github_source, metavar="OWNER/REPO@SHA",
                       help="link source locations to an explicitly verified GitHub commit (no lookup)")
     serve = actions.add_parser("serve")
     serve.add_argument("--port", type=int, default=0)
     for action in (save, serve):
         action.add_argument("--open", action="store_true")
+    cli.set_defaults(command="html", output=None, github=None, open=False)
     args = cli.parse_args()
+    if args.project is None:
+        if args.command != "html":
+            cli.error("--project is required for this command")
+        args.project = Path.cwd()
     if args.command == "read" and (args.id is not None or args.impact is not None) and args.kind:
         read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
@@ -267,11 +282,16 @@ def main():
                     webbrowser.open(url)
                 server.serve_forever()
         else:
-            output = args.output or default_output(root)
+            if args.output:
+                output = args.output.expanduser().absolute()
+            else:
+                output = default_output(root, direct=args.command == "html" and not args.notes).absolute()
+                if output.resolve().is_relative_to(root):
+                    raise ValueError("Codex storage is inside the project; choose an explicit --output PATH.html")
             export(snapshot, output, github=args.github)
-            print(output.absolute())
+            print(output)
             if args.open:
-                webbrowser.open(output.absolute().as_uri())
+                webbrowser.open(output.as_uri())
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError) as exc:

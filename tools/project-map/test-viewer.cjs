@@ -75,6 +75,9 @@ class Loader:
         book.pages.append("private-entry")
 `);
   }
+  const direct=execFileSync(process.env.PYTHON||"python3",["-B",cli,"html","--output","direct map.html"],
+    {cwd:root,encoding:"utf8"}).trim();
+  assert.equal(direct,path.join(root,"direct map.html"));
   const scan=JSON.parse(execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"scan"]));
   const book=scan.nodes.find(n=>n.id==="local:book");
   const notes=path.join(root,"classes.json");
@@ -96,7 +99,28 @@ class Loader:
     execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
     return pathToFileURL(out).href;
   }
-  return {url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
+  return {direct:pathToFileURL(direct).href,url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
+}
+
+async function exerciseDirect(browser,url){
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const problems=[];
+  page.on("pageerror",e=>problems.push(e.message));
+  page.on("request",req=>{if(!req.url().startsWith("file:"))problems.push(req.url())});
+  page.setDefaultTimeout(6000);
+  await page.goto(url);
+  await page.locator("#viewport canvas").waitFor();
+  assert.equal(await page.locator("#mode").textContent(),"离线快照");
+  await page.locator("#query").fill("add_note");
+  await page.locator('[data-result="api"]').click();
+  assert.equal(await page.locator("#details h1").textContent(),"POST /notes/<key>");
+  await page.locator("#quick-link").click();
+  await page.locator("#quick-view .quick-preview").waitFor();
+  await page.locator("#map-link").click();
+  await page.locator("#table").click();
+  await page.locator('#list [data-pick="table:notes"]').waitFor();
+  assert.deepEqual(problems,[]);
+  await page.close();
 }
 
 async function exerciseSearch(browser,url){
@@ -425,9 +449,10 @@ async function exercise(browser,{url,offline}){
     await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+    await exerciseDirect(browser,url.direct);
     await exerciseSearch(browser,url.url);
     await exercise(browser,url);
-    console.log("Project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("Direct offline HTML, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

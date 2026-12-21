@@ -16,6 +16,7 @@ from pm_quality import inspect_python
 from pm_references import References, function_contracts
 from pm_sources import index_sources, read_imports, resolve_module
 from pm_tables import python_tables, sql_records
+from pm_transfers import ObjectReferences
 
 
 def dependencies(file, imports, units):
@@ -49,7 +50,7 @@ def callers(changed, reverse):
 
 def extract(file, raw, units, measure):
     """Collect file-local contracts once. All cross-file uses are resolved in a second pass."""
-    row = dict(sha=sha256(raw).hexdigest(), lines=len(raw.splitlines()), warnings=[], tables=[],
+    row = dict(sha=sha256(raw).hexdigest(), lines=len(raw.splitlines()), warnings=[], tables=[], ormFields={},
                imports=[], deps=[], classes=[], functions=[], symbols=[], api=[], handles=[], sites=[])
     tree = None
 
@@ -73,7 +74,8 @@ def extract(file, raw, units, measure):
                     for method, path, line in routes(fn):
                         row["api"].append([fn.lineno, dict(contract(fn, path), method=method, registered=line)])
             row["handles"] = list(python_receivers(tree))
-            row["tables"] = list(python_tables(tree, file, warn, raw.decode("utf-8", errors="replace")))
+            row["tables"] = list(python_tables(tree, file, warn, raw.decode("utf-8", errors="replace"),
+                                               row["ormFields"]))
     except (SyntaxError, UnicodeError, ValueError, RecursionError) as exc:
         row["incomplete"] = True
         warn(file, getattr(exc, "lineno", 0) or 0,
@@ -182,6 +184,8 @@ class SourceIndex:
         else:
             try:
                 References(file, self.units, definitions, row["sites"]).visit(tree)
+                if definitions.classes:
+                    ObjectReferences(file, self.units, definitions, row).visit(tree)
             except RecursionError:
                 row["warnings"].append([0, "语法树嵌套过深，部分引用未能识别"])
 

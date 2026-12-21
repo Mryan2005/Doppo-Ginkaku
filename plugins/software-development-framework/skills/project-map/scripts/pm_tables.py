@@ -86,7 +86,8 @@ def sql_records(body, line, end_line=None):
         yield name, ACTION[op], at, columns, related, ddl
 
 
-def orm_column(key, call):
+def orm_column(key, call, fields=None):
+    attribute = key
     args = list(call.args)
     if args and isinstance(args[0], ast.Constant):
         if isinstance(args[0].value, str) and re.fullmatch(ID, args[0].value):
@@ -101,6 +102,8 @@ def orm_column(key, call):
         sizes = [getattr(arg, "value", None) for arg in expr.args]
         if all(type(size) is int for size in sizes):
             sql += "(" + ", ".join(map(str, sizes)) + ")"
+    if fields is not None and attribute and not sql.startswith("/*"):
+        fields[attribute] = sql
     opts = {kw.arg: getattr(kw.value, "value", None) for kw in call.keywords}
     for k, value, text in (("primary_key", True, "PRIMARY KEY"), ("nullable", False, "NOT NULL"),
                            ("unique", True, "UNIQUE")):
@@ -109,7 +112,7 @@ def orm_column(key, call):
     return key + " " + sql
 
 
-def python_tables(tree, file, warn, source=""):
+def python_tables(tree, file, warn, source="", orm_fields=None):
     examples = set()
     lines = source.splitlines()
     for part in ast.walk(tree):
@@ -128,7 +131,7 @@ def python_tables(tree, file, warn, source=""):
             if re.match(r"\s*(IF\s+NOT\s+EXISTS|SELECT|(?:CREATE|DROP|ALTER)\s+TABLE|UPDATE(?=\s+[\w.\[\]]+\s+SET\b)|DELETE\s+FROM|INSERT\s+INTO)\s+", item.value, re.I):
                 yield from sql_records(item.value, item.lineno, item.end_lineno)
         if isinstance(item, ast.ClassDef):
-            name, columns = "", []
+            name, columns, fields = "", [], {}
             for statement in item.body:
                 if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
                     continue
@@ -139,8 +142,10 @@ def python_tables(tree, file, warn, source=""):
                 if isinstance(statement.value, ast.Call):
                     method = statement.value.func
                     if getattr(method, "id", getattr(method, "attr", "")) in ("Column", "mapped_column"):
-                        columns.append(orm_column(key, statement.value))
+                        columns.append(orm_column(key, statement.value, fields))
             if isinstance(name, str) and re.fullmatch(NAME, name):
+                if orm_fields is not None:
+                    orm_fields[str(item.lineno)] = fields
                 yield name, "ORM 映射", item.lineno, columns, []
         if (isinstance(item, ast.Call) and len(item.args) > 1
                 and re.match(r"^(insert|load|write)_\w+_from_\w+$", getattr(item.func, "attr", ""))

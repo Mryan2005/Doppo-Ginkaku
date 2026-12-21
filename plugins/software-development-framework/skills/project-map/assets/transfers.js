@@ -1,0 +1,277 @@
+/* Follow a single object type across API and function boundaries, independently of dependencies. */
+function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
+  const menu=document.getElementById("node-menu"),dialog=document.getElementById("transfer-dialog");
+  const stage=document.getElementById("stage"),tip=document.getElementById("tip");
+  const pageSize=3, adjacency=new Map(), objects=new Map(), related=new Map();
+  let nodes,kinds,origin,anchor,gesture,lanes,page,active,siteIndex,schema,graph;
+  const endpoint=(id,fn)=>JSON.stringify([id,fn||""]);
+  const title=p=>p.fn?p.fn+"()":p.node.name;
+
+  function index(data,byId){
+    close();
+    nodes=byId;kinds=data.kinds;
+    adjacency.clear();objects.clear();related.clear();
+    const owners=new Map(),tables=new Map();
+    for(const n of nodes.values()){
+      if(n.kind==="local")for(const file of n.files||[])owners.set(file,n.id);
+      if(n.kind==="table")tables.set(n.name.toLowerCase(),n.id);
+    }
+    for(const obj of data.transferObjects||[]){
+      objects.set(obj.id,{...obj,points:new Map()});
+      for(const id of [owners.get(obj.file),tables.get(obj.table?.toLowerCase())]){
+        if(!id)continue;
+        if(!related.has(id))related.set(id,new Set());
+        related.get(id).add(obj.id);
+      }
+    }
+    for(const site of data.transfers||[]){
+      const obj=objects.get(site.objectId);
+      if(!obj||!nodes.has(site.source)||!nodes.has(site.target))continue;
+      const ends=[[site.source,site.fromFunction],[site.target,site.toFunction]];
+      const points=ends.map(([id,fn])=>{
+        const key=endpoint(id,fn);
+        if(!obj.points.has(key))obj.points.set(key,{node:nodes.get(id),fn,links:[new Map(),new Map()]});
+        return obj.points.get(key);
+      });
+      const [from,to]=points;
+      if(!from.links[1].has(to)){
+        const edge={from,to,items:[]};
+        from.links[1].set(to,edge);to.links[0].set(from,edge);
+      }
+      from.links[1].get(to).items.push(site);
+      for(const id of new Set([site.source,site.target])){
+        if(!adjacency.has(id))adjacency.set(id,[]);
+        adjacency.get(id).push(site);
+      }
+    }
+  }
+  const sites=id=>adjacency.get(id)||[];
+  function dismiss(restore=false){
+    if(menu.hidden)return;
+    menu.hidden=true;
+    if(restore)anchor?.focus({preventScroll:true});
+  }
+  function close(){
+    dismiss();
+    gesture=null;
+    if(dialog.open)dialog.close();
+  }
+  function popup(id,x,y,target){
+    if(!nodes.has(id))return;
+    closePop();tip.hidden=true;
+    origin=id;anchor=target;
+    menu.innerHTML=`<strong>${esc(nodes.get(id).name)}</strong>
+      <button role="menuitem" data-action="transfer">${icon("transfer")}数据传输</button>
+      <button role="menuitem" data-action="detail">${icon("info")}查看详情</button>`;
+    menu.hidden=false;
+    menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+"px";
+    menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+"px";
+    menu.querySelector("button").focus({preventScroll:true});
+  }
+
+  // OrbitControls uses the right button for panning. Some browsers send contextmenu
+  // before pointerup, so defer the canvas menu until a stationary release.
+  document.addEventListener("pointerdown",e=>{
+    if(!menu.contains(e.target))dismiss();
+    gesture=null;
+    if(e.button===2&&e.target.matches("#viewport canvas")){
+      const id=boxAt(e);
+      if(id)gesture={id,x:e.clientX,y:e.clientY,pointer:e.pointerId};
+    }
+  },true);
+  const moved=e=>Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>5;
+  document.addEventListener("pointermove",e=>{
+    if(gesture&&e.pointerId===gesture.pointer&&moved(e))gesture=null;
+  },true);
+  document.addEventListener("pointercancel",()=>{gesture=null});
+  document.addEventListener("pointerup",e=>{
+    if(!gesture||e.pointerId!==gesture.pointer)return;
+    if(e.button===2&&!moved(e))popup(gesture.id,e.clientX,e.clientY,e.target);
+    gesture=null;
+  },true);
+  stage.addEventListener("contextmenu",e=>{
+    if(e.target.matches("#viewport canvas")){e.preventDefault();return}
+    const b=e.target.closest("#plan [data-node],#list [data-pick]");
+    if(!b)return;
+    e.preventDefault();
+    const r=b.getBoundingClientRect();
+    popup(b.dataset.node||b.dataset.pick,e.clientX||r.left,e.clientY||r.bottom,b);
+  });
+  window.addEventListener("resize",()=>dismiss());
+  window.addEventListener("blur",()=>{gesture=null;dismiss()});
+  document.addEventListener("wheel",()=>dismiss(),{passive:true});
+  menu.addEventListener("click",e=>{
+    const button=e.target.closest("button");
+    if(!button)return;
+    dismiss(true);
+    if(button.dataset.action==="transfer")open(origin);
+    else locate(origin);
+  });
+  menu.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){e.preventDefault();dismiss(true)}
+    if(e.key==="Tab")dismiss();
+    if(["ArrowDown","ArrowUp"].includes(e.key)){
+      e.preventDefault();
+      [...menu.querySelectorAll("button")].find(b=>b!==document.activeElement)?.focus();
+    }
+  });
+
+  function choices(id){
+    const ids=new Set(sites(id).map(s=>s.objectId));
+    for(const key of related.get(id)||[])if(objects.get(key).points.size)ids.add(key);
+    return [...ids].map(key=>objects.get(key));
+  }
+  // Split at forks and joins. Keep a same-type round trip as separate forward and return paths.
+  function paths(obj){
+    const points=[...obj.points.values()];
+    const connected=new Set(points.filter(p=>p.node.id===origin));
+    if(!connected.size)return routes(points); // A class declaration or table mapping.
+    for(const p of connected){
+      for(const links of p.links)for(const peer of links.keys())connected.add(peer);
+    }
+    return routes([...connected]);
+  }
+  function routes(points){
+    const continuation=(p,other,side)=>{
+      const links=p.links[side];
+      if(links.size-Number(links.has(other))!==1)return null;
+      for(const [peer,edge] of links)if(peer!==other)return edge;
+    };
+    const next=edge=>{
+      const out=continuation(edge.to,edge.from,1);
+      return out&&continuation(out.from,out.to,0)===edge?out:null;
+    };
+    const seen=new Set(),rows=[];
+    function trace(edge){
+      const row=[];
+      while(edge&&!seen.has(edge)){
+        seen.add(edge);row.push(edge);
+        edge=next(edge);
+      }
+      if(row.length)rows.push(row);
+    }
+    for(const p of points)for(const edge of p.links[1].values()){
+      const before=continuation(p,edge.to,0);
+      if(!before||next(before)!==edge)trace(edge);
+    }
+    for(const p of points)for(const edge of p.links[1].values())trace(edge);
+    return rows;
+  }
+  function choose(obj){
+    schema=obj;lanes=paths(obj);page=0;
+    const atOrigin=edge=>[edge.from,edge.to].some(p=>p.node.id===origin);
+    const first=lanes.findIndex(row=>row.some(atOrigin));
+    if(first>0)lanes.unshift(...lanes.splice(first,1));
+    active=lanes[0].find(atOrigin)||lanes[0][0];siteIndex=0;
+    draw();
+  }
+  function open(id){
+    if(!nodes.has(id))return;
+    origin=id;graph=choices(id);
+    if(graph.length)choose(graph[0]);
+    else dialog.innerHTML=header()+`<div class="tx-empty"><strong>${esc(nodes.get(id).name)}</strong> 暂无可核实的对象传输。
+      需要带字段的对象定义和具体传递位置。仅有导入、普通参数或表关系时不会绘制路径。</div>`;
+    dialog.showModal();
+  }
+  function header(){
+    return `<div class="tx-header row">
+      ${icon("transfer")}<h2>数据传输</h2><span>静态分析</span><span class="grow"></span>
+      <button data-close aria-label="关闭数据传输" autofocus>${icon("close")}</button></div>`;
+  }
+  function chooser(){
+    const names=new Set(),duplicates=new Set();
+    for(const o of graph){if(names.has(o.name))duplicates.add(o.name);names.add(o.name)}
+    const opts=graph.map((o,i)=>`<button data-object="${i}" aria-pressed="${o===schema}" title="${esc(o.file)}:${o.line}">
+      ${esc(o.name)}${duplicates.has(o.name)?` · ${esc(o.file)}:${o.line}`:""}</button>`);
+    return `<div class="tx-picker row"><b>传输对象 · ${graph.length}</b><div class="tx-choices row">${opts.join("")}</div></div>`;
+  }
+  function card(p){
+    const n=p.node,client=n.room==="前端调用";
+    const role=client?"前端":p.fn?"处理函数":kinds[n.kind];
+    const glyph=client?"interface":({table:"database",api:"interface",flow:"flow"})[n.kind]||"cube";
+    return `<button class="tx-point ${origin===n.id?"tx-origin":""}" data-locate="${esc(n.id)}"
+      title="${esc(title(p))} · 在地图中定位 ${esc(n.name)}" style="--tone:${tones[n.kind]}">
+      <span>${icon(glyph)}${esc(role)}</span><strong>${esc(title(p))}</strong>
+      <small>${esc(p.fn?n.name:n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
+  }
+  function lane(edges,i){
+    return `<div class="tx-path row">${card(edges[0].from)}${edges.map((edge,j)=>{
+      const label=edge.items[0].label;
+      return `<button class="tx-arrow" data-row="${i}" data-edge="${j}" aria-pressed="${active===edge}"
+        aria-label="${esc(title(edge.from))} → ${esc(title(edge.to))} · ${esc(label)}">
+        <span>${esc(label)}</span><svg viewBox="0 0 46 16" aria-hidden="true">
+          <path d="M2 8H43m-7-6 7 6-7 6"/></svg></button>${card(edge.to)}`;
+    }).join("")}</div>`;
+  }
+  function pager(key,index,total){
+    if(total<=1)return "";
+    const what=key==="sites"?"条依据":"页";
+    return `<div class="tx-pager">
+      <button data-turn="${key}" data-by="-1" aria-label="上一${what}" ${index?"":"disabled"}>${icon("left")}</button>
+      ${index+1} / ${total}
+      <button data-turn="${key}" data-by="1" aria-label="下一${what}" ${index+1<total?"":"disabled"}>${icon("right")}</button>
+    </div>`;
+  }
+  function evidence(){
+    const site=active.items[siteIndex];
+    const {from,to}=active;
+    return `<div class="tx-bottom">
+      <div class="tx-schema">
+        <div class="row"><b>${esc(schema.name)}</b><small>${schema.fields.length} 个字段</small>
+          ${schema.table?`<span title="映射表">${icon("database")}${esc(schema.table)}</span>`:""}</div>
+        <div class="tx-fields">${schema.fields.map(f=>`<div><code>${esc(f.name)}</code><code>${esc(f.type)}</code></div>`).join("")}</div>
+        <small>${esc(schema.file)}:${schema.line}</small>
+      </div>
+      <div class="tx-evidence">
+        <div class="row"><b>传输依据</b>${pager("sites",siteIndex,active.items.length)}</div>
+        <div class="tx-direction"><span>${esc(title(from))}</span>${icon("arrow")}
+          <span>${esc(title(to))}</span><b>${esc(site.label)}</b></div>
+        <div class="tx-detail">${esc(site.detail)}</div>
+        <button class="tx-site" data-site>${icon("file")}<span>${esc(site.file)}:${site.line}</span>${icon("right")}</button>
+      </div></div>`;
+  }
+  function draw(){
+    const visible=lanes.slice(page*pageSize,(page+1)*pageSize);
+    dialog.innerHTML=header()+chooser()+`<div class="tx-board">
+      <div class="tx-label row"><b>传输路径</b><span>点击箭头查看依据，点击节点在地图中定位</span><span class="grow"></span>
+        ${pager("paths",page,Math.ceil(lanes.length/pageSize))}</div>
+      <div class="tx-lanes">${visible.map(lane).join("")}</div>
+      </div><div class="tx-panel">${evidence()}</div>`;
+    for(const selector of ['[data-object][aria-pressed="true"]','.tx-arrow[aria-pressed="true"]']){
+      const el=dialog.querySelector(selector);
+      if(el)el.parentElement.scrollLeft=el.offsetLeft-el.parentElement.clientWidth/2+el.offsetWidth/2;
+    }
+  }
+  dialog.addEventListener("click",e=>{
+    const button=e.target.closest("button");
+    if(!button){
+      const r=dialog.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
+      return;
+    }
+    const d=button.dataset;
+    if("close" in d){close();return}
+    if("locate" in d||"site" in d){
+      const site=active.items[siteIndex];
+      const owner=[site.source,site.target].find(id=>nodes.get(id).files?.includes(site.file));
+      close();locate(d.locate||owner||site.source,"site" in d?site:null);return;
+    }
+    if("edge" in d){
+      dialog.querySelector('.tx-arrow[aria-pressed="true"]').setAttribute("aria-pressed","false");
+      button.setAttribute("aria-pressed","true");
+      active=lanes[page*pageSize+Number(d.row)][d.edge];siteIndex=0;
+      dialog.querySelector(".tx-panel").innerHTML=evidence();return;
+    }
+    if("object" in d)choose(graph[d.object]);
+    if(d.turn==="paths"){
+      page+=Number(d.by);active=lanes[page*pageSize][0];siteIndex=0;draw();
+    }
+    if(d.turn==="sites"){
+      siteIndex+=Number(d.by);dialog.querySelector(".tx-panel").innerHTML=evidence();
+    }
+    const next="turn" in d?dialog.querySelector(`[data-turn="${d.turn}"][data-by="${d.by}"]:enabled`):
+      dialog.querySelector('[data-object][aria-pressed="true"]');
+    (next||dialog.querySelector('.tx-arrow[aria-pressed="true"]')).focus({preventScroll:true});
+  });
+  return {index,sites,open,dismiss,close};
+}

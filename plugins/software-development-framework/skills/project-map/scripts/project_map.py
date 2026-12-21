@@ -38,6 +38,8 @@ def report_data(data):
         report["nodes"] = [dict(n, innerFunctions=inner[n["id"]]) if n["id"] in inner else n
                            for n in data["nodes"]]
     report["searchSpec"] = dict(groups=GROUPS, fields=FIELDS)
+    for key in ("transferObjects", "transfers"):
+        report[key] = data["architecture"].get(key, [])
     return report
 
 
@@ -92,7 +94,8 @@ def render(data, live=False, *, github=None, view="3d"):
         styles += "\n" + asset("android.css")
         page = page.replace("/*UI*/", asset("android.js") + "\n/*UI*/")
     page = page.replace("/*STYLE*/", styles)
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "SEARCH", "UI"):
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "INSPECTOR", "LOCATIONS", "CLASSES",
+                "FLOW", "READING", "IMPACT", "SEARCH", "TRANSFERS", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)

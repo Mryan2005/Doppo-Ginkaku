@@ -8,6 +8,7 @@ from pm_references import Definitions
 from pm_sources import NATIVE, SOURCES
 from pm_tables import format_ddl
 from pm_java import java_models
+from pm_transfers import transfer_data
 
 
 def inspect_architecture(root, files, index, nodes, edges, digests, warn):
@@ -133,7 +134,8 @@ def inspect_architecture(root, files, index, nodes, edges, digests, warn):
         else:
             n["ddlType"] = "结构不完整 · 仅供核对"
     stamp = sha256(json.dumps(["receivers-v1", digests], sort_keys=True).encode()).hexdigest()[:16]
-    return dict(stamp=stamp, symbols=symbols, lines=counts)
+    objects, transfers = transfer_data(index, definitions, nodes)
+    return dict(stamp=stamp, symbols=symbols, lines=counts, transferObjects=objects, transfers=transfers)
 
 
 def chart_steps(steps, lines):

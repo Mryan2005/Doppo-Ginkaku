@@ -1,6 +1,6 @@
 /* Derive navigable locations from the same evidence as the model, without embedding source. */
 function createLocations(esc,icon){
-  function collect(n,links,byId,symbol){
+  function collect(n,links,byId,symbol,transfers=[]){
     const files=new Map();
     function add(site,role){
       if(!site.file)return;
@@ -66,6 +66,7 @@ function createLocations(esc,icon){
         case "dependency": break; // Version records belong in the evidence tab.
       }
     }
+    for(const site of transfers)add(site,"数据传输 · "+site.label);
     for(const file of n.files||[])if(!files.has(file))add({file},"项目文件");
     return result();
   }

@@ -11,7 +11,8 @@ from pm_reading import add_guide
 from pm_index import SourceIndex
 from pm_impact import mark_entries
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
-from pm_sources import NATIVE, OTHER, SOURCES, inventory, resolve
+from pm_sources import CLIENTS, NATIVE, OTHER, SOURCES, inventory, resolve
+from pm_clients import link_clients
 
 FRAMEWORKS = {"flask", "scrapy", "django", "fastapi", "tornado", "starlette", "twisted",
               "pyqt5", "pyqt6", "pyside2", "pyside6", "pyramid", "sanic", "streamlit",
@@ -40,7 +41,7 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None):
         name = Path(file).name
         if name in OTHER:
             warn(file, 0, "仅提取 JPA 表映射，未分析 Java 包依赖" if name == "pom.xml" else f"已识别 {OTHER[name]}，未分析非 Python 依赖")
-        elif (not file.endswith(SOURCES) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
+        elif (not file.endswith(SOURCES + CLIENTS) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
             manifests.append(file)
     catalog, aliases, links = read_catalog(root, manifests, allowed, {} if cache is None else cache, warn)
 
@@ -134,6 +135,7 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None):
                 seen.add(identity)
                 edges.append(edge)
     architecture = inspect_architecture(root, files, index, nodes, edges, digests, warn)
+    link_clients(root, files, nodes, architecture, definitions, digests, warn)
     mark_entries(nodes.values())
     outgoing = defaultdict(list)
     incoming = defaultdict(list)
@@ -189,7 +191,9 @@ def explain_inputs(data):
 def annotate(data, notes):
     if isinstance(notes, dict):
         from pm_arch import add_business
+        from pm_transfer_notes import add_transfers
         add_business(data, notes)
+        add_transfers(data, notes)
         add_guide(data, notes)
         notes = notes.get("notes", [])
     if not isinstance(notes, list):

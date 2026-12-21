@@ -56,11 +56,11 @@ function createModel(host, onPick, onLevel, onRoom) {
   }
   new ResizeObserver(size).observe(host);
 
-  function hit(evt) {
+  function hit(evt,boxesOnly=false) {
     const r=host.getBoundingClientRect();
     probe.set((evt.clientX-r.left)/r.width*2-1,1-(evt.clientY-r.top)/r.height*2);
     cutter.setFromCamera(probe,camera);
-    const found=cutter.intersectObjects([...pickBoxes,...arrows,...doors],false)[0];
+    const found=cutter.intersectObjects(boxesOnly?pickBoxes:[...pickBoxes,...arrows,...doors],false)[0];
     if(!found)return null;
     return found.object.isInstancedMesh?found.object.userData.items[found.instanceId]:found.object.userData;
   }
@@ -298,5 +298,9 @@ function createModel(host, onPick, onLevel, onRoom) {
     if(fit || !bounds || autoFrame)reset();else size();
     bounds=w;schedule();
   }
-  return {update,reset,resize:size,zoom(f){autoFrame=false;camera.zoom=Math.max(.18,Math.min(15,camera.zoom*f));camera.updateProjectionMatrix();schedule()}};
+  function nodeAt(evt){
+    const box=ready&&hit(evt,true);
+    return box&&!box.room?box.id:null;
+  }
+  return {update,reset,nodeAt,resize:size,zoom(f){autoFrame=false;camera.zoom=Math.max(.18,Math.min(15,camera.zoom*f));camera.updateProjectionMatrix();schedule()}};
 }

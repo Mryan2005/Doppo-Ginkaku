@@ -1,0 +1,75 @@
+"""Validate additional, source-backed object paths for curated maps (including Android)."""
+from pathlib import PurePosixPath
+
+KINDS = {"request": "请求", "response": "响应", "argument": "传参", "return": "返回",
+         "read": "读取", "write": "写入"}
+
+
+def record(item, required, optional=()):
+    if not isinstance(item, dict) or item.keys() - set(required) - set(optional):
+        raise ValueError("unexpected object transfer property")
+    for key in set(required) | item.keys():
+        if key in ("fields", "line"):
+            continue
+        value = item.get(key)
+        if not isinstance(value, str) or (not value.strip() and key in required):
+            raise ValueError("missing object transfer property: " + key)
+    return dict(item)
+
+
+def location(item, lines):
+    file, line = item["file"], item.get("line")
+    path = PurePosixPath(file)
+    if (path.is_absolute() or ".." in path.parts or "\\" in file or path.as_posix() != file
+            or type(line) is not int or not 0 < line <= lines.get(file, 0)):
+        raise ValueError("object transfers require a project file and valid source line")
+
+
+def checked_site(raw, lines, known, nodes):
+    row = record(raw, ("source", "target", "objectId", "file", "line", "kind"),
+                 ("fromFunction", "toFunction", "detail"))
+    location(row, lines)
+    if (row["objectId"] not in known or row["source"] not in nodes or row["target"] not in nodes
+            or row["kind"] not in KINDS):
+        raise ValueError("unknown object, node or transfer kind")
+    a, b = row.setdefault("fromFunction", "").strip(), row.setdefault("toFunction", "").strip()
+    if row["source"] == row["target"] and (not a or not b or a == b):
+        raise ValueError("same-box transfer needs two distinct functions")
+    row["label"] = KINDS[row["kind"]]
+    row.setdefault("detail", "依据源码标注")
+    return row
+
+
+def checked_schema(schema, lines, known):
+    obj = record(schema, ("id", "name", "fields", "file", "line"), ("table",))
+    location(obj, lines)
+    fields = obj.get("fields")
+    if not isinstance(fields, list) or not fields or obj["id"] in known:
+        raise ValueError("each object needs a unique ID and nonempty fields")
+    names = {record(f, ("name", "type"))["name"] for f in fields}
+    if len(names) != len(fields):
+        raise ValueError("duplicate object field")
+    return obj
+
+
+def add_transfers(data, notes):
+    if "transferObjects" not in notes and "transfers" not in notes:
+        return
+    arch = data["architecture"]
+    if notes.get("architecture") != arch["stamp"]:
+        data["warnings"].append(dict(file="AI", line=0, message="源码已变，已停用旧的对象传输标注"))
+        return
+    schemas = notes.get("transferObjects", [])
+    sites = notes.get("transfers", [])
+    if not isinstance(schemas, list) or not isinstance(sites, list):
+        raise ValueError("transferObjects and transfers must be arrays")
+    known = {o["id"] for o in arch.get("transferObjects", [])}
+    nodes = {n["id"] for n in data["nodes"]}
+    objects = []
+    for schema in schemas:
+        obj = checked_schema(schema, arch["lines"], known)
+        objects.append(obj)
+        known.add(obj["id"])
+    rows = [checked_site(raw, arch["lines"], known, nodes) for raw in sites]
+    arch.setdefault("transferObjects", []).extend(objects)
+    arch.setdefault("transfers", []).extend(rows)

@@ -27,7 +27,10 @@ npm install --prefix "$deps" --ignore-scripts --no-fund --no-audit playwright@1.
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-viewer.cjs
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-reading.cjs
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-android.cjs
+NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-transfers.cjs
 ```
+
+`test-transfers.cjs` 验证词典收藏请求与响应、同箱函数、字段、映射表、源码跳转和右键平移。运行 `python3 -B tests/test_project_map_clients.py > /tmp/dictionary-map.html` 可生成离线示例。
 
 `test-viewer.cjs` 先在示例项目中直接运行 `html`，离线打开生成的文件，核对三维视图、搜索、快速了解和依赖表。另验证 2D 直接打开、视图切换、无 WebGL 浏览、依赖线、缩放平移和重新导出的初始视图。再对带讲解的导出检查常驻搜索栏、按类型浏览、同名结果、接口与处理函数、类成员、嵌套函数源码、流程步骤、表字段和依赖版本。搜索阶段单独核对无外部请求，再用本地模拟 API 验证调试功能。
 

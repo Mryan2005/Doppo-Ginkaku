@@ -9,6 +9,7 @@ SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", "build", "dist", "
         "target", ".next", ".nuxt", ".gradle", "coverage", ".turbo"}
 NATIVE = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx")
 SOURCES = (".py", ".java", ".sql", *NATIVE)
+CLIENTS = (".js", ".jsx", ".mjs", ".ts", ".tsx")
 MANIFESTS = {"pyproject.toml", "uv.lock", "poetry.lock", "setup.py"}
 OTHER = {"package.json": "JS / TS", "pom.xml": "Java"}
 
@@ -18,7 +19,7 @@ def inventory(root):
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder) / d).is_symlink())
         for name in files:
-            if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES)
+            if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES + CLIENTS)
                     or (name.startswith("requirements") and name.endswith(".txt"))):
                 add_file(root, Path(folder) / name, result)
         for env in (".venv", "venv"):

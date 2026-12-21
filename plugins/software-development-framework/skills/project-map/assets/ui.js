@@ -13,6 +13,7 @@ const paths={
   book:"M12 6C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 2Zm0 0v14",
   interface:"M9 7l-5 5 5 5M15 7l5 5-5 5M14 3l-4 18",
   flow:"M8 2h8v5H8z M2 17h8v5H2z M14 17h8v5h-8z M12 7v5M6 17v-5h12v5",
+  transfer:"M3 7h17l-4-4m5 14H4l4 4",
   plan:"M3 3h18v18H3z M3 11h8V3 M15 11h6 M11 15v6",
   database:"M3 6c0-5 18-5 18 0S3 11 3 6Zm0 0v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0",
   cube:"M12 2 22 7v10l-10 5L2 17V7Z M2 7l10 5 10-5M12 12v10M7 4.5l10 5",
@@ -46,6 +47,13 @@ const android=initial.data.android?createAndroidPreview():null;
 const searchPanel=createProjectSearch(esc,icon,summary,!!android);
 const pickObject=(id,edge)=>select(id,edge,true);
 const plan=createPlan($("plan"),esc,icon,tones,pickObject);
+const transfers=createTransfers({
+  esc,icon,tones,closePop,boxAt:e=>model?.nodeAt(e),
+  locate(id,site){
+    select(id);
+    if(site)jumpSite(site.file+":"+site.line);
+  }
+});
 let classFocus={},memberTargets,impactView;
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>ordered;
@@ -61,6 +69,7 @@ function index(){
   closePop();trail=null;slice=null;back=[];
   ordered=data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
   byId=new Map(data.nodes.map(n=>[n.id,n]));
+  transfers.index(data,byId);
   impactView=createImpactView(byId,esc,icon);
   if(classFocus.symbolId&&!impactView.symbols.has(classFocus.symbolId))classFocus={};
   memberTargets=new Map();
@@ -128,7 +137,7 @@ function tabs(n,page=0,position){
   const sources=uniq([...link.used,...link.deps].filter(e=>e.kind==="import").map(at));
   const evidence=n.evidence||[],files=n.files||[];
   const symbol=impactView.symbols.get(classFocus.symbolId);
-  const code=locations.collect(n,link,byId,symbol);
+  const code=locations.collect(n,link,byId,symbol,transfers.sites(n.id));
   const sections=symbol?[["code","相关代码",code.count]]:[["used","被引用",uniq(link.used.map(e=>e.source)).length],
     ["deps","依赖",uniq(link.deps.map(e=>e.target)).length],["refs","依据",sources.length+n.declarations.length+files.length+evidence.length],
     ["code","相关代码",code.count]];
@@ -236,7 +245,9 @@ function overview(){
 }
 function inspect(keepScroll=false){
   const panel=$("details"),aside=panel.parentElement;
-  const heading=`<div class="headline row"><button data-back title="返回">${icon("left")} 返回</button><span class="grow"></span><button data-home title="关闭详情">${icon("close")}</button></div>`;
+  const heading=`<div class="headline row"><button data-back title="返回">${icon("left")} 返回</button><span class="grow"></span>
+    ${selected&&view==="package"?`<button data-transfers>${icon("transfer")}数据传输</button>`:""}
+    <button data-home title="关闭详情">${icon("close")}</button></div>`;
   let html="";
   if(view==="overview")html=overview();
   else if(view==="issues")html="<h1>依赖冲突</h1>"+conflicts.map(e=>evidence(e)).join("");
@@ -335,6 +346,7 @@ function chooseView(mode){
   render(true);
 }
 function render(fit=false){
+  transfers.dismiss();
   // A flat map or direct reading link never needs to initialize WebGL.
   if(projection==="3d"&&!model){
     try{model=createModel($("viewport"),pickObject,showLevels,enterRoom)}
@@ -362,7 +374,7 @@ function render(fit=false){
   }
   $("plan").hidden=!flat;
   $("list").hidden=spatial;
-  document.querySelector(".gesture").textContent=flat?"拖动平移 · 滚轮缩放 · 点击空白取消":"拖动旋转 · 滚轮缩放 · 右键平移";
+  document.querySelector(".gesture").textContent=flat?"拖动平移 · 右键查看数据传输":"右键拖动平移 · 右键查看数据传输";
   $("empty").hidden=!!visible.length;
   $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
   document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
@@ -428,6 +440,7 @@ document.addEventListener("click",evt=>{
   if(!evt.target.closest("#filter-pop,#filters,.search-wrap"))closePop();
   if(!b)return;
   const d=b.dataset;
+  if("transfers" in d){transfers.open(selected);return}
   if("read" in d){location.hash=reading.href(Number(d.read));return}
   if("startRead" in d||"stop" in d||"stopSite" in d){
     const stop=Number(d.stop??d.stopSite??0);
@@ -537,7 +550,7 @@ function syncPage(){
   const wasReading=quickIndex!=null;
   quickIndex=reading.question(location.hash,data.guide);
   const readingPage=quickIndex!=null;
-  if(readingPage)flowView.collapse();
+  if(readingPage){flowView.collapse();transfers.close()}
   map.hidden=$("quick-link").hidden=$("map-alerts").hidden=readingPage;
   quick.hidden=$("map-link").hidden=!readingPage;
   document.title=data.project+(readingPage?" · 快速了解":" · 项目架构");

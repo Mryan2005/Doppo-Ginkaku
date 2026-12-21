@@ -27,6 +27,14 @@ const path=require("node:path");
     };
     const chain=["addFavorite()","POST /api/favorites","submit()","validate()","save_favorite()"];
     const trace=()=>find(".tx-point strong").allTextContents();
+    const single=async id=>{
+      assert.equal(await find(".tx-single .tx-point").count(),1);
+      assert.equal(await find(".tx-origin").getAttribute("data-locate"),id);
+      assert.equal(await find(".tx-arrow,.tx-ports,.tx-site,.tx-empty").count(),0);
+      await find(".tx-point").press("Enter");
+      assert.ok(await find("#transfer-dialog").isVisible());
+      assert.equal(await find(".tx-locate").getAttribute("data-locate"),id);
+    };
     const api="api:api.py:6:POST",box=`[data-node="${api}"]`,card=`.tx-point[data-locate="${api}"]`;
     const debug=find("#api-dialog"),dialog=find("#transfer-dialog");
     const inDebug=find("#api-dialog [data-transfers]");
@@ -141,7 +149,7 @@ const path=require("node:path");
     assert.deepEqual(await trace(),chain.slice().reverse());
     await page.keyboard.press("Escape");
     await open('#list [data-pick="stdlib:dataclasses"]');
-    assert.match(await find(".tx-empty").innerText(),/暂无可核实/);
+    await single("stdlib:dataclasses");
     await page.keyboard.press("Escape");
     await page.goto(url);
     await page.reload();
@@ -282,7 +290,7 @@ const path=require("node:path");
       await page.keyboard.press("Escape");
     }
     await open('[data-node="flow:unrelated"]');
-    assert.match(await find(".tx-empty").innerText(),/暂无可核实/);
+    await single("flow:unrelated");
     await page.keyboard.press("Escape");
     await open('[data-node="flow:actual"]');
     await find(".tx-point").last().click();
@@ -368,10 +376,50 @@ const path=require("node:path");
     await find(`[data-node="${empty}"]`).click();
     assert.equal(await find("#debug").count(),0);
     await find("#details .api-actions [data-transfers]").click();
-    assert.match(await find(".tx-empty").innerText(),/ANY \/ping.*暂无可核实/);
-    assert.equal(await find(".tx-point,.tx-arrow,.tx-locate").count(),0);
+    await single(empty);
+    assert.deepEqual(await trace(),["ANY /ping"]);
     await page.keyboard.press("Escape");
     assert.equal(await chosen(),empty);
+    // A route key is a single value, not a DTO. The HTTP outcome never adds a reverse edge.
+    const deletion=JSON.parse(payload),data=deletion.data;
+    const route=data.nodes.find(n=>n.id===api),table=data.nodes.find(n=>n.id==="table:favorites");
+    route.name="DELETE /favorites/{id}";
+    Object.assign(route.api,{method:"DELETE",path:"/favorites/{id}",handler:"Controller.remove",
+      routeArgs:["id"],statuses:[204],output:[],fields:[]});
+    const removal=flow("remove",7,[api]);
+    removal.evidence[0].next=[{to:2,label:""}];
+    removal.evidence.push({file:"api.py",line:9,role:"done",title:"204",outcome:"success",next:[],links:[]});
+    data.nodes.push(removal,{...table,id:"table:unlinked",name:"unlinked",columns:["id INT PRIMARY KEY","tag VARCHAR(80)"],
+      evidence:[{file:"models.py",line:4,role:"映射"}]});
+    data.transferObjects=[{id:"key",name:"id",valueKind:"path",valueType:"int",file:"api.py",line:7}];
+    data.transfers=[
+      [api,removal.id,"","remove",7,"request","请求"],
+      [removal.id,"local:api","remove","remove",8,"argument","传参"],
+      ["local:api","local:service","remove","deleteById",12,"argument","传参"],
+      ["local:service",table.id,"deleteById","",13,"delete","删除"]
+    ].map(([source,target,fromFunction,toFunction,line,kind,label])=>({
+      objectId:"key",source,target,fromFunction,toFunction,file:"api.py",line,kind,label,flowId:removal.id,detail:"test"
+    }));
+    await page.route(url+"/delete",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(deletion)),contentType:"text/html; charset=utf-8"}));
+    await page.goto(url+"/delete");
+    await open(box);
+    assert.deepEqual(await trace(),[route.name,"remove()","remove()","deleteById()","favorites"]);
+    assert.equal(await find(".tx-path").count(),1);
+    assert.equal(await find(".tx-arrow").count(),4);
+    assert.deepEqual(await find(".tx-value code").allTextContents(),["id","int"]);
+    assert.match(await find(".tx-result").innerText(),/HTTP 204.*无响应体/s);
+    await find(".tx-point").nth(2).click();
+    assert.match(await find(".tx-direction").innerText(),/Controller\.remove\(\)/);
+    await find(".tx-point").last().click();
+    assert.equal(await find(".tx-direction b").innerText(),"删除");
+    await find(".tx-result .tx-source").click();
+    assert.equal(await find(".matched [data-copy-site]").getAttribute("data-copy-site"),"api.py:9");
+    await open('[data-node="table:unlinked"]');
+    await single("table:unlinked");
+    assert.equal(await find(".tx-result").count(),0);
+    assert.deepEqual(await find(".tx-columns code").allTextContents(),["id INT PRIMARY KEY","tag VARCHAR(80)"]);
+    await find(".tx-sources .tx-source").first().click();
+    assert.equal(await find(".matched [data-copy-site]").getAttribute("data-copy-site"),"models.py:4");
     assert.deepEqual(errors,[]);
     console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence, empty state, API launchers, draft and L1–L4 node details passed.");
   }finally{await browser.close()}

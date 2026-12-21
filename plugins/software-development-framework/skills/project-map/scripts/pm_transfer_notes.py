@@ -2,7 +2,8 @@
 from pathlib import PurePosixPath
 
 KINDS = {"request": "请求", "response": "响应", "argument": "传参", "return": "返回",
-         "read": "读取", "write": "写入"}
+         "read": "读取", "write": "写入", "delete": "删除", "view": "视图名"}
+VALUE_KINDS = {"path", "query", "parameter", "return", "view"}
 
 
 def record(item, required, optional=()):
@@ -34,6 +35,15 @@ def checked_site(raw, lines, known, nodes):
         raise ValueError("unknown object, node or transfer kind")
     if "flowId" in row and nodes.get(row["flowId"]) != "flow":
         raise ValueError("flowId must identify an existing business flow")
+    kind = row["kind"]
+    is_view = known[row["objectId"]].get("valueKind") == "view"
+    if kind == "delete" and nodes[row["target"]] != "table":
+        raise ValueError("delete must target a table")
+    if kind == "view" and (not is_view or nodes[row["source"]] not in ("local", "flow")
+                           or nodes[row["target"]] != "api"):
+        raise ValueError("view requires a view name from a handler to an API")
+    if is_view and kind != "view":
+        raise ValueError("a view name requires a view transfer")
     a, b = row.setdefault("fromFunction", "").strip(), row.setdefault("toFunction", "").strip()
     if row["source"] == row["target"] and (not a or not b or a == b):
         raise ValueError("same-box transfer needs two distinct functions")
@@ -43,11 +53,21 @@ def checked_site(raw, lines, known, nodes):
 
 
 def checked_schema(schema, lines, known):
-    obj = record(schema, ("id", "name", "fields", "file", "line"), ("table",))
+    base = ("id", "name", "file", "line")
+    if isinstance(schema, dict) and "valueKind" in schema:
+        obj = record(schema, (*base, "valueKind", "valueType"))
+        if obj["valueKind"] not in VALUE_KINDS:
+            raise ValueError("unknown transfer value kind")
+    else:
+        obj = record(schema, (*base, "fields"), ("table",))
     location(obj, lines)
+    if obj["id"] in known:
+        raise ValueError("duplicate transfer object ID")
+    if "valueKind" in obj:
+        return obj
     fields = obj.get("fields")
-    if not isinstance(fields, list) or not fields or obj["id"] in known:
-        raise ValueError("each object needs a unique ID and nonempty fields")
+    if not isinstance(fields, list) or not fields:
+        raise ValueError("each object needs nonempty fields")
     names = {record(f, ("name", "type"))["name"] for f in fields}
     if len(names) != len(fields):
         raise ValueError("duplicate object field")
@@ -65,13 +85,13 @@ def add_transfers(data, notes):
     sites = notes.get("transfers", [])
     if not isinstance(schemas, list) or not isinstance(sites, list):
         raise ValueError("transferObjects and transfers must be arrays")
-    known = {o["id"] for o in arch.get("transferObjects", [])}
+    known = {o["id"]: o for o in arch.get("transferObjects", [])}
     nodes = {n["id"]: n["kind"] for n in data["nodes"]}
     objects = []
     for schema in schemas:
         obj = checked_schema(schema, arch["lines"], known)
         objects.append(obj)
-        known.add(obj["id"])
+        known[obj["id"]] = obj
     rows = [checked_site(raw, arch["lines"], known, nodes) for raw in sites]
     arch.setdefault("transferObjects", []).extend(objects)
     arch.setdefault("transfers", []).extend(rows)

@@ -214,8 +214,9 @@ def parse_clients(root, clients, warn):
 
 def api_contracts(nodes, arch):
     contracts = defaultdict(set)
+    bodies = {obj["id"] for obj in arch.get("transferObjects", []) if obj.get("fields")}
     for site in arch.get("transfers", []):
-        if site["kind"] in ("request", "response"):
+        if site["objectId"] in bodies and site["kind"] in ("request", "response"):
             api = site["source" if site["kind"] == "request" else "target"]
             contracts[api, site["kind"]].add(site["objectId"])
     routes = defaultdict(list)

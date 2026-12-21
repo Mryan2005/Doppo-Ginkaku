@@ -110,6 +110,7 @@ class References(ast.NodeVisitor):
         self.sites = sites
         self.file, self.units, self.defs = file, units, definitions
         self.env, self.fields = {}, {}
+        self.argument_bindings = {}
         self.module_paths = defaultdict(set)
         self.scope, self.owner, self.caller = "", None, None
         self.seen = set()
@@ -232,7 +233,7 @@ class References(ast.NodeVisitor):
         positional = args.posonlyargs + args.args
         for arg in positional + args.kwonlyargs + [args.vararg, args.kwarg]:
             if arg:
-                annotation = self.annotated(arg.annotation)
+                annotation = self.argument_bindings.get(arg) or self.annotated(arg.annotation)
                 self.shadow(arg.arg)
                 self.env[arg.arg] = annotation
         if self.caller and positional and self.caller["kind"] not in ("static", "function"):

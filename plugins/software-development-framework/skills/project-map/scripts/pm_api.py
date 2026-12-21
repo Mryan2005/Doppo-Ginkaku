@@ -1,6 +1,7 @@
 """Read HTTP route declarations and request contracts without running the application."""
 import ast
 import re
+from collections import deque
 
 METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
@@ -32,11 +33,31 @@ def routes(fn):
                 yield method.upper(), path, dec.lineno
 
 
-def contract(fn, path):
+def explicit_statuses(call):
+    for kw in call.keywords:
+        code = literal(kw.value)
+        if kw.arg == "status_code" and type(code) is int and 100 <= code <= 599:
+            yield code
+
+
+def handler_nodes(fn):
+    """Only the route's own statements can define its response."""
+    pending = deque(fn.body)
+    while pending:
+        node = pending.popleft()
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            yield node
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def contract(fn, path, registered=None):
     statuses, body, required, query, headers, output = (set() for _ in range(6))
+    for dec in fn.decorator_list:
+        if isinstance(dec, ast.Call) and dec.lineno == registered:
+            statuses.update(explicit_statuses(dec))
     aliases = {"request.json"}
     types, dictionaries = {}, {}
-    for stmt in ast.walk(fn):
+    for stmt in handler_nodes(fn):
         if isinstance(stmt, ast.Assign):
             if isinstance(stmt.value, ast.Dict):
                 for target in stmt.targets:
@@ -44,7 +65,7 @@ def contract(fn, path):
             expr = stmt.value.func if isinstance(stmt.value, ast.Call) else stmt.value
             if dotted(expr) in ("request.get_json", "request.json"):
                 aliases.update(dotted(t) for t in stmt.targets if isinstance(t, ast.Name))
-    for item in ast.walk(fn):
+    for item in handler_nodes(fn):
         if isinstance(item, ast.Return):
             value = item.value
             if isinstance(value, ast.Tuple) and len(value.elts) > 1:
@@ -52,6 +73,8 @@ def contract(fn, path):
                 if isinstance(code, int) and 100 <= code <= 599:
                     statuses.add(code)
                 value = value.elts[0]
+            if isinstance(value, ast.Call) and dotted(value.func).split(".")[-1] in ("Response", "JSONResponse"):
+                statuses.update(explicit_statuses(value))
             if isinstance(value, ast.Call) and dotted(value.func).endswith("jsonify") and value.args:
                 value = value.args[0]
             if isinstance(value, (ast.Name, ast.Subscript)):

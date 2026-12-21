@@ -65,6 +65,7 @@ function transferIndex(data,nodes){
     }
   }
   for(const obj of objects.values()){
+    if(obj.valueKind)continue; // Declaring a parameter does not associate every method in its file.
     const owner=owners.get(obj.file),table=tables.get(obj.table?.toLowerCase());
     for(const stream of obj.streams.values()){
       if(owner)register(owner,stream,"对象定义");
@@ -81,7 +82,8 @@ function transferIndex(data,nodes){
   return {choices,sites:id=>adjacency.get(id)||[]};
 }
 
-function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
+function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
+  const details=createTransferDetails(esc,icon);
   const menu=document.getElementById("node-menu"),dialog=document.getElementById("transfer-dialog");
   const stage=document.getElementById("stage"),tip=document.getElementById("tip");
   const pageSize=3;
@@ -218,10 +220,26 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     origin=id;graph=lookup.choices(id);
     const n=nodes.get(id);
     if(graph.length)choose(graph[0]);
-    else dialog.innerHTML=header()+`<div class="tx-empty"><strong>${floor(n)} · ${esc(n.name)}</strong> 暂无可核实的对象传输。
-      ${esc(n.transferHint||"需要带字段的对象定义和具体传递位置。仅有导入、普通参数或表关系时不会绘制路径。")}</div>`;
+    else showDefinition(n);
     dialog.showModal();
+    dialog.scrollTop=0;
     revealSelection();
+  }
+  function showDefinition(n){
+    active=schema=choice=null;
+    const sources=details.sources(n,locationsFor(n));
+    dialog.innerHTML=header()+`<div class="tx-single">
+      <div class="tx-board">
+        <div class="tx-label row"><b>节点定义</b><span class="grow"></span>
+          <button class="tx-locate">${icon("pin")}在地图中定位</button></div>
+        <div class="tx-single-card">${card({node:n})}<div class="tx-intro"></div></div>
+      </div>${details.result(n.api)}
+      <div class="tx-bottom"><div class="tx-schema">${details.definition(n)}</div>
+        ${sources?`<div class="tx-evidence tx-sources">${sources}</div>`:""}</div></div>`;
+    const selected=dialog.querySelector(".tx-point");
+    markPoint(selected);
+    dialog.querySelector(".tx-intro").innerHTML=nodeDetails(selected)+
+      (n.transferHint?`<small>${esc(n.transferHint)}</small>`:"");
   }
   function header(){
     return `<div class="tx-header row">
@@ -232,14 +250,24 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     const names=new Set(),duplicates=new Set();
     for(const {obj:o} of graph){if(names.has(o.name))duplicates.add(o.name);names.add(o.name)}
     const opts=graph.map(({obj:o},i)=>`<button data-object="${i}" aria-pressed="${o===schema}" title="${esc(o.file)}:${o.line}">
-      ${esc(o.name)}${duplicates.has(o.name)?` · ${esc(o.file)}:${o.line}`:""}</button>`);
+      ${o.valueKind?details.kind(o)+" · ":""}${esc(o.name)}${duplicates.has(o.name)?` · ${esc(o.file)}:${o.line}`:""}</button>`);
     const showFlows=group.choices.some(c=>c.stream.flow);
     const flows=showFlows?group.choices.map((c,i)=>`<button data-flow="${i}" aria-pressed="${c===choice}">
       ${c.stream.flow?esc(c.stream.flow.name):"未标注业务"}</button>`):[];
     const source=nodes.get(origin);
-    return `<div class="tx-picker row"><b>传输对象 · ${graph.length}</b><div class="tx-choices row">${opts.join("")}</div></div>
+    return `<div class="tx-picker row"><b>${graph.some(g=>g.obj.valueKind)?"传输数据":"传输对象"} · ${graph.length}</b><div class="tx-choices row">${opts.join("")}</div></div>
       ${showFlows?`<div class="tx-picker row"><b>业务流程 · ${flows.length}</b><div class="tx-choices row">${flows.join("")}</div></div>`:""}
       ${choice.reason?`<div class="tx-related">${floor(source)} · ${esc(source.name)} 通过${choice.reason}关联，箭头仅表示已核实的传递。</div>`:""}`;
+  }
+  function owner(p){
+    const n=p.node;
+    // In a flow the controller and service may use the exact same method name.
+    if(n.kind==="flow"&&p.fn){
+      const handlers=new Set((n.evidence||[]).flatMap(step=>step.links||[])
+        .map(id=>nodes.get(id)?.api?.handler).filter(h=>h?.endsWith("."+p.fn)));
+      if(handlers.size===1)return [...handlers][0].slice(0,-p.fn.length-1);
+    }
+    return n.name;
   }
   function card(p){
     const n=p.node,client=n.room==="前端调用";
@@ -248,10 +276,10 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     const name=esc(title(p)).replaceAll("/","<wbr>/").replaceAll(".",".<wbr>")
       .replace(/([a-z0-9])([A-Z])/g,"$1<wbr>$2");
     return `<button class="tx-point" data-locate="${esc(n.id)}" aria-pressed="false"
-      aria-label="${floor(n)} ${esc(role)} · ${esc(title(p))} · 查看节点详情和传输依据"
+      aria-label="${floor(n)} ${esc(role)} · ${esc(title(p))} · 查看节点详情"
       title="${esc(title(p))} · 在下方查看详情" style="--tone:${tones[n.kind]}">
       <span><b class="tx-floor">${floor(n)}</b>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
-      <small>${esc(p.fn?n.name:n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
+      <small>${esc(p.fn?owner(p):n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
   }
   function lane(edges,i){
     return `<div class="tx-path row">${card(edges[0].from)}${edges.map((edge,j)=>{
@@ -273,13 +301,15 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   }
   function panel(){
     return `<div class="tx-bottom">
-      <div class="tx-schema">
-        <div class="row"><b>${esc(schema.name)}</b><small>${schema.fields.length} 个字段</small>
-          ${schema.table?`<span title="映射表">${icon("database")}${esc(schema.table)}</span>`:""}</div>
-        <div class="tx-fields">${schema.fields.map(f=>`<div><code>${esc(f.name)}</code><code>${esc(f.type)}</code></div>`).join("")}</div>
-        <small>${esc(schema.file)}:${schema.line}</small>
-      </div>
+      <div class="tx-schema">${details.contract(schema)}${schema.valueKind?'<div class="tx-target"></div>':""}</div>
       <div class="tx-evidence" aria-live="polite"></div></div>`;
+  }
+  function result(visible){
+    const apis=new Set();
+    for(const path of visible)for(const edge of path){
+      for(const p of [edge.from,edge.to])if(p.node.api)apis.add(p.node.api);
+    }
+    return apis.size===1?details.result([...apis][0],choice.stream.flow):"";
   }
   function transferSymbol(point){
     const {node,fn}=point;
@@ -292,10 +322,11 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   }
   function nodeDetails(card){
     if(!card)return "";
-    const before=card.previousElementSibling,after=card.nextElementSibling;
+    const before=card.previousElementSibling?.matches(".tx-arrow")&&card.previousElementSibling;
+    const after=card.nextElementSibling?.matches(".tx-arrow")&&card.nextElementSibling;
     const incoming=before&&edgeAt(before),outgoing=after&&edgeAt(after);
-    const point=incoming?.to||outgoing.from,n=point.node;
-    const context=[point.fn&&n.name,n.room,n.api?.handler&&"处理函数 "+n.api.handler+"()",
+    const point=incoming?.to||outgoing?.from||{node:nodes.get(origin)},n=point.node;
+    const context=[point.fn&&owner(point),n.room,n.api?.handler&&"处理函数 "+n.api.handler+"()",
       n.kind==="table"&&n.columns?.length&&n.columns.length+" 列"].filter(Boolean).join(" · ");
     const symbol=transferSymbol(point),signature=symbol?.signature;
     const purpose=symbol?.purpose||n.ai?.what||n.summary;
@@ -310,16 +341,22 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
         <strong>${esc(title(point))}</strong><small>${esc(context)}</small></div>
       ${signature&&signature!==symbol.name+"()"&&signature!==title(point)?`<code class="tx-signature">${esc(signature)}</code>`:""}
       ${purpose&&purpose!==n.name&&purpose!==title(point)?`<p>${moduleNote?"所属模块 · ":""}${esc(purpose)}</p>`:""}
-      <div class="tx-ports">${port(incoming,"传入",incoming?.from)}${port(outgoing,"传出",outgoing?.to)}</div>
+      ${incoming||outgoing?`<div class="tx-ports">${port(incoming,"传入",incoming?.from)}${port(outgoing,"传出",outgoing?.to)}</div>`:""}
     </section>`;
   }
   function evidence(){
     const site=active.items[siteIndex];
     const {from,to}=active;
-    dialog.querySelector(".tx-evidence").innerHTML=nodeDetails(dialog.querySelector(".tx-origin"))+
+    const selected=dialog.querySelector(".tx-origin");
+    if(schema.valueKind){
+      const table=nodes.get(selected?.dataset.locate);
+      dialog.querySelector(".tx-target").innerHTML=table?.kind==="table"?details.columns(table):"";
+    }
+    const endpoint=p=>p.fn&&title(from)===title(to)?owner(p)+"."+title(p):title(p);
+    dialog.querySelector(".tx-evidence").innerHTML=nodeDetails(selected)+
       `<div class="row"><b>传输依据</b>${pager("sites",siteIndex,active.items.length)}</div>
-        <div class="tx-direction"><span>${esc(title(from))}</span>${icon("arrow")}
-          <span>${esc(title(to))}</span><b>${esc(site.label)}</b></div>
+        <div class="tx-direction"><span>${esc(endpoint(from))}</span>${icon("arrow")}
+          <span>${esc(endpoint(to))}</span><b>${esc(site.label)}</b></div>
         <div class="tx-detail">${esc(site.detail)}</div>
         <button class="tx-site" data-site>${icon("file")}<span>${esc(site.file)}:${site.line}</span>${icon("right")}</button>`;
   }
@@ -331,7 +368,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
         <button class="tx-locate" hidden>${icon("pin")}在地图中定位</button>
         ${pager("paths",page,Math.ceil(lanes.length/pageSize))}</div>
       <div class="tx-lanes">${visible.map(lane).join("")}</div>
-      </div><div class="tx-panel">${panel()}</div>`;
+      </div>${result(visible)}<div class="tx-panel">${panel()}</div>`;
     const arrow=dialog.querySelector('.tx-arrow[aria-pressed="true"]');
     if(active.from.node.id===origin)markPoint(arrow.previousElementSibling);
     else if(active.to.node.id===origin)markPoint(arrow.nextElementSibling);
@@ -373,7 +410,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     pin.setAttribute("aria-label",pin.title);
     card.classList.add("tx-origin");
     card.setAttribute("aria-pressed","true");
-    const arrows=[card.previousElementSibling,card.nextElementSibling].filter(Boolean);
+    const arrows=[card.previousElementSibling,card.nextElementSibling].filter(el=>el?.matches(".tx-arrow"));
     for(const arrow of arrows)arrow.classList.add("tx-adjacent");
     return arrows;
   }
@@ -409,11 +446,19 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     }
     const d=button.dataset;
     if("close" in d){close();return}
-    if(button.matches(".tx-point")){selectPoint(button);revealDetails();return}
-    if("locate" in d||"site" in d){
+    if(button.matches(".tx-point")){
+      if(!graph.length)dialog.querySelector(".tx-bottom").scrollIntoView({block:"nearest"});
+      else{selectPoint(button);revealDetails()}
+      return;
+    }
+    if("file" in d){
+      close();locate(d.locate,{file:d.file,line:Number(d.line)});return;
+    }
+    if("locate" in d){close();locate(d.locate);return}
+    if("site" in d){
       const site=active.items[siteIndex];
       const owner=[site.source,site.target].find(id=>nodes.get(id).files?.includes(site.file));
-      close();locate(d.locate||owner||site.source,"site" in d?site:null);return;
+      close();locate(owner||site.source,site);return;
     }
     if("edge" in d){selectEdge(button);return}
     if("object" in d)choose(graph[d.object]);

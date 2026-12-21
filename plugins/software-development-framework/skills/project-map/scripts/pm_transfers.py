@@ -1,8 +1,9 @@
-"""Trace structured Python objects across route and function boundaries."""
+"""Trace structured Python objects and explicit route parameters across boundaries."""
 import ast
 from collections import Counter, defaultdict, deque
 
-from pm_api import dotted
+from pm_api import dotted, literal
+from pm_classes import typename
 from pm_references import References
 from pm_transfer_notes import KINDS
 
@@ -12,18 +13,47 @@ def dependency(expr):
     return isinstance(expr, ast.Call) and dotted(expr.func).split(".")[-1] in ("Depends", "Security")
 
 
+def path_parameter(arg, default):
+    """Exclude parameters explicitly bound to other FastAPI sources."""
+    annotation = arg.annotation
+    markers = [default]
+    if (isinstance(annotation, ast.Subscript) and dotted(annotation.value).split(".")[-1] == "Annotated"
+            and isinstance(annotation.slice, ast.Tuple)):
+        markers.extend(annotation.slice.elts[1:])
+    for marker in markers:
+        if not isinstance(marker, ast.Call):
+            continue
+        kind = dotted(marker.func).split(".")[-1]
+        if kind in ("Depends", "Security", "Query", "Header", "Body", "Cookie", "Form", "File"):
+            return False
+        if kind == "Path" and any(kw.arg == "alias" and literal(kw.value) != arg.arg for kw in marker.keywords):
+            return False
+    return True
+
+
 class ObjectReferences(References):
     """Reuse the scanner's name bindings on the same AST, isolated from stamped references."""
 
     def __init__(self, file, units, definitions, row):
         super().__init__(file, units, definitions)
-        self.routes = {line for line, _ in row["api"]}
-        self.facts = row["objects"] = dict(inputs=[], calls=[], returns=[])
+        self.routes = defaultdict(set)
+        for line, api in row["api"]:
+            self.routes[line].update(api["routeArgs"])
+        self.facts = row["objects"] = dict(inputs=[], calls=[], returns=[], paths=[])
         self.declared = self.ignored = self.awaited = None
 
     def record(self, member, node, kind):
         # The ordinary References pass already attached member uses.
         pass
+
+    def visit_ExceptHandler(self, node):
+        # Exception and pattern captures store names as strings, without a Name(Store) node.
+        name = getattr(node, "name", None) or getattr(node, "rest", None)
+        if name:
+            self.shadow(name)
+        self.generic_visit(node)
+
+    visit_MatchAs = visit_MatchStar = visit_MatchMapping = visit_ExceptHandler
 
     def annotated(self, annotation):
         if isinstance(annotation, ast.Subscript):
@@ -65,9 +95,15 @@ class ObjectReferences(References):
             positional = args.posonlyargs + args.args
             defaults = [None] * (len(positional) - len(args.defaults)) + args.defaults
             for arg, default in zip(positional + args.kwonlyargs, defaults + args.kw_defaults):
+                if dependency(default) or arg.arg in ("self", "cls"):
+                    continue
                 binding = self.annotated(arg.annotation)
-                if binding and not dependency(default) and arg.arg not in ("self", "cls"):
+                if binding:
                     self.facts["inputs"].append([node.lineno, arg.lineno, binding[1], arg.arg])
+                elif arg.arg in self.routes[node.lineno] and path_parameter(arg, default):
+                    key = f"path:{self.file}:{node.lineno}:{arg.arg}"
+                    self.argument_bindings[arg] = ("path", key)
+                    self.facts["paths"].append([node.lineno, arg.lineno, key, arg.arg, typename(arg.annotation)])
         super().visit_FunctionDef(node)
         self.declared = old
 
@@ -88,7 +124,8 @@ class ObjectReferences(References):
                 return
             values = node.args + [kw.value for kw in node.keywords if kw.arg]
             args = [binding for expr in values if (binding := self.resolve(expr))
-                    and binding[0] in ("instance", "result")]
+                    and (binding[0] in ("instance", "result")
+                         or binding[0] == "path" and isinstance(expr, ast.Name))]
             if args or node is not self.ignored:
                 self.facts["calls"].append([self.caller["id"], dest[1], node.lineno, args, node is not self.ignored])
         self.generic_visit(node)
@@ -210,9 +247,21 @@ def route_transfers(file, row, endpoints, results, functions, handlers, routes):
                 yield key, endpoints[caller], (api, ""), "response", line, ""
 
 
+def path_inputs(file, paths, routes, handlers, endpoints, nodes, structured):
+    for at, line, key, name, typ in paths:
+        handler = endpoints.get(handlers.get((file, at)))
+        if not handler:
+            continue
+        for api in routes[file, at]:
+            if api not in structured and name in nodes[api]["api"]["routeArgs"]:
+                obj = dict(id=key, name=name, file=file, line=line,
+                           valueKind="path", valueType=typ or "未标注")
+                yield obj, api, handler
+
+
 def transfer_data(index, definitions, nodes):
     objects = schemas(index, definitions)
-    if not objects:
+    if not objects and not any(row.get("objects", {}).get("paths") for row in index.rows.values()):
         return [], []
     functions, endpoints, routes, handlers = boundaries(nodes)
     facts = [(file, row["objects"]) for file, row in index.rows.items() if "objects" in row]
@@ -235,8 +284,14 @@ def transfer_data(index, definitions, nodes):
                          detail=detail[:120], file=file, line=line))
 
     for file, row in facts:
+        structured = set()
         for key, a, b, kind, at, param in route_transfers(file, row, endpoints, results, functions, handlers, routes):
             add(key, a, b, kind, file, at, param)
+            if key in objects and a and b:
+                structured.add(a[0] if kind == "request" else b[0])
+        for obj, api, handler in path_inputs(file, row["paths"], routes, handlers, endpoints, nodes, structured):
+            objects[obj["id"]] = obj
+            add(obj["id"], (api, ""), handler, "request", file, obj["line"])
         for key, a, b, kind, at in call_transfers(row, endpoints, results):
             add(key, a, b, kind, file, at)
     return list(used.values()), rows

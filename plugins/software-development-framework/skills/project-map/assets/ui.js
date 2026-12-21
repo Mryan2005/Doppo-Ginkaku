@@ -53,10 +53,11 @@ const pickObject=(id,edge)=>select(id,edge,true);
 const plan=createPlan($("plan"),esc,icon,tones,pickObject);
 const transfers=createTransfers({
   esc,icon,tones,closePop,boxAt:e=>model?.nodeAt(e),
+  locationsFor:n=>locations.collect(n,links.get(n.id),byId),
   locate(id,site){
     inspector.close();
     select(id);
-    if(site)jumpSite(site.file+":"+site.line);
+    if(site)jumpSite(site.file+(site.line?":"+site.line:""));
   }
 });
 let classFocus={},memberTargets,impactView;

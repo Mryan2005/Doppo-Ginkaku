@@ -72,7 +72,7 @@ def extract(file, raw, units, measure):
                 if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     row["symbols"].append([file, fn.lineno, fn.name])
                     for method, path, line in routes(fn):
-                        row["api"].append([fn.lineno, dict(contract(fn, path), method=method, registered=line)])
+                        row["api"].append([fn.lineno, dict(contract(fn, path, line), method=method, registered=line)])
             row["handles"] = list(python_receivers(tree))
             row["tables"] = list(python_tables(tree, file, warn, raw.decode("utf-8", errors="replace"),
                                                row["ormFields"]))
@@ -184,7 +184,7 @@ class SourceIndex:
         else:
             try:
                 References(file, self.units, definitions, row["sites"]).visit(tree)
-                if definitions.classes:
+                if definitions.classes or any(api["routeArgs"] for _, api in row["api"]):
                     ObjectReferences(file, self.units, definitions, row).visit(tree)
             except RecursionError:
                 row["warnings"].append([0, "语法树嵌套过深，部分引用未能识别"])

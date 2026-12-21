@@ -189,9 +189,9 @@ Android 模块采用[Android 项目架构地图标准](plugins/software-developm
 
 选中 **L4 API** 后，点「API 调试」旁的「数据传输」即可查看当前接口的链路。调试窗口顶部也有同一入口，关闭传输图即可继续编辑。
 
-同一张表被多个业务流程使用时，可在已标注的流程之间切换。只有关联证据时，地图会说明关联来源。只传编号、返回纯文本或缺少对象传递证据时，打开面板会看到提示。
+只传编号的接口也可以沿路径追踪。例如 `DELETE /items/{id} → 控制器 → 服务 → 仓库 → 数据表`。路径下方单列有依据的返回结果，例如 `HTTP 204 · 无响应体`。同一张表参与多个业务流程时，可按流程切换。只有定义时，仍可打开节点卡片查看已有字段、约束和源码位置，图中不画未经证实的箭头。
 
-自动识别覆盖 Python 结构化对象，以及能与唯一接口契约匹配的 JS / TS `fetch` 和 `axios` 调用。[识别范围与人工标注](plugins/software-development-framework/skills/project-map/references/object-transfers.md)说明如何处理动态路由、Android 和其他技术栈。图上展示静态关系，不采集运行时数据。
+自动识别覆盖 Python 结构化对象、明确绑定的路径参数及其直接传参，以及能与唯一接口契约匹配的 JS / TS `fetch` 和 `axios` 调用。其他技术栈和数据库操作可通过[源码标注](plugins/software-development-framework/skills/project-map/references/object-transfers.md)补充。图上展示静态关系，不采集运行时数据。
 
 直接生成使用源码中的静态证据，默认保存在项目外，与带讲解的默认导出分开。指定 `--output` 时写入选定位置。需要业务解释时，Codex 结合源码补充讲解。点顶部的 **快速了解** 打开独立子页面，选择问题查看简答、阅读路线和相关源码。只问调用方或影响范围时可以直接查证。
 

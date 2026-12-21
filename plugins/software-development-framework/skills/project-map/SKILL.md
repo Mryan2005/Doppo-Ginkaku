@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Create an offline interactive 3D project map directly from source. 用于 /project-map、/project-map html、创建含 2D 和 3D 的离线项目地图，右键追踪实体和 DTO 从前端经 API 到后端函数的数据传输，按 Android 项目标准整理四层、SQLite、JSON、多语言资源和界面预览，查找 Python API、外部句柄、包、类、表和调用方，检索任务、回归和质量变化，生成流程图与导读。
+description: Create an offline interactive 3D project map directly from source. 用于 /project-map、/project-map html、创建单项目或多项目的 2D 和 3D 离线地图，点击查看跨项目关联箭头，右键追踪实体和 DTO 从前端经 API 到后端函数的数据传输，按 Android 项目标准整理四层、SQLite、JSON、多语言资源和界面预览，查找 Python API、外部句柄、包、类、表和调用方，检索任务、回归和质量变化，生成流程图与导读。
 ---
 
 # 项目地图
@@ -29,6 +29,16 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html
 
 这条命令一次扫描并内嵌数据和查看器。保留三维模型、搜索、源码位置和依赖表。按实际识别范围说明局限。没有业务讲解时只展示静态证据，不能臆造流程。直接生成后即可交付，跳过逐项解释、`check` 和 `serve`。网页可能含表结构和相对源码位置，默认只在本地交付。
 
+## 多项目地图
+
+用户指定多个项目、跨仓库调用或前后端分仓时，按[多项目关系](references/multiple-projects.md)为每个根目录重复传入 `--project`，在一张地图里保留项目归属。只扫描用户指定的项目。不要把几个目录拼成一个源码根，也不要用多个单项目 HTML 代替合图。
+
+```sh
+python3 -B "$MAP/scripts/project_map.py" --project "$WEB" --project "$API" --project "$LIB" html --view 2d
+```
+
+初始隐藏箭头。点概览的项目看它与其他项目之间的关联，点箱子只看该对象的直接关联。箭头从使用方指向被调用方。核对调用位置、目标和歧义，未确认的关系不连线。`no-save` 用相同项目组合执行 `read` 或 `scan`，不导出网页。
+
 ## 2D 和 3D 视图
 
 `/project-map 2d`、`$project-map 2d`、`/project-map html --view 2d` 或要求平面图时，在 `html`、`export` 或 `serve` 后加 `--view 2d`。`2d` 是视图参数，不能当作项目名或搜索词。已有网页只问怎样切换时说明点击「2D 平面」。未指定时保留 `3d` 默认值。`no-save` 仍优先。
@@ -49,7 +59,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html --view 2d
 
 L4 API 详情的「API 调试」旁和调试窗口顶部都能打开当前接口的「数据传输」。点 L1 至 L4 任一传输卡片，在原图高亮该节点，在下方核对用途、相邻传入与传出、字段和传输依据。同一节点出现多次时按点击的位置展示。点箭头查看单次传输，点「在地图中定位」返回对应箱子。关闭传输图会回到打开它的位置，保留调试草稿。
 
-在 2D 和 3D 的 L4 至 L1 各层右键箱子、右键依赖表名称或在详情中点「数据传输」。按数据实际流向把同一条路径画成 `A → B → C`，下方单列有依据的返回结果。除实体、DTO 和数据类外，还要核对单独传递的 ID、参数和返回值。逐段核实绑定、实参、读写或删除目标及源码位置。多个流程共用同一类型时，按[数据传输](references/object-transfers.md)用 `flowId` 区分路径。检查各层入口。仅有定义时展示独立节点卡片、已有字段和源码位置，不凭名称、依赖或表映射添加箭头。
+在 2D 和 3D 的 L4 至 L1 各层右键箱子、右键依赖表名称或在详情中点「数据传输」。接口主路径按请求顺序展示 `API → 处理函数 → 后续调用`，下方单列返回结果和真实数据流向。只使用当前版本能核实的调用，不补前端占位、缺失提示或其他分支的节点。除实体、DTO 和数据类外，还要核对单独传递的 ID、参数和返回值。逐段核实绑定、实参、读写或删除目标及源码位置。多个流程共用同一类型时，按[数据传输](references/object-transfers.md)用 `flowId` 区分路径。检查各层入口。仅有定义时展示独立节点卡片、已有字段和源码位置，不凭名称、依赖或表映射添加箭头。
 
 ## 软件体检
 

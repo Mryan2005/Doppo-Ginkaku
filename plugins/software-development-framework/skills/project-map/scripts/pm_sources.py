@@ -14,10 +14,11 @@ MANIFESTS = {"pyproject.toml", "uv.lock", "poetry.lock", "setup.py"}
 OTHER = {"package.json": "JS / TS", "pom.xml": "Java"}
 
 
-def inventory(root):
+def inventory(root, *, exclude=()):
     result = {}
     for folder, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder) / d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder) / d).is_symlink()
+                         and (not exclude or Path(folder) / d not in exclude))
         for name in files:
             if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES + CLIENTS)
                     or (name.startswith("requirements") and name.endswith(".txt"))):

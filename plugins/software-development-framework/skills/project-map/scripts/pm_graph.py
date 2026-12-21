@@ -24,7 +24,7 @@ KINDS = {"local": "自研包", "framework": "框架", "library": "第三方包",
          "api": "API", "handle": "接口句柄", "flow": "业务流程", "table": "数据表"}
 
 
-def graph(root, *, files=None, allowed=(), cache=None, index=None):
+def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True):
     root = Path(root).resolve()
     files = inventory(root) if files is None else files
     index = index or SourceIndex(root, files)
@@ -135,7 +135,8 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None):
                 seen.add(identity)
                 edges.append(edge)
     architecture = inspect_architecture(root, files, index, nodes, edges, digests, warn)
-    link_clients(root, files, nodes, architecture, definitions, digests, warn)
+    if browser:
+        link_clients(root, files, nodes, architecture, definitions, digests, warn)
     mark_entries(nodes.values())
     outgoing = defaultdict(list)
     incoming = defaultdict(list)

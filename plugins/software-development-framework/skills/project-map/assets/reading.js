@@ -100,6 +100,8 @@ function mapSlice(visible,inside,spatial,selected,links,page){
     const {used,deps}=links.get(selected);
     const ids=new Set([...used.map(e=>e.source),...deps.map(e=>e.target)]);
     rows=visible.filter(n=>n.id!==selected&&ids.has(n.id));
+    const remote=new Set([...used,...deps].filter(e=>e.crossProject).flatMap(e=>[e.source,e.target]));
+    if(remote.size)rows.sort((a,b)=>Number(remote.has(b.id))-Number(remote.has(a.id)));
     size=20;label="直接关联";mode="neighbors";anchor=null;
   }else if(spatial&&dense){
     const groups=new Map();

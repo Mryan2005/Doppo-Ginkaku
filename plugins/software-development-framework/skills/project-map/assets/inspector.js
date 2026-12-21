@@ -27,7 +27,7 @@ function createInspector(esc, at, icon) {
   }
   function apiInfo(n,nodes,handlerId){
     const a=n.api;
-    const methods=nodes.filter(m=>m.api?.path===a.path).map(m=>
+    const methods=nodes.filter(m=>m.projectId===n.projectId&&m.api?.path===a.path).map(m=>
       `<button class="tag ${m.id===n.id?"active":""}" data-pick="${esc(m.id)}">${esc(m.api.method)}</button>`);
     const fields=a.fields.map(f=>f+(a.required.includes(f)?" *":"")+(a.types?.[f]?" ("+a.types[f]+")":""));
     const rows=[["路径参数",a.routeArgs],["查询参数",a.query],["请求头",a.headers],["JSON 字段",fields],

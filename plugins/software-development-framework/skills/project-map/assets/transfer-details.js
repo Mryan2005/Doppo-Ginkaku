@@ -28,16 +28,17 @@ function createTransferDetails(esc,icon){
       data-line="${esc(site.line||0)}" title="${esc(position)}">${icon("file")}<span>${esc(label)}</span>${icon("right")}</button>`;
   }
   // HTTP outcomes are reported separately from data moving along the path.
-  function result(api,flow){
+  function result(api,flow,reply){
     if(!api)return "";
     const statuses=api.statuses||[],output=api.output||[];
     const successes=flow?.evidence?.filter(step=>step.outcome==="success")||[];
     const end=successes.length===1?successes[0]:null;
     const noBody=statuses.length===1&&[204,205,304].includes(Number(statuses[0]));
-    const detail=noBody?"无响应体":end?.role||(output.length?"响应字段 "+output.join("、"):"");
+    const detail=noBody?"无响应体":end?.role||(output.length?"响应字段 "+output.join("、"):reply?.name||"");
     if(!statuses.length&&!detail)return "";
+    const link=end?.file?source(flow.id,end,true):reply?.site?source(reply.site.source,reply.site,true):"";
     return `<div class="tx-result"><b>返回结果</b>${statuses.map(s=>`<code>HTTP ${esc(s)}</code>`).join("")}
-      <span>${esc(detail)}</span>${end?.file?source(flow.id,end,true):""}</div>`;
+      <span>${esc(detail)}</span>${link}</div>`;
   }
   function definition(n){
     if(n.columns?.length)return columns(n);

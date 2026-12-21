@@ -8,14 +8,14 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from experience_records import FIELDS, REWARD, check_record, constraints, label, labels, status
+from experience_records import FIELDS, TRAINING, check_record, label, status
+from inference_training import hints, rank_topic
+from jitrl import MAX_RESULTS, neighbors, query, rank, similarity
 from project_state import read_state, replace_state, state_path
 from review_io import digest, unique_keys
 
 
 MAX_RECORDS = 128
-NEIGHBORS = 8
-MAX_RESULTS = 3
 STAGES = {
     "wish": ("requirements", "tokens"),
     "design": ("design", "architecture", "requirements", "testing", "tokens"),
@@ -25,65 +25,6 @@ STAGES = {
     "test": ("testing", "requirements", "debugging", "tokens"),
     "performance": ("performance", "coding", "tokens"),
 }
-
-
-def query(request, *, ranking=False):
-    fields = {"tags", "context"}
-    allowed = fields | {"candidates"} if ranking else fields
-    if not isinstance(request, dict) or not fields <= request.keys() <= allowed:
-        raise ValueError("provide tags and context, with optional candidates only for rank")
-    return labels(request["tags"], "tags"), constraints(request["context"], "context")
-
-
-def similarity(tags, event):
-    previous = set(event["tags"])
-    return len(tags & previous) / len(tags | previous)
-
-
-def neighbors(history, tags, context, now):
-    """Filter eligibility before selecting the nearest observations, newest on ties."""
-    current = set(tags)
-    matches = []
-    for event in reversed(history):
-        if status(event, now) != "active" or not event["applies_to"].items() <= context.items():
-            continue
-        score = similarity(current, event)
-        if score >= 1 / 3:
-            matches.append((score, event))
-    matches.sort(key=lambda pair: -pair[0])
-    return [event for _, event in matches[:NEIGHBORS]]
-
-
-def mean_return(events):
-    return sum(REWARD[event["outcome"]] for event in events) / len(events) if events else 0
-
-
-def example(event):
-    return {k: v for k, v in event.items() if k not in ("tags", "choice")}
-
-
-def rank(history, request, *, now=None):
-    tags, context = query(request, ranking=True)
-    matches = neighbors(history, tags, context, now or datetime.now(timezone.utc))
-    baseline = mean_return(matches)
-    if "candidates" in request:
-        choices = labels(request["candidates"], "candidates")
-    else:
-        choices = list(dict.fromkeys(event["choice"] for event in matches))
-    results = []
-    for choice in choices:
-        observations = [item for item in matches if item["choice"] == choice]
-        # Keep one example of each sign, so conflicting evidence survives summarization.
-        examples = {}
-        for event in observations:
-            examples.setdefault(REWARD[event["outcome"]], example(event))
-        value = mean_return(observations)
-        results.append({
-            "choice": choice, "samples": len(observations), "value": value,
-            "advantage": value - baseline, "examples": list(examples.values()),
-        })
-    results.sort(key=lambda row: -row["advantage"])
-    return {"matches": len(matches), "baseline": baseline, "results": results[:MAX_RESULTS]}
 
 
 def load_history(path, scope):
@@ -100,7 +41,8 @@ def load_history(path, scope):
 
 
 def recall(path, stage, request, now):
-    """One observation per relevant scope. Do not compare rewards across scopes."""
+    """Return ordinary observations and separately scored, stage-specific decisions."""
+    scope_key = "train-" + stage
     tags, context = query(request)
     revisions, best = {}, []
     for scope in STAGES[stage]:
@@ -109,7 +51,13 @@ def recall(path, stage, request, now):
         if matches:
             best.append({"scope": scope, **matches[0]})
     best.sort(key=lambda item: -similarity(set(tags), item))
-    return {"revisions": revisions, "observations": best[:MAX_RESULTS]}
+    result = {"revisions": revisions, "observations": best[:MAX_RESULTS]}
+    if scope_key in TRAINING:
+        revision, records, _ = load_history(path, scope_key)
+        if revision:
+            result["training"] = hints(records, stage, tags, context, now)
+            revisions[scope_key] = revision
+    return result
 
 
 def id_digest(identifier):
@@ -131,6 +79,17 @@ def update(history, retired, args, now, data):
         if args.command == "forget" and id_digest(args.id) in retired:
             return history, retired - {id_digest(args.id)}
         raise ValueError("unknown feedback ID")
+
+    # Accept one correction covering several decisions as a single revision.
+    if args.scope in TRAINING and isinstance(data, list):
+        if not 1 <= len(data) <= 12:
+            raise ValueError("provide 1 to 12 training observations")
+        records = [check_record(item, args.scope) for item in data]
+        if len({r["id"] for r in records}) != len(records):
+            raise ValueError("duplicate training ID")
+        for record in records:
+            history, retired = update(history, retired, args, now, record)
+        return history, retired
 
     record = check_record(data, args.scope)
     if record in history:
@@ -155,7 +114,10 @@ def execute(args):
     revision, history, retired = load_history(path, args.scope)
     now = datetime.now(timezone.utc)
     if args.command == "rank":
-        result = rank(history, data, now=now)
+        if args.scope in TRAINING:
+            result = rank_topic(history, TRAINING[args.scope], data, now)
+        else:
+            result = rank(history, data, now=now)
     elif args.command == "list":
         result = {"records": [{**item, "status": status(item, now)} for item in reversed(history)]}
         if retired:

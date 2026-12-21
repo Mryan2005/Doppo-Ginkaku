@@ -1,0 +1,4 @@
+interface:
+  display_name: "训练 Framework"
+  short_description: "用示例和纠正训练本项目的愿望推断、设计取舍与开发前核对"
+  default_prompt: "用 $train wish 练习从简短愿望推断细节。请先试答，再让我纠正哪些可以建议、哪些要先问、哪些别加。"

@@ -44,7 +44,21 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### Codex 桌面端
 
-通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。五个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules`、`$project-map` 和 `$analyze`。
+通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。六个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules`、`$project-map`、`$analyze` 和 `$train`。
+
+### 用 JitRL 训练愿望推断
+
+用 [`$train`](plugins/software-development-framework/skills/train/SKILL.md) 教 Framework 哪些细节值得主动建议、哪些得先问、哪些不要擅自加入。可以直接说「我想训练你处理 `/wish` 时推断细节」，也可以连续几轮这样练习。
+
+```text
+/train wish 我想给词典加个收藏功能。你先试着推断细节。
+收藏后能在哪里找到单词，这个建议很好。跨端同步不要直接建议开启，应该先问我。
+/train wish try 我希望能收藏例句。
+```
+
+第一轮先试答，第二轮逐项反馈。第三轮换题只读检验。正常 `/wish` 会主动参考本项目同类情境，推断保留为建议或待确认项。用户已经说「只存本机」时不再追问同步。
+
+接受一个判断记 +1，否决记 −1，未评价不计分。按 [JitRL](https://arxiv.org/html/2601.18510v1) 的方法在插件层用相似情境中的相对收益调整动作权重，详见[算法与反馈格式](plugins/software-development-framework/skills/train/references/training.md)。训练按项目与阶段隔离，不改模型权重。`/train design` 和 `/train dev` 分别练习设计取舍与开发前核对。`/train wish list` 查看反馈，`invalidate` 停用，`forget` 删除，`no-save` 全程不写入。
 
 ### 软件体检与优化设想
 

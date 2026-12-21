@@ -58,6 +58,8 @@ def reject_experience(packet):
             if ({"id", "tags", "choice", "outcome", "evidence"} <= keys
                     or {"id", "source", "applies_to", "outcome", "evidence"} <= keys
                     or {"choice", "samples", "advantage", "examples"} <= keys
+                    or {"training_ids", "topic", "action"} <= keys
+                    or {"training_hints", "matched_topics"} <= keys
                     or {"matches", "baseline", "results"} <= keys
                     or {"revisions", "observations"} <= keys
                     or (item is packet and keys & {"experience", "jitrl"})

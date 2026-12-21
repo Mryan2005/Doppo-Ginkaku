@@ -6,7 +6,10 @@ import re
 
 
 REWARD = {"accepted": 1, "rejected": -1, "passed": 1, "failed": -1}
+ACTIONS = ("suggest", "ask", "avoid")
+TRAINING = {f"train-{stage}": stage for stage in ("wish", "design", "dev")}
 FIELDS = {
+    **{scope: ("example", "topic", "detail") for scope in TRAINING},
     "design": (), "theme": (),
     "requirements": ("omission", "correction"),
     "architecture": ("duplication", "cause"),
@@ -64,11 +67,17 @@ def source_ref(data, scope, outcome):
 def details(data, scope, outcome):
     fields = FIELDS[scope]
     expected = set(fields)
+    if scope in TRAINING and isinstance(data, dict) and "unless" in data:
+        expected.add("unless")
     if scope in MEASURED:
         expected.update(("before", "after", "quality_preserved"))
     if not isinstance(data, dict) or set(data) != expected:
         raise ValueError(f"{scope} details require " + ", ".join(sorted(expected)))
     result = {k: label(data[k], k, 160) for k in fields}
+    if scope in TRAINING:
+        result["topic"] = label(data["topic"], "topic", fold=True)
+        if "unless" in data:
+            result["unless"] = label(data["unless"], "unless", 160)
     if scope not in MEASURED:
         return result
 
@@ -115,6 +124,15 @@ def check_record(data, scope="design", *, stored=False):
     if "source" in data:
         record["source"] = source_ref(data["source"], scope, outcome)
         record["applies_to"] = constraints(data["applies_to"], "applies_to")
+    if scope in TRAINING:
+        if record["source"]["kind"] != "user":
+            raise ValueError("training requires explicit user feedback")
+        if record["choice"] not in ACTIONS:
+            raise ValueError("training choice must be suggest, ask or avoid")
+        if record["applies_to"].get("stage") != TRAINING[scope]:
+            raise ValueError("training needs a matching applies_to.stage")
+        if "*" in record["tags"] and record["tags"] != ["*"]:
+            raise ValueError("use * alone for an explicit stage-wide rule")
     if "details" in data:
         record["details"] = details(data["details"], scope, outcome)
     if "expires_at" in data:

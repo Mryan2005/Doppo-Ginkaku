@@ -514,6 +514,34 @@ sql = 'SELECT * FROM sales.users WHERE id=1'
         self.assertNotEqual(tag, updated)
         self.assertIn(b"stdlib:sqlite3", payload)
         self.assertIn(b'"live":false', get(path + "export")[2])
+        self.assertIn(b'data-map-view="3d"', get(path)[2])
+        for mode in ("2d", "3d"):
+            status, _, body = get(path + "export/" + mode)
+            self.assertEqual(status, 200)
+            self.assertIn(b'"live":false', body)
+            self.assertIn(f'data-map-view="{mode}"'.encode(), body)
+        self.assertEqual(get(path + "export/other")[0], 404)
+
+    def test_plan_is_an_offline_view_of_the_same_source_data(self):
+        self.save("app.py", "import sqlite3\n@app.get('/orders')\ndef orders(): pass\n")
+        target = self.root.parent / "offline.html"
+        cmd = [sys.executable, "-B", SCRIPTS / "project_map.py", "--project", self.root,
+               "html", "--output", target]
+
+        def payload(*args):
+            subprocess.run([*cmd, *args], check=True, capture_output=True)
+            page = target.read_text(encoding="utf-8")
+            self.assertNotIn("<script src=", page)
+            return page, json.loads(page.split('id="projectData">', 1)[1].split("</script>", 1)[0])
+
+        default, first = payload()
+        plan, second = payload("--view", "2D")
+        self.assertEqual(first, second)
+        self.assertFalse(second["live"])
+        self.assertIn('data-map-view="3d"', default)
+        self.assertIn('data-map-view="2d"', plan)
+        self.assertNotEqual(subprocess.run([*cmd, "--view", "unsupported"], capture_output=True).returncode, 0)
+        self.assertEqual(plan, target.read_text(encoding="utf-8"))
 
     def test_direct_html_uses_current_project_and_refreshes_only_its_own_map(self):
         source = self.save("app.py", "import sqlite3\nraise RuntimeError('must not execute')\n")

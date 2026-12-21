@@ -3,7 +3,8 @@
 const $=id=>document.getElementById(id);
 const initial=JSON.parse($("projectData").textContent);
 const original="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
-let data=initial.data, connected=false, selected=null, view="overview", tab="used", is3d=true, separated=false;
+let data=initial.data, connected=false, selected=null, view="overview", tab="used", separated=false;
+let projection=document.documentElement.dataset.mapView;
 let inside=null,trail=null,slice,ordered;
 let quickIndex=null,mapDirty=true;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
@@ -12,6 +13,8 @@ const paths={
   book:"M12 6C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 2Zm0 0v14",
   interface:"M9 7l-5 5 5 5M15 7l5 5-5 5M14 3l-4 18",
   flow:"M8 2h8v5H8z M2 17h8v5H2z M14 17h8v5h-8z M12 7v5M6 17v-5h12v5",
+  plan:"M3 3h18v18H3z M3 11h8V3 M15 11h6 M11 15v6",
+  database:"M3 6c0-5 18-5 18 0S3 11 3 6Zm0 0v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0",
   cube:"M12 2 22 7v10l-10 5L2 17V7Z M2 7l10 5 10-5M12 12v10M7 4.5l10 5",
   table:"M3 4h18v16H3z M3 9h18M3 14h18M10 9v11",
   search:"M20.5 20.5 16 16 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",
@@ -40,6 +43,8 @@ const classView=createClassView(esc,icon);
 const flowView=createFlowView(esc,icon);
 const reading=createReadingView(esc,icon,tones);
 const searchPanel=createProjectSearch(esc,icon,summary);
+const pickObject=(id,edge)=>select(id,edge,true);
+const plan=createPlan($("plan"),esc,icon,tones,pickObject);
 let classFocus={},memberTargets,impactView;
 const uniq=arr=>[...new Set(arr)];
 const pkgs=()=>ordered;
@@ -167,11 +172,11 @@ function detail(n){
   const process=n.kind==="flow"?'<div class="block" id="flow-slot"></div>':"";
   return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":n.kind==="flow"?"flow":"cube")}</div>
     <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:n.classes?n.id.slice(6):summary(n))}</div></div></div>
-    <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${is3d&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
+    <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${projection!=="table"&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
     ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes,impactView.handlers.get(n.id)):""}${n.handle?inspector.handleInfo(n):""}
     ${n.classes?`<section id="class-view" class="block">${classView.render(n.classes,classFocus)}</section>`:""}
     ${impactView.list(n)}${intro}${process}${alert}
-    ${!connected&&is3d?'<p class="meta">点击模型中高亮的对象即可显示连线。</p>':""}
+    ${!connected&&projection!=="table"?'<p class="meta">点击地图中高亮的对象即可显示连线。</p>':""}
     <div id="refs">${tabs(n)}</div>`;
 }
 function inRoom(n){
@@ -215,10 +220,10 @@ function overview(){
     const rooms=uniq(visible.map(n=>n.room)).sort();
     return `<div class="block"><h2 class="row">${icon(i===2?"table":"cube")}${name} <small>${visible.length}</small></h2>
       ${!items.length&&i===1?"<p>待 AI 根据源码提炼业务流程。</p>":""}
-      ${rooms.map(room=>`<h3>${is3d?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
+      ${rooms.map(room=>`<h3>${projection!=="table"?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
   }).join("");
   return `<h1 class="overview-title">项目概览</h1>
-    <p class="guide">${slice.mode==="rooms"?"当前按房间汇总。点击门牌或箱子进入房间，搜索可直接定位全项目中的对象。":is3d?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
+    <p class="guide">${slice.mode==="rooms"?"当前按房间汇总。点击房间名称进入房间，搜索可直接定位全项目中的对象。":projection==="2d"?"点击房间标题进入房间，点击对象查看详情。<b>箭头</b>指向它所依赖的对象。":projection==="3d"?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
     <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
     ${bars}<small>${explained} / ${packages.length} 个包有 AI 解释</small></div>
     ${conflicts.length?conflictCard(conflicts[0],false):""}${index}`;
@@ -316,26 +321,52 @@ function showLevels(i,solo=true){
 function drawTable(visible){
   $("list").innerHTML=`<table><thead><tr><th>名称</th><th>类型</th><th>楼层</th><th>说明 / 来源</th></tr></thead><tbody>${visible.map(n=>`<tr class="${selected===n.id?"selected":""}"><td><button data-pick="${esc(n.id)}">${dot(n.kind)}${esc(n.name)}</button></td><td>${data.kinds[n.kind]}</td><td>${n.layers.map(i=>"L"+(4-i)).join(" · ")}</td><td class="path">${esc(summary(n))}</td></tr>`).join("")}</tbody></table>`;
 }
+function chooseView(mode){
+  if(projection===mode)return;
+  closePop();
+  projection=mode;
+  render(true);
+}
 function render(fit=false){
+  // A flat map or direct reading link never needs to initialize WebGL.
+  if(projection==="3d"&&!model){
+    try{model=createModel($("viewport"),pickObject,showLevels,enterRoom)}
+    catch(error){
+      projection=$("plan").hidden?"table":"2d";
+      $("threeD").disabled=true;
+      $("threeD").title="WebGL 不可用，可使用 2D 平面或依赖表";
+      $("threeD").querySelector("span").textContent="3D 不可用";
+    }
+  }
+  const spatial=projection!=="table",flat=projection==="2d";
   const focus=!trail&&selected&&classFocus.symbolId&&view==="package"?impactView.trace(classFocus.symbolId):null;
   const visible=pkgs().filter(n=>matches(n)&&(!focus||focus.ids.has(n.id)));
-  if(inside&&(!is3d||!visible.some(inRoom)||(selected&&!inRoom(byId.get(selected))))){inside=null;fit=true}
+  if(inside&&(!spatial||!visible.some(inRoom)||(selected&&!inRoom(byId.get(selected))))){inside=null;fit=true}
   $("room-tools").hidden=!inside;
   $("room-title").textContent=inside?"L"+(4-inside.index)+" · "+inside.name:"";
-  $("explode").hidden=!!inside;
-  $("stage").classList.toggle("flat",!is3d);
-  $("threeD").classList.toggle("active",is3d);
-  $("table").classList.toggle("active",!is3d);
-  $("list").hidden=is3d;
+  $("tip").hidden=true;
+  $("explode").hidden=!!inside||flat;
+  $("plan-fit").hidden=!flat;
+  $("stage").classList.toggle("flat",!spatial);
+  $("stage").classList.toggle("plan-mode",flat);
+  for(const [id,mode] of [["threeD","3d"],["twoD","2d"],["table","table"]]){
+    $(id).classList.toggle("active",projection===mode);
+    $(id).setAttribute("aria-pressed",String(projection===mode));
+  }
+  $("plan").hidden=!flat;
+  $("list").hidden=spatial;
+  document.querySelector(".gesture").textContent=flat?"拖动平移 · 滚轮缩放 · 点击空白取消":"拖动旋转 · 滚轮缩放 · 右键平移";
   $("empty").hidden=!!visible.length;
   $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
   document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
   $("filters").classList.toggle("active",levels.size!==4||kinds.size!==Object.keys(data.kinds).length);
-  slice=mapSlice(visible,inside,is3d,selected,links,slice?.page||0);
+  slice=mapSlice(visible,inside,spatial,selected,links,slice?.page||0);
   const pager=$("map-page");
   pager.hidden=!slice.label&&slice.pages===1;
   pager.innerHTML=`<span>${slice.label||"对象"} ${slice.total}</span>${pageControls(icon,slice.page,slice.pages,"map-page")}`;
-  if(is3d){
+  if(flat){
+    plan.update(data,slice,selected,connected,inside,links,fit);
+  }else if(spatial){
     const subset=focus||trail||slice.mode==="neighbors";
     const floors=subset&&slice.items.length?new Set(slice.items.map(n=>n.layers[0])):levels;
     model.update(data,slice.items,selected,floors,separated,tones,fit,connected,inside);
@@ -466,19 +497,23 @@ document.addEventListener("keydown",evt=>{
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 tool("leave-room","left","返回整栋楼",()=>leaveRoom(true));
 tool("filters","filter","筛选",()=>{if($("filter-pop").hidden)filterPop();else closePop()});
-tool("table","table","依赖表",()=>{is3d=false;render()});
-tool("threeD","cube","3D 模型",()=>{is3d=true;render()});
+tool("table","table","依赖表",()=>chooseView("table"));
+tool("twoD","plan","2D 平面",()=>chooseView("2d"));
+tool("threeD","cube","3D 模型",()=>chooseView("3d"));
 tool("expand","expand","收起或展开详情面板",wide,true);
 tool("explode","layers","分离楼层",()=>{separated=!separated;$("explode").classList.toggle("active",separated);render(true)});
-tool("plus","zoom","放大",()=>model.zoom(1.24),true);
-tool("minus","minus","缩小",()=>model.zoom(.8),true);
+tool("plus","zoom","放大",()=>(projection==="2d"?plan:model).zoom(1.24),true);
+tool("minus","minus","缩小",()=>(projection==="2d"?plan:model).zoom(.8),true);
 tool("reset","reset","恢复全景",()=>{
   levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;inside=slice=trail=null;
-  $("explode").classList.remove("active");unselect();model.reset();
+  $("explode").classList.remove("active");unselect();
+  if(projection==="2d")plan.fit();else model?.reset();
 },true);
 tool("export","export","导出网页",()=>{
   const a=document.createElement("a");a.download="project-map.html";
-  a.href=initial.live?"export":URL.createObjectURL(new Blob([original],{type:"text/html"}));
+  const first=projection==="table"?document.documentElement.dataset.mapView:projection;
+  const page=original.replace(/data-map-view="[23]d"/,`data-map-view="${first}"`);
+  a.href=initial.live?"export/"+first:URL.createObjectURL(new Blob([page],{type:"text/html"}));
   a.click();if(!initial.live)setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
 function status(alive){
@@ -514,15 +549,6 @@ function syncPage(){
     $("quick-link").focus({preventScroll:true});
   }
   if(!mapDirty)return;
-  // A direct link to a reading question does not need WebGL.
-  if(!model&&!$("threeD").disabled){
-    try{model=createModel($("viewport"),(id,edge)=>select(id,edge,true),showLevels,enterRoom)}
-    catch(error){
-      is3d=false;$("threeD").disabled=true;
-      $("threeD").title="WebGL 不可用，当前为依赖表";
-      $("threeD").querySelector("span").textContent="3D 不可用";
-    }
-  }
   render(true);mapDirty=false;
 }
 window.addEventListener("hashchange",syncPage);

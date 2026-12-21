@@ -14,7 +14,7 @@ Framework 按任务提取相关入口、依赖和测试，把每条需求从原�
 | [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
 | [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 独立重跑，用 `/eval` 比较原生、pstack 适配版、当前和上一版 Framework。 |
 | [项目开发经验](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Experience) | 复用九类项目经验，追溯实际结果，停用过期记录。 |
-| [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 用 `/project-map` 直接生成单文件离线 HTML，搜索接口、类、表和源码位置。 |
+| [项目地图](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 用 `/project-map` 生成可切换 2D、3D 和依赖表的离线 HTML。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
 | [语句手册](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Statement-Reference) | 按语句查阅写法、示例与检查规则，包括 P/V 操作和 SQL 增删改查。 |
@@ -123,9 +123,12 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 
 ```text
 /project-map
-/project-map html --output docs/项目地图.html
+/project-map 2d
+/project-map html --view 2d --output docs/项目地图.html
 /project-map 生成带业务流程图和「快速了解」导读的 HTML
 ```
+
+在网页右上角切换 **3D 模型、2D 平面、依赖表**。默认打开 3D。输入 `/project-map 2d` 可直接从平面图开始，无需 WebGL。平面图按楼层和房间分组，支持拖动平移、滚轮缩放。点击对象才显示有方向的依赖线。切换视图时保留当前选择。
 
 直接生成使用源码中的静态证据，默认保存在项目外，与带讲解的默认导出分开。指定 `--output` 时写入选定位置。需要业务解释时，Codex 结合源码补充讲解。点顶部的 **快速了解** 打开独立子页面，选择问题查看简答、阅读路线和相关源码。只问调用方或影响范围时可以直接查证。
 
@@ -133,7 +136,7 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 
 地图上方的搜索栏可按类型浏览全项目，也可以按 `/` 或 `Ctrl/Cmd + K` 直接输入名称、路径或业务词。「接口」同时查 API 和外部句柄。选「函数」可直接查处理函数。类、方法、属性、包、流程、数据表和导读也能单独查找。用 ↑ ↓ 选择结果，按 Enter 打开详情。
 
-三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和外部应用通过句柄调用的接口分区展示。只有发现窗口消息接收分支或接收实例句柄的库导出函数，才显示「接口句柄」房间。数据库连接、文件流等内部资源留在业务说明中，所有包只摆在底层。点击门牌可进入对应的小房间。点击箱子后出现关联线，其他箱子淡化。详情中的「相关代码」按文件列出用途和行号，支持复制位置。导出时可关联公开 GitHub 仓库的固定提交，点击即可跳到对应源码行。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可用依赖表查看详情。
+三维模型从上到下依次展示界面接口、业务逻辑、数据访问和基础设施。API 和外部应用通过句柄调用的接口分区展示。只有发现窗口消息接收分支或接收实例句柄的库导出函数，才显示「接口句柄」房间。数据库连接、文件流等内部资源留在业务说明中，所有包只摆在底层。点击门牌可进入对应的小房间。点击箱子后出现关联线，其他箱子淡化。详情中的「相关代码」按文件列出用途和行号，支持复制位置。导出时可关联公开 GitHub 仓库的固定提交，点击即可跳到对应源码行。表详情以分行的 `CREATE TABLE` 展示字段和约束，可复制 SQL。API 详情列出处理函数和请求信息，填写服务地址后可手动发送调试请求。没有 WebGL 时可使用 2D 平面或依赖表。
 
 点开三层的业务流程，按箭头查看处理步骤、条件分支和结果。点击节点可查看说明、源码行号和相关对象。选择「放大查看」可缩放流程图，沿分支逐步核对失败、重试和汇合路径。
 

@@ -67,7 +67,13 @@ def github_source(value):
     return f"https://github.com/{match[1]}/blob/{match[2].lower()}"
 
 
-def render(data, live=False, *, github=None):
+VIEWS = ("3d", "2d")
+
+
+def render(data, live=False, *, github=None, view="3d"):
+    if view not in VIEWS:
+        raise ValueError("unsupported initial map view")
+
     def asset(name):
         return (ASSETS / name).read_text(encoding="utf-8")
 
@@ -77,8 +83,9 @@ def render(data, live=False, *, github=None):
     payload = json.dumps({"data": report, "live": live}, ensure_ascii=True, separators=(",", ":"))
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    page = asset("viewer.html").replace("/*STYLE*/", asset("style.css"))
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "SEARCH", "UI"):
+    page = asset("viewer.html").replace('data-map-view="3d"', f'data-map-view="{view}"', 1)
+    page = page.replace("/*STYLE*/", asset("style.css"))
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "INSPECTOR", "LOCATIONS", "CLASSES", "FLOW", "READING", "IMPACT", "SEARCH", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -119,8 +126,10 @@ class Snapshot:
         self.revision += 1
 
 
-def make_server(snapshot, port=0):
+def make_server(snapshot, port=0, *, view="3d"):
     token = "/" + secrets.token_urlsafe(22) + "/"
+
+    exports = {token + "export": view, **{token + "export/" + mode: mode for mode in VIEWS}}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -129,7 +138,7 @@ def make_server(snapshot, port=0):
         def do_GET(self):
             if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
                 return self.send_error(403)
-            if self.path not in (token, token + "graph", token + "export"):
+            if self.path not in (token, token + "graph") and self.path not in exports:
                 return self.send_error(404)
             try:
                 snapshot.refresh()
@@ -144,7 +153,7 @@ def make_server(snapshot, port=0):
                 body = json.dumps(report_data(snapshot.data), ensure_ascii=False).encode()
                 mime = "application/json"
             else:
-                body = render(snapshot.data, live=self.path == token).encode()
+                body = render(snapshot.data, live=self.path == token, view=exports.get(self.path, view)).encode()
                 mime = "text/html"
             self.send_response(200)
             self.send_header("Content-Type", mime + "; charset=utf-8")
@@ -153,7 +162,7 @@ def make_server(snapshot, port=0):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("ETag", tag)
-            if self.path.endswith("export"):
+            if self.path in exports:
                 self.send_header("Content-Disposition", 'attachment; filename="project-map.html"')
             self.end_headers()
             self.wfile.write(body)
@@ -168,7 +177,7 @@ def default_output(project, *, direct=False):
     return (directory / "direct" if direct else directory) / "project-map.html"
 
 
-def export(snapshot, output, *, github=None):
+def export(snapshot, output, *, github=None, view="3d"):
     if output.suffix.lower() != ".html":
         raise ValueError("output must be an .html file")
     if output.is_symlink() or (output.exists() and not output.is_file()):
@@ -177,7 +186,7 @@ def export(snapshot, output, *, github=None):
         with output.open("rb") as current:
             if b'name="generator" content="Framework Project Map"' not in current.read(512):
                 raise ValueError("choose a different path to preserve the existing HTML file")
-    page = render(snapshot.data, github=github)
+    page = render(snapshot.data, github=github, view=view)
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", encoding="utf-8", dir=output.parent, delete=False) as tmp:
         path = Path(tmp.name)
@@ -222,8 +231,9 @@ def main():
     serve = actions.add_parser("serve")
     serve.add_argument("--port", type=int, default=0)
     for action in (save, serve):
+        action.add_argument("--view", choices=VIEWS, type=str.lower, default="3d", help="initial view (default: 3d)")
         action.add_argument("--open", action="store_true")
-    cli.set_defaults(command="html", output=None, github=None, open=False)
+    cli.set_defaults(command="html", output=None, github=None, open=False, view="3d")
     args = cli.parse_args()
     if args.project is None:
         if args.command != "html":
@@ -275,7 +285,7 @@ def main():
         elif args.command == "serve":
             if not 0 <= args.port <= 65535:
                 raise ValueError("invalid port")
-            server, url = make_server(snapshot, args.port)
+            server, url = make_server(snapshot, args.port, view=args.view)
             with server:
                 print(url, flush=True)
                 if args.open:
@@ -288,7 +298,7 @@ def main():
                 output = default_output(root, direct=args.command == "html" and not args.notes).absolute()
                 if output.resolve().is_relative_to(root):
                     raise ValueError("Codex storage is inside the project; choose an explicit --output PATH.html")
-            export(snapshot, output, github=args.github)
+            export(snapshot, output, github=args.github, view=args.view)
             print(output)
             if args.open:
                 webbrowser.open(output.as_uri())

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-map-view="3d">
 <head>
 <meta charset="utf-8">
 <meta name="generator" content="Framework Project Map">
@@ -22,6 +22,7 @@
   <section id="stage" aria-label="架构模型">
     <div id="viewport"></div>
     <div id="badges"></div>
+    <div id="plan" role="region" aria-label="2D 项目平面图" hidden><div id="plan-world"></div></div>
     <div class="toptools">
       <div class="search-wrap">
         <form class="searchbox surface" role="search" aria-label="搜索整个项目" id="project-search" autocomplete="off">
@@ -41,7 +42,7 @@
       </div>
       <button class="surface" id="filters"></button>
       <div class="grow"></div>
-      <div class="surface switch"><button id="threeD"></button><button id="table"></button></div>
+      <div class="surface switch" role="group" aria-label="地图视图"><button id="threeD"></button><button id="twoD"></button><button id="table"></button></div>
     </div>
     <div id="room-tools" class="surface" hidden>
       <button id="leave-room"></button><span id="room-title"></span>
@@ -51,8 +52,9 @@
     <div id="list" hidden></div><div id="tip" hidden></div>
     <div id="empty" hidden></div>
     <div id="controls" class="surface">
-      <button id="explode"></button><span></span><button id="plus"></button><button id="minus"></button><button id="reset"></button><span></span><button id="expand"></button>
+      <button id="explode"></button><span></span><button id="plan-fit" title="适应画面" hidden></button><button id="plus"></button><button id="minus"></button><button id="reset"></button><span></span><button id="expand"></button>
     </div>
+    <div id="plan-key" class="surface" hidden><span>依赖</span><span>被引用</span><span>版本冲突</span></div>
     <div class="bottom"><div id="legend"></div><div class="gesture">拖动旋转 · 滚轮缩放 · 右键平移</div></div>
   </section>
   <aside aria-label="架构详情"><div id="details"></div></aside>
@@ -64,6 +66,7 @@
 <script>/*INTERIORS*/</script>
 <script>/*HOUSE*/</script>
 <script>/*MODEL*/</script>
+<script>/*PLAN*/</script>
 <script>/*INSPECTOR*/</script>
 <script>/*LOCATIONS*/</script>
 <script>/*CLASSES*/</script>

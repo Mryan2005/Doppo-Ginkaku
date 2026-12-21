@@ -90,23 +90,25 @@ function createReadingView(esc,icon,tones){
 
 /* A dense map first presents room totals. Open a room to page through its real objects.
    Neither these groups nor the pages are added to the project graph. */
-function mapSlice(visible,inside,is3d,selected,links,page){
+function mapSlice(visible,inside,spatial,selected,links,page){
   const dense=visible.length>96;
   let rows=visible,size=96,label="",mode="items",anchor=selected;
   if(inside){
     rows=visible.filter(n=>n.layers[0]===inside.index&&n.room===inside.name);
     size=dense?24:96;
-  }else if(is3d&&dense&&selected){
+  }else if(spatial&&dense&&selected){
     const {used,deps}=links.get(selected);
     const ids=new Set([...used.map(e=>e.source),...deps.map(e=>e.target)]);
     rows=visible.filter(n=>n.id!==selected&&ids.has(n.id));
     size=20;label="直接关联";mode="neighbors";anchor=null;
-  }else if(is3d&&dense){
+  }else if(spatial&&dense){
     const groups=new Map();
     for(const n of visible){
       const key=n.layers[0]+":"+n.room;
-      if(!groups.has(key))groups.set(key,{id:"room:"+key,room:n.room,kind:n.kind,layers:n.layers,declarations:[],count:0});
-      groups.get(key).count++;
+      if(!groups.has(key))groups.set(key,{id:"room:"+key,room:n.room,kind:n.kind,layers:n.layers,declarations:[],count:0,examples:[]});
+      const room=groups.get(key);
+      room.count++;
+      if(room.examples.length<8&&!room.examples.some(item=>item.name===n.name))room.examples.push(n);
     }
     rows=Array.from(groups.values());
     for(const group of rows)group.name=group.count+" 个对象";

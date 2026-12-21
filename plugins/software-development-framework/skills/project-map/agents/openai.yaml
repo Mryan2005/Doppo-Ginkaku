@@ -1,4 +1,4 @@
 interface:
-  display_name: "项目三维架构"
-  short_description: "直接生成离线 HTML 三维项目地图，搜索接口、类、数据表和调用方"
-  default_prompt: "用 $project-map html 直接生成当前项目的离线三维地图，给我可打开的 HTML 文件链接。"
+  display_name: "项目地图"
+  short_description: "生成可切换 2D 平面和 3D 模型的离线项目地图，查找接口、类和调用方"
+  default_prompt: "用 $project-map html 直接生成当前项目可切换 2D 和 3D 的离线地图，给我可打开的 HTML 文件链接。"

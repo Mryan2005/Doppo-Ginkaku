@@ -99,7 +99,7 @@ class Loader:
     execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
     return pathToFileURL(out).href;
   }
-  return {direct:pathToFileURL(direct).href,url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
+  return {direct:pathToFileURL(direct).href,plan:page("plan","--view","2d"),url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
 }
 
 async function exerciseDirect(browser,url){
@@ -119,6 +119,89 @@ async function exerciseDirect(browser,url){
   await page.locator("#map-link").click();
   await page.locator("#table").click();
   await page.locator('#list [data-pick="table:notes"]').waitFor();
+  assert.deepEqual(problems,[]);
+  await page.close();
+}
+
+async function exercisePlan(browser,{plan,url}){
+  const page=await browser.newPage({viewport:{width:1440,height:900},offline:true});
+  const problems=[];
+  const f=s=>page.locator(s),cells=f("#plan .plan-cell"),lines=f(".plan-link");
+  page.on("pageerror",e=>problems.push(e.message));
+  page.on("request",req=>{if(!req.url().startsWith("file:"))problems.push(req.url())});
+  page.setDefaultTimeout(5000);
+  await page.goto(plan);
+  assert.equal(await f("#viewport canvas").count(),0);
+  assert.equal(await f("#twoD").getAttribute("aria-pressed"),"true");
+  assert.equal(await f(".plan-floor").count(),4);
+  assert.equal(await lines.count(),0);
+  const count=await cells.count();
+  assert.equal(count,await page.evaluate(()=>JSON.parse(document.getElementById("projectData").textContent).data.nodes.length));
+  await f("#query").fill("table:notes");
+  await f("#query").press("Enter");
+  assert.equal(await f(".plan-cell.chosen").getAttribute("data-node"),"table:notes");
+  assert.equal(await lines.count(),0);
+  await f('.plan-cell[data-node="table:notes"]').click();
+  assert.ok(await f('.plan-link[data-from="local:api"][data-to="table:notes"]').count());
+  assert.ok(await f(".plan-cell.dimmed").count());
+  assert.ok(await f("#sql").isVisible());
+  await f("#table").click();
+  assert.ok(await f("#list .selected").isVisible());
+  await f("#threeD").click();
+  assert.equal(await f("#viewport canvas").getAttribute("data-selected"),"table:notes");
+  await f("#twoD").click();
+  assert.ok(await lines.count()>0);
+  await f('#plan [data-node="flow:0"]').click();
+  assert.ok(await f("#flow-slot").isVisible());
+  await f('[data-tab="code"]').click();
+  assert.ok(await f(".code-site").count()>0);
+  await f("#quick-link").click();
+  await f("#quick-view").waitFor();
+  await f("#map-link").click();
+  await f("#plan").waitFor();
+  assert.equal(await f(".plan-cell.chosen").getAttribute("data-node"),"flow:0");
+  await page.keyboard.press("Escape");
+  assert.equal(await lines.count(),0);
+  await f('#plan .plan-door[data-visit="2"]').click();
+  assert.equal(await cells.count(),1);
+  await f("#leave-room").click();
+  await f('#plan [data-layer="2"]').click();
+  assert.equal(await cells.count(),1);
+  await f("#reset").click();
+  assert.equal(await cells.count(),count);
+  const scale=()=>f("#plan-fit").textContent();
+  const auto=await scale();
+  await f("#plus").click();
+  assert.notEqual(await scale(),auto);
+  const transform=()=>f("#plan-world").evaluate(el=>el.style.transform);
+  const before=await transform();
+  const cell=await cells.first().boundingBox();
+  await page.mouse.move(cell.x+cell.width/2,cell.y+cell.height/2);
+  await page.mouse.down();
+  await page.mouse.move(cell.x+cell.width/2+32,cell.y+cell.height/2+28,{steps:4});
+  await page.mouse.up();
+  assert.notEqual(await transform(),before);
+  assert.equal(await f(".plan-cell.chosen").count(),0);
+  await f("#plan-fit").click();
+  assert.equal(await scale(),auto);
+
+  // Switching from a 3D default and exporting must give a file that starts without WebGL.
+  await page.goto(url);
+  await f("#twoD").click();
+  const waiting=page.waitForEvent("download");
+  await f("#export").click();
+  const saved=path.join(root,"saved-plan.html");
+  await (await waiting).saveAs(saved);
+  await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null});
+  await page.goto(pathToFileURL(saved).href);
+  await cells.first().waitFor();
+  assert.equal(await f("#viewport canvas").count(),0);
+  assert.equal(await f("#threeD").isDisabled(),false);
+  await f("#threeD").click();
+  assert.equal(await f("#threeD").isDisabled(),true);
+  assert.ok(await f("#plan").isVisible());
+  await f('#plan [data-node="local:book"]').click();
+  assert.ok(await f("#class-view").isVisible());
   assert.deepEqual(problems,[]);
   await page.close();
 }
@@ -450,9 +533,10 @@ async function exercise(browser,{url,offline}){
     browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
       args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
     await exerciseDirect(browser,url.direct);
+    await exercisePlan(browser,url);
     await exerciseSearch(browser,url.url);
     await exercise(browser,url);
-    console.log("Direct offline HTML, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("Direct offline HTML, 2D plans, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

@@ -1,5 +1,5 @@
 /* Group nodes into rooms. Each room has stepped rows so rear labels remain visible. */
-function floorPlan(visible,levels,priority,separated){
+function groupFloors(visible,levels,priority){
   const order=["API","接口句柄","应用框架","项目模块","标准库","扩展依赖"];
   function roomsOn(i){
     const groups=new Map();
@@ -13,7 +13,11 @@ function floorPlan(visible,levels,priority,separated){
       return {name,nodes,position};
     });
   }
-  const floors=[0,1,2,3].filter(i=>levels.has(i)).map(index=>({index,rooms:roomsOn(index)}));
+  return [0,1,2,3].filter(i=>levels.has(i)).map(index=>({index,rooms:roomsOn(index)}));
+}
+
+function floorPlan(visible,levels,priority,separated){
+  const floors=groupFloors(visible,levels,priority);
   const total=Math.max(1,...floors.map(f=>f.rooms.reduce((sum,r)=>sum+r.nodes.length,0)));
   const w=Math.max(39,Math.sqrt(total)*3.9,Math.max(1,...floors.map(f=>f.rooms.length))*6.4);
   const d=Math.max(9.6,w*.24),height=Math.max(6.4,d*.65),gap=height*(separated?1.55:1);

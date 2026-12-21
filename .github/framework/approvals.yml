@@ -1,0 +1,28 @@
+version: 1
+mode: team
+
+checks:
+  requirements: required
+  design: required
+  code_review: required
+  tests: required
+  architecture: required
+  reuse: advisory
+
+approvals:
+  exclude_authors: true
+  require_write_access: true
+  dismiss_stale_approvals: true
+
+risk:
+  low:
+    approvals: 0
+  normal:
+    approvals: 1
+  high:
+    approvals: 2
+
+on_check_failure: block
+on_timeout: block
+timeout_minutes: 30
+auto_merge: false

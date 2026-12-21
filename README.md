@@ -8,6 +8,7 @@
 | --- | --- |
 | [Wiki 首页](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki) | Framework 概览和文档目录。 |
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
+| [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
 | [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 查漏项，用 `/eval` 比较相同任务在启用插件前后的结果。 |
 | [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 按业务问题读懂大型 Python 项目，沿流程图追到接口、类、表和源码位置。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
@@ -72,6 +73,22 @@ Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Ri
 
 - [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 从原始请求或完整需求清单出发，复核本轮代码、测试报告和对应模式的独立验收。局部测试通过不会自动变成整个任务完成。单独核验不改实现。
 - [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 在独立工作区使用相同需求、起始代码、模型、预算和评分用例，统计需求通过率、整题通过率和相差的百分点。可从[词典样例](benchmarks/dictionary)开始。缺少有效配对时不报提升数字。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
+
+### Framework Approvals
+
+启用项目的 GitHub App 后，在 PR 的 Checks 中查看 **Framework Approvals / Merge Gate**。个人项目对公共接口、迁移、权限、核心架构和规则变更要求作者点击「确认此版本」。团队项目按风险默认需要 0、1 或 2 位合格评审者。必要检查失败、超时或证据缺失均阻止放行。新提交需要重新核验。
+
+| 请求 | 用途 |
+| --- | --- |
+| `/merge policy` | 读取目标分支的项目规则。 |
+| `/merge check` | 本地预检已提交的变更、风险、架构和复用。 |
+| `/merge review` | 请求 App 对最新 PR 重新审查。 |
+| `/merge status` | 查看对应版本的检查结果、批准人数及阻塞原因。 |
+| `/merge` | 仅在用户授权、当前版本通过且 Ruleset 已绑定时请求 GitHub 合并。 |
+
+[项目配置](.github/framework/approvals.yml) · [个人模式模板](plugins/software-development-framework/skills/software-development-framework/assets/approvals/personal.yml) · [GitHub App 与 Actions 部署](tools/framework-approvals/README.md) · [命令说明](plugins/software-development-framework/skills/software-development-framework/references/merge.md)
+
+安装插件只提供命令和本地预检。要真正限制 GitHub 合并，需独立部署 App、安装测试工作流并启用绑定该 App 的必要检查。开发代理不持有签发权限。已提交的 `/verify` 报告仅作参考。
 
 ### 开始设计
 

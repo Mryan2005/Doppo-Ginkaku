@@ -1,0 +1,69 @@
+name: Framework Tests
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      head:
+        description: Expected pull request commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Framework tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      counts: ${{ steps.suite.outputs.counts }}
+    steps:
+      - name: Validate request
+        env:
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          persist-credentials: false
+      - name: Verify exact commit
+        env:
+          HEAD_SHA: ${{ inputs.head }}
+        run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Install test dependencies
+        run: |
+          python3 -I -m venv "$RUNNER_TEMP/test-env"
+          "$RUNNER_TEMP/test-env/bin/python" -I -m pip install 'PyYAML>=6.0.2,<7' 'packaging>=21.3' 'tomli>=2.0; python_version < "3.11"' 'sqlglot==29.0.1' 'PyJWT[crypto]>=2.10.1,<3'
+      - name: Test
+        id: suite
+        run: |
+          "$RUNNER_TEMP/test-env/bin/python" -B - <<'PY'
+          import os, unittest
+          suite = unittest.defaultTestLoader.discover("tests")
+          outcome = unittest.TextTestRunner().run(suite)
+          total = outcome.testsRun
+          passed = max(0, total - sum(len(items) for items in (
+              outcome.failures, outcome.errors, outcome.skipped, outcome.expectedFailures, outcome.unexpectedSuccesses)))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              print(f"counts={passed}/{total}", file=f)
+          raise SystemExit(0 if outcome.wasSuccessful() and total > 0 and passed == total else 1)
+          PY
+
+  report:
+    needs: tests
+    if: always()
+    name: Framework result ${{ needs.tests.outputs.counts }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require a completed suite
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: test "$RESULT" = success

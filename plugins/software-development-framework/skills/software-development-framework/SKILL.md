@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 逐条核验需求、/eval 对照评估插件准确率、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 逐条核验需求、/eval 对照评估插件准确率、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -21,6 +21,7 @@ description: Software development from natural language or Framework commands. �
 
 ## 其他入口
 
+- `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按 [Framework Approvals](references/merge.md)。本地结果不能代替 GitHub App 的检查。开发者无权签发许可或代点确认。
 - `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[配对评估](references/eval.md)实测启用插件前后的准确率。两者不授权修改原项目。
 - `/init` 核对项目指令、运行测试、需求及发布规则，只补缺项。
 - `/wish` 逐轮维护[需求清单](references/intake.md)，交付愿望初稿。

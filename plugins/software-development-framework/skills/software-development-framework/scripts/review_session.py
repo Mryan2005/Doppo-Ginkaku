@@ -51,7 +51,7 @@ def reviewer_environment(home):
     return env
 
 
-def run_reviewer(candidate, *, profile):
+def run_structured(candidate, *, profile, response_schema):
     executable = shutil.which("codex")
     if executable is None:
         raise ValueError("Codex CLI is unavailable")
@@ -65,7 +65,7 @@ def run_reviewer(candidate, *, profile):
         config = profile.read_bytes() + b"\n" + (AGENTS / "isolation.toml").read_bytes()
         (home / "config.toml").write_bytes(config)
         schema = root / "schema.json"
-        schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
+        schema.write_text(json.dumps(response_schema), encoding="utf-8")
         verdict = root / "verdict.json"
         review = subprocess.run(
             [
@@ -84,8 +84,13 @@ def run_reviewer(candidate, *, profile):
             raise ValueError(f"isolated Codex review failed (exit {review.returncode})")
         thread = review_thread(review.stdout)
         result = json.loads(verdict.read_text(encoding="utf-8"))
-        return {"verdict": validated_verdict(result), "review_thread": thread,
-                "diagnostics": result["diagnostics"]}
+        return thread, result
+
+
+def run_reviewer(candidate, *, profile):
+    thread, result = run_structured(candidate, profile=profile, response_schema=SCHEMA)
+    return {"verdict": validated_verdict(result), "review_thread": thread,
+            "diagnostics": result["diagnostics"]}
 
 
 def review_thread(output):

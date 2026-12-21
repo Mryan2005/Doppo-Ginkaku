@@ -1,0 +1,10 @@
+version: 1
+mode: personal
+personal_confirm: [api, database, auth, architecture, policy]
+approvals:
+  require_write_access: true
+checks:
+  reuse: advisory
+on_check_failure: block
+on_timeout: block
+auto_merge: false

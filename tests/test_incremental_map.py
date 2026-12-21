@@ -195,7 +195,9 @@ class IncrementalMap(unittest.TestCase):
         (self.project / "other.py").unlink()
         expected = ["api.py", "identity.py", "new file.py", "other.py"]
         self.assertEqual(git_changes(self.project, "HEAD"), expected)
-        self.assertEqual(self.page("verify", "--base", "HEAD")["regression"]["changed"], expected)
+        page = self.page("verify", "--base", "HEAD")
+        self.assertEqual(page["regression"]["changed"], expected)
+        self.assertEqual(page["tokenEstimate"]["level"], "high")
         self.assertIn("cannot collect", self.page("verify", "--base", "bogus-commit", ok=False))
 
     def test_quality_change_uses_same_project_and_surfaces_scope_drift(self):

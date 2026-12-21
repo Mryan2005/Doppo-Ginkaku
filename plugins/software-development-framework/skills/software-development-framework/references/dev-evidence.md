@@ -1,8 +1,28 @@
 # 验收证据与独立评审
 
+## 按影响筛选自测
+
+每轮开发先保留能复现原问题的检查、已修改测试、已批准的用例、项目和用户必测项，以及本次变更涉及的独特边界、失败和副作用。对额外自测按以下原则取舍。
+
+- **Less Token** 优先运行直接覆盖改动的测试。输入、分支和断言等价时只取代表项。
+- **More Token** 再覆盖直接调用方和关键集成路径。各批只重跑本批影响的可选项，合并后检查跨批契约。相同用例被多个模块引用时，同一版本和环境下只跑一次。
+
+出现失败、范围扩大、动态依赖不明或测试入口变化时，重查影响并扩大回归。用户或项目要求全量时按原命令执行。不能仅凭名称相似删除测试，不能把延后或跳过记为通过。精简只用于开发迭代，不改正式用例映射、隐藏测试和[独立回归](verify.md#独立重跑)。
+
+已有[本轮变更的地图](project-context.md#只看所需部分)时复用其 JSON。否则可从 Git 基线生成计划，`MAP_SKILL` 指向 project-map 技能目录，`SCRIPTS` 指向[共用脚本](../scripts)。为每个必跑文件传入 `--required-test` 和项目相对路径，包括地图未识别的必跑文件。
+
+```sh
+python3 -B "$MAP_SKILL/scripts/project_map.py" --project "$ROOT" context --stage dev --base "$BASE" --no-save --limit 1 |
+  python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context - --required-test tests/test_orders.py
+```
+
+`testPlan.selected` 列出建议先跑的文件，`deferred` 列出可延后的文件，`reason` 给出理由。脚本按 Python 测试文件的静态依赖筛选。先核实断言与必测项，补查其他语言或动态入口，再使用项目原有测试命令。计划本身不执行测试。
+
+仅完整且每个变更都有直接测试的开发上下文允许自动延后。Rigorous 或 `--full-tests` 保留全部候选。`complete=false` 时先补查范围，不能仅按清单运行。截断时用 `--test-limit` 增至 `regression.total` 重新取全。只传 `--token-load` 时仅给策略和显式必测项。
+
 ## 可执行验收
 
-以下脚本均位于当前 Skill 的 `scripts/`。项目能生成 JUnit 时，用 `verify_dev_coverage.py` 运行原有测试入口。将 `MAP` 指向 JSON 映射文件。选择器为报告中的 `classname#name`，无类名时用 `name`。
+以下脚本位于[共用脚本目录](../scripts)。项目能生成 JUnit 时，用 `verify_dev_coverage.py` 运行原有测试入口。将 `MAP` 指向 JSON 映射文件。选择器为报告中的 `classname#name`，无类名时用 `name`。
 
 | 输入 | 需求与用例映射 |
 | --- | --- |

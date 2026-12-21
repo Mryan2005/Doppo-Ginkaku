@@ -4,7 +4,7 @@ import json
 import re
 
 from pm_impact import impact
-from pm_reading import catalog, preview
+from pm_reading import catalog, location, preview
 from pm_search import normalize
 
 # Common bilingual concepts seed the search. --term supplies the project's own vocabulary.
@@ -48,7 +48,57 @@ def keywords(task, terms):
     return words
 
 
-def requirement_signals(path, task, limit):
+class TaskScope:
+    """Collect focused matches before pagination, independently of the project overview."""
+
+    MANY = 5
+
+    def __init__(self):
+        self.files = set()
+        self.count = self.groups = self.requirements = 0
+        self.keys = []
+        self.upstream = {}
+
+    def match(self, obj):
+        self.count += 1
+        if self.count < self.MANY:
+            self.keys.append(obj["id"])
+        if file := location(obj).get("file"):
+            self.files.add(file)
+
+    def needs_impact(self):
+        return 0 < self.count < self.MANY and self.groups < 3 and len(self.files) < 3
+
+    def observe_impact(self, info):
+        # Candidates may share callers, so keep the largest single impact, not a sum.
+        for field in ("directSites", "total"):
+            self.upstream[field] = max(self.upstream.get(field, 0), info[field])
+
+    def estimate(self, gap, regression):
+        signals = (
+            (self.requirements, 2, "项有效需求"),
+            (self.count, self.MANY, "个候选"),
+            (self.groups, 3, "组候选"),
+            (len(self.files), 3, "个匹配文件"),
+            (self.upstream.get("total", 0), 3, "个上游入口"),
+            (self.upstream.get("directSites", 0), 3, "处直接调用"),
+        )
+        reasons = [f"{count} {label}" for count, threshold, label in signals if count >= threshold]
+        if gap:
+            reasons.insert(0, "任务范围待核实")
+        if regression:
+            if regression["gapCount"]:
+                gap = True
+                reasons.insert(0, "回归范围待核实")
+            if regression["scope"] == "all-python-tests":
+                reasons.append("需全量 Python 回归")
+            if len(regression["changed"]) >= 3 or regression["total"] >= 3:
+                reasons.append(f"变更 {len(regression['changed'])} 个文件，候选测试文件 {regression['total']} 个")
+        return dict(level="high" if reasons else "low", provisional=gap, suggestedLimit=4 if reasons else 2,
+                    reasons=reasons[:3] or ["范围局部，候选和影响较少"])
+
+
+def requirement_signals(path, task, limit, *, scope=None):
     """Flag only exact repetitions and opposed wording over the same terms."""
     payload = json.loads(path.read_bytes())
     rows = payload.get("items") if isinstance(payload, dict) else payload
@@ -79,20 +129,48 @@ def requirement_signals(path, task, limit):
             findings.append(dict(kind=kind, ids=[original, key]))
         phrases.setdefault(text, (key, status))
         signs.setdefault((subject, polarity), key)
+    if scope is not None:
+        scope.requirements = sum(item.get("status") not in ("excluded", "deferred") for item in rows)
     return dict(total=len(findings), items=findings[:limit], truncated=len(findings) > limit)
 
 
-def task_page(data, args):
+def task_catalog(data):
+    objects, handlers = {}, defaultdict(list)
+    for _, obj in catalog(data):
+        objects[obj["id"]] = obj
+        for route in obj.get("record", {}).get("apiIds", []):
+            handlers[route].append(obj["id"])
+    return objects, handlers
+
+
+def candidate_impacts(scope, objects, handlers, visible=()):
+    """Check small candidate sets before slicing. Only visible rows need example chains."""
+    keys = set(visible)
+    check = scope.needs_impact()
+    if check:
+        keys.update(scope.keys)
+    targets = {k: handlers[k][0] if len(handlers.get(k, [])) == 1 else k for k in keys}
+    shown = {targets[k] for k in visible}
+    summaries = {}
+    for target in set(targets.values()):
+        obj = objects[target]
+        if "record" in obj and obj["kind"] in ("function", "method", "attribute"):
+            summaries[target] = impact(objects, target, 0, 2 if target in shown else 0)
+            if check:
+                scope.observe_impact(summaries[target])
+    return {k: (summaries[targets[k]], objects[targets[k]]["record"]["signature"])
+            for k in visible if targets[k] in summaries}
+
+
+def task_page(data, args, *, scope=None):
+    scope = scope or TaskScope()
     words = keywords(args.task, args.term)
     groups = defaultdict(list)
-    objects = {obj["id"]: obj for _, obj in catalog(data)}
-    handlers = {}
+    objects, handlers = task_catalog(data)
     for obj in objects.values():
         if obj["kind"] not in CATEGORIES:
             continue
         record = obj.get("record", {})
-        for route in record.get("apiIds", []):
-            handlers.setdefault(route, []).append(obj["id"])
         name = normalize(obj["name"] + " " + obj.get("api", {}).get("handler", ""))
         where = normalize(obj.get("file", ""))
         primary = sum(t in name for t in words)
@@ -107,21 +185,22 @@ def task_page(data, args):
                 for key in ("用户", "个人", "收藏", "账号", "user", "account", "favorite", "bookmark"))):
             continue
         groups[group].append((-(primary * 4 + supporting), obj["id"]))
+        scope.match(obj)
+    scope.groups = len(groups)
     priority = {name: pos for pos, name in enumerate(ORDER[args.stage])}
     candidates = sorted((i, priority[group], group, key)
                         for group, rows in groups.items() for i, (_, key) in enumerate(sorted(rows)))
+    current = candidates[args.start:args.start + args.limit]
+    visible = [] if args.brief else [row[-1] for row in current]
+    details = candidate_impacts(scope, objects, handlers, visible) if args.stage != "wish" else {}
     items = []
-    for _, _, group, key in candidates[args.start:args.start + args.limit]:
+    for _, _, group, key in current:
         obj = objects[key]
         item = dict(preview(obj), group=group)
-        if not args.brief and args.stage != "wish":
-            target = handlers[key][0] if len(handlers.get(key, [])) == 1 else key
-            record = objects[target].get("record")
-            if record and objects[target]["kind"] in ("function", "method"):
-                info = impact(objects, target, 0, 2)
-                item["upstream"] = dict(apis=info["apis"], tests=info["testCandidates"],
-                                        examples=[r["id"] for r in info["items"]])
-                item["signature"] = record["signature"]
+        if key in details:
+            info, item["signature"] = details[key]
+            item["upstream"] = dict(apis=info["apis"], tests=info["testCandidates"],
+                                    examples=[r["id"] for r in info["items"]])
         items.append(item)
     page = dict(total=len(candidates), counts=dict(Counter(group for _, _, group, _ in candidates)),
                 start=args.start, items=items, warnings=len(data["warnings"]))

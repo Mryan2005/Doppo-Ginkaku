@@ -97,6 +97,21 @@ codex plugin add software-development-framework@mryan2005-framework
 
 项目地图提供[只读扫描命令](tools/project-map/README.md#软件体检)。Python 使用语法树和项目内导入关系，C/C++、Rust、QML 使用针对性文本匹配。其他语言可直接阅读源码。静态命中和未命中都需要结合实际行为核实。
 
+### 预估 Token 并安排 Agent
+
+可以直接问「估一下这几项任务各要用多少 Token，怎么分给 Agent，先别开发」。Framework 会只读核对范围，逐项给出档位、依据和分工。开发请求也会在开工前做这一步。
+
+| 预计消耗 | 推理强度 | 例子与分工 |
+| --- | --- | --- |
+| **Less Token** | High（`high`） | 修改收藏按钮提示语。先检查按钮显示和触发条件，省去与文案无关的同步测试。 |
+| **More Token** | `xhigh` | 调整收藏同步逻辑。分批测试改动和直接调用方，保留同步冲突、失败恢复与跨端联调，省去等价输入的重复组合。 |
+
+两档都优先节省总 Token。能复用同一职责的会话就复用，仅在任务彼此独立且并行能减少总消耗时拆分。Quick、Standard、Rigorous 另按风险确定，保留各自的必检项和角色隔离。
+
+两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图可建议先跑和延后哪些 Python 测试文件。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
+
+没有可比用量记录时只报档位。有至少两次同项目、同类任务的完整实测，才显示包含主会话、子代理和返工的历史最小值至最大值。若宿主无法切换推理强度，会说明限制。详见[预估依据](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估)和[Agent 调度](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent)。
+
 ### 自动选择开发模式
 
 启用 `$software-development-framework` 后，直接说要改什么，也可以用 `/dev <任务>`。Framework 先看相关入口和调用方，根据影响范围、修改风险和项目复杂度选档。只有修改请求进入开发，`/wish`、`/design` 和只读请求保留原来的范围。

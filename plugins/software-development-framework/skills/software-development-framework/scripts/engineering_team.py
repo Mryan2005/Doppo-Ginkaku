@@ -2,10 +2,12 @@
 """Assign the active roles to independent host sessions and check their separation."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
-from review_io import nonempty, unique_keys
+from dev_snapshot import project_relative_file
+from review_io import nonempty, read_source, unique_keys
 
 
 PROFILES = {
@@ -21,6 +23,10 @@ GROUPS = {
     "rigorous": [(role,) for role in ("coordination", "requirements", "architecture", "design", "syntax",
                                       "logic", "testing", "development", "review", "code_review", "acceptance")],
 }
+LOADS = {"less": ("Less Token", "high", "single_pass"), "more": ("More Token", "xhigh", "same_session_batches")}
+TEST_POLICIES = {"less": ("direct", "Defer optional tests beyond direct dependencies"),
+                 "more": ("via-caller", "Defer optional tests beyond one caller")}
+PAIRS = {"design-reviews": ("syntax", "logic"), "change-reviews": ("review", "code_review")}
 
 
 def schedule(mode):
@@ -51,22 +57,143 @@ def check_sessions(mode, sessions, verification=None):
     return len(assigned)
 
 
+def context_load(source):
+    try:
+        report = json.loads(read_source(source), object_pairs_hook=unique_keys)
+    except (OSError, ValueError) as error:
+        raise ValueError("cannot read --context as a JSON report with unique keys") from error
+    estimate = report.get("tokenEstimate") if isinstance(report, dict) else None
+    if not isinstance(estimate, dict) or estimate.get("level") not in ("low", "high"):
+        raise ValueError("expected top-level tokenEstimate with level low or high")
+    provisional = estimate.get("provisional", False)
+    if not isinstance(provisional, bool):
+        raise ValueError("tokenEstimate.provisional must be a boolean")
+    if provisional and estimate["level"] == "low":
+        raise ValueError("a provisional tokenEstimate needs high until the scope is known")
+    return ("less" if estimate["level"] == "low" else "more"), provisional, report
+
+
+def regression_candidates(report):
+    """Return visible files and the reason they cannot yet be used as a complete list."""
+    regression = report.get("regression", {})
+    if not regression:
+        return set(), "Missing regression candidates. Supply change context"
+    if not isinstance(regression, dict) or not isinstance(regression.get("tests", []), list):
+        raise ValueError("expected regression with a list of test files")
+    tests = regression.get("tests", [])
+    candidates = {project_relative_file(name).as_posix() for name in tests}
+    if (regression.get("truncated") is not False or regression.get("total") != len(candidates)
+            or len(tests) != len(candidates)):
+        return candidates, "Incomplete candidates. Re-export with --test-limit at least regression.total before running"
+    changed = regression.get("changed")
+    if (not isinstance(changed, list) or not changed or not all(map(nonempty, changed)) or not candidates
+            or report["tokenEstimate"].get("provisional") is not False or report.get("gap") or report.get("scanWarnings")
+            or regression.get("gapCount") != 0 or regression.get("gaps")
+            or regression.get("scope") not in ("static", "all-python-tests")):
+        return candidates, "Uncertain regression scope. Check project tests"
+    return candidates, None
+
+
+def dev_test_plan(args, load, report):
+    """Suggest a first development run. Independent verification always uses its own full plan."""
+    required = {project_relative_file(name).as_posix() for name in args.required_test}
+    policy, reason = TEST_POLICIES[load]
+    mandatory_full = args.full_tests or args.mode == "rigorous" or args.verification
+    if args.token_load and not mandatory_full:
+        return dict(policy=policy, reason="Strategy only. Supply dev change context before deferring tests",
+                    complete=False, selected=sorted(required), deferred=[])
+    candidates, gap = regression_candidates(report)
+
+    def full(message):
+        selected = sorted(candidates | required)
+        return dict(policy="full", reason=message, complete=gap is None, selected=selected, deferred=[])
+
+    if gap:
+        return full(gap)
+    if mandatory_full or report.get("stage") != "dev" or report["regression"]["scope"] != "static":
+        return full("Full testing requested or required by the workflow")
+    scope = report.get("devTestScope")
+    if (not isinstance(scope, dict) or scope.keys() != candidates or "direct" not in scope.values()
+            or any(tier not in ("direct", "via-caller", "indirect") for tier in scope.values())):
+        return full("Missing direct tests or incomplete dependency evidence")
+    keep = required | candidates.intersection(report["regression"]["changed"])
+    keep.update(test for test in candidates if scope[test] in ("direct", policy))
+    return dict(policy=policy, reason=reason, complete=True, selected=sorted(keep), deferred=sorted(candidates - keep))
+
+
+def execution_steps(mode, sessions, parallel):
+    if parallel and mode != "rigorous":
+        raise ValueError("--parallel-confirmed requires rigorous mode")
+    together = {PAIRS[name] for name in parallel}
+    seen, steps = set(), []
+    for index, roles in enumerate(GROUPS[mode], 1):
+        for role in roles:
+            slot = sessions[role] if sessions else index
+            action = "reuse" if slot in seen else ("resume" if sessions else "start")
+            seen.add(slot)
+            if not steps or (steps[-1][0]["role"], role) not in together:
+                steps.append([])
+            steps[-1].append(dict(role=role, group=index, action=action))
+    return steps
+
+
+def execution_plans(args, sessions):
+    history = (args.usage, args.model, args.workload, args.project)
+    if any(value is not None for value in history) and not all(history):
+        raise ValueError("supply --usage, --model, --workload and --project together")
+    if args.context is None and not args.token_load:
+        if args.usage or args.parallel_confirmed or args.required_test or args.full_tests:
+            raise ValueError("planning needs --context or --token-load")
+        return {}
+    load, provisional, report = context_load(args.context) if args.context is not None else (args.token_load, False, {})
+    label, effort, batching = LOADS[load]
+    plan = dict(label=label, reasoning_effort=effort, provisional=provisional, batching=batching,
+                steps=execution_steps(args.mode, sessions, args.parallel_confirmed))
+    if args.usage:
+        if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
+            raise ValueError("isolated review cannot access --usage")
+        from token_usage import measured_range
+        try:
+            usage = json.loads(args.usage.read_bytes(), object_pairs_hook=unique_keys)
+        except (OSError, ValueError) as error:
+            raise ValueError("cannot read --usage as JSON with unique keys") from error
+        measured = measured_range(usage, mode=args.mode, effort=effort, workload=args.workload,
+                                  model=args.model, project=args.project)
+        if measured is not None and not provisional:
+            plan["measuredRange"] = measured
+    return dict(tokenPlan=plan, testPlan=dev_test_plan(args, load, report))
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--mode", type=str.lower, required=True, choices=tuple(GROUPS))
     cli.add_argument("--sessions", type=Path, help="role-to-session JSON from the host")
     cli.add_argument("--verification", type=Path, help="cross-check the independent /verify output")
+    load = cli.add_mutually_exclusive_group()
+    load.add_argument("--context", metavar="FILE", help="read project-map tokenEstimate from a JSON file or - for stdin")
+    load.add_argument("--token-load", choices=LOADS, help="supply a qualitative estimate directly")
+    cli.add_argument("--required-test", action="append", default=[], metavar="PATH",
+                     help="always include this project-relative test file, repeatable")
+    cli.add_argument("--full-tests", action="store_true", help="keep all tests during development")
+    cli.add_argument("--parallel-confirmed", action="append", choices=PAIRS, default=[],
+                     help="confirm that this rigorous review pair is independent and saves total tokens")
+    cli.add_argument("--usage", type=Path, help="explicit measured usage JSON for comparable runs")
+    cli.add_argument("--model")
+    cli.add_argument("--workload")
+    cli.add_argument("--project", type=Path)
     args = cli.parse_args()
     result = dict(mode=args.mode, groups=schedule(args.mode))
     if args.verification and not args.sessions:
         cli.error("--verification needs --sessions")
     try:
+        ids = None
         if args.sessions:
             ids = json.loads(args.sessions.read_bytes(), object_pairs_hook=unique_keys)
             verification = json.loads(args.verification.read_bytes(), object_pairs_hook=unique_keys) if args.verification else None
             if args.verification and not isinstance(verification, dict):
                 raise ValueError("expected independent verification report")
             result["distinct_sessions"] = check_sessions(args.mode, ids, verification)
+        result.update(execution_plans(args, ids))
     except (OSError, ValueError, AttributeError) as error:
         print(error, file=sys.stderr)
         return 1

@@ -1,11 +1,13 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /train wish 用 JitRL 训练细节推断、/train design、/train dev、/analyze 只读分析缺陷与优化设想、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 预估任务 Token 消耗，按影响筛选开发自测。 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /train wish 用 JitRL 训练细节推断、/train design、/train dev、/analyze 只读分析缺陷与优化设想、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
 
 目标是在大型项目中用尽量少的上下文还原完整需求、复用已有实现、验证新行为并保护旧功能。先核对请求、仓库、分支、已有改动和项目指令。可能改错项目或范围时先确认。仅加载当前阶段材料，按授权衔接。显式命令先于自然语言开发分流。状态查询、单独恢复、查看版本及 `no-save` 只读。讨论、许愿和设计本身不授权实现。
+
+开工前按[任务 Token 预估](references/project-context.md#任务-token-预估)选 Less Token（`high`）或 More Token（`xhigh`），用来[安排 Agent](references/engineering-team.md#按预计用量安排-agent)。优先复用会话，独立角色保持隔离。没有可比实测只报档位。只问用量或任务划分时只读估算，即便题面含开发命令也不实施。咨询用法、示例和训练题跳过。
 
 `/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。用 `--task` 按阶段检索，允许保存时加 `--index`。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
 
@@ -31,7 +33,7 @@ description: Software development from natural language or Framework commands. �
 
 `/dev quick`、`/dev standard`、`/dev rigorous` 后接任务，首参数独立匹配，忽略大小写。用户用命令或自然语言指定时优先，仅本任务生效。引用、文件名和示例不切档。简述模式和依据后直接执行。自动模式发现影响扩大时先升档、补齐前置步骤。手动模式不自行换档，风险超出该档时说明差异并针对性验证。保留项目硬性要求、已有[详细设计交接](references/handoff.md)和明确要求的检查。未验证或未通过要明说。
 
-按[角色分配](references/engineering-team.md)隔离开发与最终验收。每次交付说明[质量变化](references/quality.md)、复用点和回归结果。Quick 纯文案可压缩为一行变更与针对性检查。没有独立证据只报告自测，不得宣称已独立验收。
+按[角色分配](references/engineering-team.md)隔离开发与最终验收。开发迭代可[按影响筛选自测](references/dev-evidence.md#按影响筛选自测)，保留必测项，列出延后项和原因。每次交付说明[质量变化](references/quality.md)、复用点和回归结果。Quick 纯文案可压缩为一行变更与针对性检查。没有独立证据只报告自测，不得宣称已独立验收。
 
 ## 其他入口
 

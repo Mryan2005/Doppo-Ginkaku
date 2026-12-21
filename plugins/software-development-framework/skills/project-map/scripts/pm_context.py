@@ -2,8 +2,8 @@
 from pathlib import Path
 
 from pm_impact import impact
-from pm_regression import git_changes, regression_plan
-from pm_task import requirement_signals, task_page
+from pm_regression import git_changes, regression_context
+from pm_task import TaskScope, candidate_impacts, requirement_signals, task_catalog, task_page
 from pm_reading import catalog, read_project
 from pm_search import normalize
 from pm_workspace import overview, workspace
@@ -31,6 +31,29 @@ def add_context(actions):
     cli.add_argument("--start", type=int, default=0)
 
 
+def target_details(data, key, limit):
+    report = {}
+    objects = {obj["id"]: (owner, obj) for owner, obj in catalog(data)}
+    owner, obj = objects[key]
+    records = {k: rec for k, (_, rec) in objects.items() if "record" in rec or rec["kind"] == "api"}
+    if obj["kind"] == "api":
+        handlers = [k for k, r in records.items() if key in r.get("record", {}).get("apiIds", [])]
+        if len(handlers) == 1:
+            key = handlers[0]
+            owner, obj = objects[key]
+            report["handlerId"] = key
+    if key in records and obj["kind"] in ("method", "function", "attribute"):
+        uses = obj["record"]["uses"]
+        report["sites"] = uses[:limit]
+        report["impact"] = impact(records, key, 0, limit)
+    links = [edge for edge in data["edges"] if owner["id"] in (edge["source"], edge["target"])]
+    links.sort(key=lambda e: e["kind"] in ("import", "requires"))
+    report.update(owner=owner["id"], ownerLinkCount=len(links), ownerLinks=[
+        {k: e[k] for k in ("source", "target", "file", "line", "kind") if k in e} for e in links[:limit]
+    ])
+    return report
+
+
 def change_context(root, data, args, pin, paths, *, index=None):
     if args.expect is not None and args.expect != pin["revision"]:
         raise ValueError("project context changed; refresh source evidence before editing")
@@ -38,12 +61,14 @@ def change_context(root, data, args, pin, paths, *, index=None):
         raise ValueError("expected nonnegative start and limit in 1..50")
     if args.term and (args.query or args.id):
         raise ValueError("use --term on its own or with --task")
-    page = task_page(data, args) if args.task or args.term else read_project(
-        data, args.query, args.id, args.start, args.limit)
+    scope = TaskScope()
+    page = task_page(data, args, scope=scope) if args.task or args.term else read_project(
+        data, args.query, args.id, args.start, args.limit, on_match=scope.match)
     report = dict(stage=args.stage, project_context=pin, **overview(paths, args.limit), **page)
     term = normalize(args.query)
     if term:
         matches = [p for p in paths if term in normalize(p)]
+        scope.files.update(matches)
         report.update(matchingFiles=matches[args.start:args.start+args.limit], matchingFileCount=len(matches))
     if data["warnings"]:
         report["scanWarnings"] = data["warnings"][:args.limit]
@@ -51,38 +76,32 @@ def change_context(root, data, args, pin, paths, *, index=None):
         report["gap"] = "no recognized source files; check whether this is a new or unsupported project"
     elif term and not page["total"] and not report["matchingFileCount"]:
         report["gap"] = "no static match; check source, configuration and dynamic registration"
-    # A broad search must not silently select one of several similarly named definitions.
-    if args.stage != "wish" and (args.id or (term and page["total"] == 1 and page["items"])):
-        key = args.id or page["items"][0]["id"]
-        objects = {obj["id"]: (owner, obj) for owner, obj in catalog(data)}
-        owner, obj = objects[key]
-        records = {k: rec for k, (_, rec) in objects.items() if "record" in rec or rec["kind"] == "api"}
-        if obj["kind"] == "api":
-            handlers = [k for k, r in records.items() if key in r.get("record", {}).get("apiIds", [])]
-            if len(handlers) == 1:
-                key = handlers[0]
-                owner, obj = objects[key]
-                report["handlerId"] = key
-        if key in records and obj["kind"] in ("method", "function", "attribute"):
-            uses = obj["record"]["uses"]
-            report["sites"] = uses[:args.limit]
-            report["impact"] = impact(records, key, 0, args.limit)
-        links = [edge for edge in data["edges"] if owner["id"] in (edge["source"], edge["target"])]
-        links.sort(key=lambda e: e["kind"] in ("import", "requires"))
-        report.update(owner=owner["id"], ownerLinkCount=len(links), ownerLinks=[
-            {k: e[k] for k in ("source", "target", "file", "line", "kind") if k in e} for e in links[:args.limit]
-        ])
+    # Keep upstream counts stable even when a unique query falls outside the requested page.
+    key = args.id or (scope.keys[0] if term and scope.count == 1 else None)
+    details = target_details(data, key, args.limit) if key and args.stage != "wish" else {}
+    if term and scope.count > 1 and scope.needs_impact() and args.stage != "wish":
+        candidate_impacts(scope, *task_catalog(data))
+    if "impact" in details:
+        scope.observe_impact(details["impact"])
+    if args.id or page["items"]:
+        report.update(details)
     if args.requirements:
-        report["requirementSignals"] = requirement_signals(args.requirements, args.task, args.limit)
+        report["requirementSignals"] = requirement_signals(args.requirements, args.task, args.limit, scope=scope)
     if args.base is not None or args.change:
         if args.brief:
             raise ValueError("regression planning needs a full context pin; omit --brief")
         changed = git_changes(root, args.base) if args.base is not None else args.change
-        report["regression"] = regression_plan(root, changed, args.test_limit, index=index)
+        report.update(regression_context(root, changed, args.test_limit, index=index,
+                                         development=args.stage == "dev" and not (report.get("gap") or data["warnings"])))
+    focused = bool(args.task or args.term or args.id or term)
+    if focused or scope.requirements or "regression" in report:
+        gap = "gap" in report or (not focused and "regression" not in report)
+        report["tokenEstimate"] = scope.estimate(gap, report.get("regression"))
     if workspace(root, args.file)[0] != pin:
         raise ValueError("project changed during the scan; re-run context")
     if args.brief:
-        compact = {k: report[k] for k in ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals") if k in report}
+        keys = ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals", "tokenEstimate")
+        compact = {k: report[k] for k in keys if k in report}
         compact["revision"] = pin["revision"]
         compact["targets"] = [report["selected"]] if args.id else report["items"]
         if "impact" in report:

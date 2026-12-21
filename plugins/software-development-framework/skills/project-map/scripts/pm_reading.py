@@ -141,7 +141,7 @@ def related(data, owner, obj):
             yield dict(file=file)
 
 
-def read_project(data, query="", target=None, start=0, limit=8, only=None, trace=None):
+def read_project(data, query="", target=None, start=0, limit=8, only=None, trace=None, *, on_match=None):
     """Return one page of orientation or evidence from the local scan."""
     if start < 0 or not 1 <= limit <= 50:
         raise ValueError("expected nonnegative start and limit in 1..50")
@@ -183,15 +183,15 @@ def read_project(data, query="", target=None, start=0, limit=8, only=None, trace
             continue
         if not term and not only and kind not in priorities and not (kind == "function" and obj["name"] == "main"):
             continue
-        priority = priorities.get(kind, 2)
+        priority = match_rank(obj, term) if term else priorities.get(kind, 2)
+        if priority is None:
+            continue
+        if term and on_match:
+            on_match(obj)
         if not term and not only:
             # Show the first example of each kind before filling the page with more routes.
             priority += samples[kind] * (max(priorities.values())+1)
             samples[kind] += 1
-        if term:
-            priority = match_rank(obj, term)
-            if priority is None:
-                continue
         rows.append((priority, owner, obj))
     rows.sort(key=lambda r: r[0])
     page = []

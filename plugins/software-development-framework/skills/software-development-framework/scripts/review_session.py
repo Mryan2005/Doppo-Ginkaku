@@ -52,6 +52,17 @@ def reviewer_environment(home):
     return env
 
 
+def reviewer_config(profile):
+    """Apply the coordinator's effort to this temporary home only."""
+    config = profile.read_bytes() + b"\n"
+    effort = os.environ.get("SDF_REASONING_EFFORT")
+    if effort is not None:
+        if effort not in ("high", "xhigh"):
+            raise ValueError("SDF_REASONING_EFFORT must be high or xhigh")
+        config += f'model_reasoning_effort = "{effort}"\n'.encode()
+    return config + (AGENTS / "isolation.toml").read_bytes()
+
+
 def run_structured(candidate, *, profile, response_schema):
     reject_experience(candidate)
     executable = shutil.which("codex")
@@ -64,8 +75,7 @@ def run_structured(candidate, *, profile, response_schema):
         home.mkdir(mode=0o700)
         workspace.mkdir(mode=0o700)
         # Role instructions are a root key and must precede the isolation tables.
-        config = profile.read_bytes() + b"\n" + (AGENTS / "isolation.toml").read_bytes()
-        (home / "config.toml").write_bytes(config)
+        (home / "config.toml").write_bytes(reviewer_config(profile))
         schema = root / "schema.json"
         schema.write_text(json.dumps(response_schema), encoding="utf-8")
         verdict = root / "verdict.json"

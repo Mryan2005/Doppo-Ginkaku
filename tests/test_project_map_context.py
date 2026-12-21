@@ -79,6 +79,115 @@ class ProjectWorkflow(unittest.TestCase):
         self.assertIn("context changed", self.page("dev", "--expect", old, ok=False))
         self.assertIn("project-relative", self.page("dev", "--file", "../config.toml", ok=False))
 
+    def test_estimate_uses_only_task_evidence_and_keeps_the_pin_and_page_budget(self):
+        self.save("unrelated.py", "".join(f"def other{i}(): pass\n" for i in range(50)))
+        overview = self.page("dev")
+        self.assertNotIn("tokenEstimate", overview)
+        for option in ("--query", "--task", "--term"):
+            page = self.page("dev", option, "create", "--no-save")
+            estimate = page["tokenEstimate"]
+            self.assertEqual(estimate["level"], "low")
+            self.assertEqual(estimate["suggestedLimit"], 2)
+            self.assertFalse(estimate["provisional"])
+            self.assertTrue(estimate["reasons"])
+            self.assertEqual(page["project_context"], overview["project_context"])
+        self.assertEqual(self.page("dev", "--query", "search.ts")["tokenEstimate"]["level"], "low")
+        self.assertFalse((self.root / "state").exists())
+        for name in ("one", "two"):
+            self.save(name + ".py", "def create(): pass\n")
+        first = self.page("dev", "--term", "create", "--limit", "1", "--index")
+        self.assertEqual(len(first["items"]), 1)
+        self.assertEqual(first["tokenEstimate"]["level"], "high")
+        self.assertEqual(first["tokenEstimate"]["suggestedLimit"], 4)
+        self.assertFalse(first["tokenEstimate"]["provisional"])
+        last = self.page("dev", "--task", "create", "--start", "2", "--brief", "--index")
+        self.assertEqual(last["index"]["parsed"], 0)
+        self.assertEqual(last["tokenEstimate"], first["tokenEstimate"])
+        self.assertEqual(self.page("dev", "--query", "create")["tokenEstimate"]["level"], "high")
+
+    def test_estimate_uses_full_upstream_counts_even_past_the_last_match(self):
+        self.save("test_more.py", "from api import submit\ndef test_more(): submit()\n")
+        page = self.page("dev", "--query", "create", "--limit", "1")
+        self.assertEqual(page["impact"]["total"], 3)
+        self.assertEqual(page["tokenEstimate"]["level"], "high")
+        empty = self.page("dev", "--query", "create", "--start", "1", "--brief")
+        self.assertEqual(empty["targets"], [])
+        self.assertNotIn("impact", empty)
+        self.assertEqual(empty["tokenEstimate"], page["tokenEstimate"])
+        exact = self.page("dev", "--id", page["items"][0]["id"], "--brief")
+        self.assertEqual(exact["tokenEstimate"]["level"], "high")
+        for options in ((), ("--brief",), ("--start", "1")):
+            task = self.page("dev", "--task", "create", *options)
+            self.assertEqual(task["tokenEstimate"], page["tokenEstimate"])
+
+    def test_estimate_counts_candidates_and_groups_before_slicing(self):
+        self.save("labels.py", "".join(f"def caption{i}(): pass\n" for i in range(4)))
+        args = ("dev", "--task", "caption", "--brief", "--limit", "1")
+        self.assertEqual(self.page(*args)["tokenEstimate"]["level"], "low")
+        self.save("labels.py", "".join(f"def caption{i}(): pass\n" for i in range(5)))
+        self.assertEqual(self.page(*args)["tokenEstimate"]["level"], "high")
+        self.save("labels.py", "class Caption: pass\n@app.get('/caption')\ndef caption(): pass\n")
+        result = self.page(*args)
+        self.assertEqual(result["total"], 3)
+        self.assertEqual(result["tokenEstimate"]["level"], "high")
+
+    def test_adding_a_candidate_does_not_hide_upstream_impact(self):
+        self.save("shared.py", "def render_small(): pass\ndef render_wide(): pass\n")
+        self.save("callers.py", "from shared import render_wide\n"
+                  "def run(): render_wide()\ndef again(): render_wide()\ndef last(): render_wide()\n")
+        single = self.page("dev", "--term", "render_wide")["tokenEstimate"]
+        self.assertEqual(single["level"], "high")
+        for options in (("--term", "render_small", "--term", "render_wide"),
+                        ("--task", "render"), ("--query", "render")):
+            for paging in (("--limit", "1"), ("--brief", "--start", "2")):
+                page = self.page("dev", *options, *paging)
+                self.assertEqual(page["total"], 2)
+                self.assertEqual(page["tokenEstimate"], single)
+                self.assertNotIn("impact", page)
+                self.assertNotIn("owner", page)
+        self.save("callers.py", "from shared import render_wide\ndef run(): render_wide()\n")
+        self.save("test_more.py", "from callers import run\n" + "".join(f"def test_{i}(): run()\n" for i in range(3)))
+        for option in ("--term", "--query"):
+            page = self.page("dev", option, "render", "--limit", "1", "--brief")
+            self.assertEqual(page["tokenEstimate"]["level"], "high")
+
+    def test_estimate_distinguishes_unknown_scope_and_active_requirements(self):
+        self.save("identity.py", "def current_user(): return 7\n")
+        for option, task in (("--task", "收藏"), ("--query", "unmatched")):
+            estimate = self.page("wish", option, task, "--brief")["tokenEstimate"]
+            self.assertEqual(estimate["level"], "high")
+            self.assertTrue(estimate["provisional"])
+        checklist = self.root / "checklist.json"
+        args = ("wish", "--task", "create", "--requirements", checklist, "--limit", "1")
+        rows = [dict(id=str(i), text="private" + str(i), status=status)
+                for i, status in enumerate(("confirmed", "excluded", "deferred"))]
+        checklist.write_text(json.dumps(rows))
+        alone = self.page("wish", "--requirements", checklist)["tokenEstimate"]
+        self.assertTrue(alone["provisional"])
+        self.assertEqual(alone["level"], "high")
+        small = self.page(*args)
+        self.assertEqual(small["tokenEstimate"]["level"], "low")
+        rows[1]["status"] = "confirmed"
+        checklist.write_text(json.dumps(dict(items=rows)))
+        large = self.page(*args, "--brief")
+        self.assertEqual(large["tokenEstimate"]["level"], "high")
+        self.assertEqual(large["requirementSignals"], small["requirementSignals"])
+        self.assertNotIn("private", json.dumps(large))
+
+    def test_regression_estimate_ignores_browsing_results_and_test_limit(self):
+        pair = self.page("verify", "--change", "orders.py", "--change", "test_api.py")
+        self.assertEqual(pair["tokenEstimate"]["level"], "low")
+        for name in ("one", "two"):
+            self.save(f"test_{name}.py", "from orders import create\ndef test_more(): create()\n")
+        args = ("verify", "--change", "orders.py")
+        result = self.page(*args, "--test-limit", "1")
+        self.assertTrue(result["regression"]["truncated"])
+        self.assertEqual(result["tokenEstimate"]["level"], "high")
+        self.assertEqual(result["tokenEstimate"], self.page(*args)["tokenEstimate"])
+        missing = self.page("verify", "--change", "deleted.py")["tokenEstimate"]
+        self.assertEqual(missing["level"], "high")
+        self.assertTrue(missing["provisional"])
+
     def test_wish_checkpoint_preserves_original_words_separately(self):
         page = self.root / "wish"
         wish = self.page("wish")

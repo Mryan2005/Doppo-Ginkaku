@@ -43,15 +43,13 @@ def test_module(name):
 
 def regression_plan(root: Path, changed: list[str], limit: int = 50, *, index=None) -> dict:
     """Conservative reverse import closure plus table consumers and shared fixture changes."""
-    root = root.resolve(strict=True)
-    changed = changed_paths(root, changed)
-    if not changed or limit < 1:
-        raise ValueError("regression planning requires changed files and a positive test limit")
-    index = index or SourceIndex(root, sources(root))
-    rows = index.rows
+    return regression_context(root, changed, limit, index=index)["regression"]
+
+
+def reverse_dependencies(rows, changed):
     units = index_sources([*rows, *changed])
     reverse, consumers = defaultdict(set), defaultdict(set)
-    gaps, broad = set(), False
+    gaps = set()
     for file, facts in rows.items():
         for dep in dependencies(file, facts["imports"], units):
             reverse[dep].add(file)
@@ -61,7 +59,34 @@ def regression_plan(root: Path, changed: list[str], limit: int = 50, *, index=No
                 consumers[parent.casefold()].add(file)
         if facts.get("incomplete") or facts["warnings"]:
             gaps.add(file)
-            broad = True  # Unknown imports/SQL can hide an upstream test.
+    return reverse, consumers, gaps
+
+
+def dev_test_scope(changed, tests, rows, reverse, consumers):
+    """Classify complete candidates only when each changed file has a direct test."""
+    direct, candidates = set(changed), set(tests)
+    for file in changed:
+        adjacent = reverse[file].copy()
+        for table, *_ in rows[file]["tables"]:
+            adjacent.update(consumers[table.casefold()])
+        if file not in candidates and candidates.isdisjoint(adjacent):
+            return {}
+        direct.update(adjacent)
+    via_caller = {test for file in direct for test in reverse[file] if test in candidates}
+    scope = {test: "direct" if test in direct else "via-caller" if test in via_caller else "indirect"
+             for test in tests}
+    return {"devTestScope": scope}
+
+
+def regression_context(root, changed, limit, *, index=None, development=False):
+    root = root.resolve(strict=True)
+    changed = changed_paths(root, changed)
+    if not changed or limit < 1:
+        raise ValueError("regression planning requires changed files and a positive test limit")
+    index = index or SourceIndex(root, sources(root))
+    rows = index.rows
+    reverse, consumers, gaps = reverse_dependencies(rows, changed)
+    broad = bool(gaps)  # Unknown imports/SQL can hide an upstream test.
     seeds = set(changed)
     for file in changed:
         name = Path(file).name
@@ -75,5 +100,9 @@ def regression_plan(root: Path, changed: list[str], limit: int = 50, *, index=No
             seeds.update(consumers[table.casefold()])
     affected = callers(seeds, reverse)
     tests = sorted(file for file in rows if test_module(file) and (broad or file in affected))
-    return dict(changed=changed, tests=tests[:limit], total=len(tests), truncated=len(tests) > limit,
+    plan = dict(changed=changed, tests=tests[:limit], total=len(tests), truncated=len(tests) > limit,
                 scope="all-python-tests" if broad else "static", gapCount=len(gaps), gaps=sorted(gaps)[:8])
+    report = dict(regression=plan)
+    if development and not (broad or gaps or plan["truncated"]):
+        report.update(dev_test_scope(changed, tests, rows, reverse, consumers))
+    return report

@@ -3,6 +3,31 @@
 from review_io import nonempty
 
 
+def exclusive_tokens(job, row, model, budget, seen, references):
+    """Sum a complete host run only once, including every descendant."""
+    if not isinstance(row.get("subagents"), list):
+        raise ValueError(f"{job}: list all child sessions, including descendants")
+    counts = []
+    for agent in [row, *row["subagents"]]:
+        key = agent["session"]
+        if not nonempty(key) or key.strip() in seen:
+            raise ValueError(f"{job}: use a unique fresh session for each participant")
+        seen.add(key.strip())
+        evidence = agent.get("evidence")
+        if not nonempty(evidence) or evidence.strip() in references:
+            raise ValueError(f"{job}: provide a distinct host evidence locator for each participant")
+        references.add(evidence.strip())
+        if agent["model"] != model or agent["budget"] != budget:
+            raise ValueError(f"{job}: model or budget changed")
+        if agent is not row and agent.get("subagents"):
+            raise ValueError(f"{job}: flatten child sessions before scoring")
+        tokens = agent.get("tokens")
+        if tokens is not None and (type(tokens) is not int or tokens <= 0):
+            raise ValueError(f"{job}: require positive exclusive token totals or null")
+        counts.append(tokens)
+    return sum(counts) if None not in counts else None
+
+
 def validate_sessions(plan, sessions, jobs):
     if set(sessions) != {job for job, _, _ in jobs}:
         raise ValueError("missing or unexpected benchmark sessions")
@@ -13,27 +38,7 @@ def validate_sessions(plan, sessions, jobs):
         row = sessions[job]
         if row.get("activation") != plan["arms"][arm] or row.get("isolated") is not True:
             raise ValueError(f"{job}: verify activation and isolation")
-        if not isinstance(row.get("subagents"), list):
-            raise ValueError(f"{job}: list all child sessions, including descendants")
-        counts = []
-        for agent in [row, *row["subagents"]]:
-            key = agent["session"]
-            if not nonempty(key) or key.strip() in seen:
-                raise ValueError(f"{job}: use a unique fresh session for each participant")
-            seen.add(key.strip())
-            evidence = agent.get("evidence")
-            if not nonempty(evidence) or evidence.strip() in references:
-                raise ValueError(f"{job}: provide a distinct host evidence locator for each participant")
-            references.add(evidence.strip())
-            if agent["model"] != plan["model"] or agent["budget"] != plan["budget"]:
-                raise ValueError(f"{job}: model or budget changed")
-            if agent is not row and agent.get("subagents"):
-                raise ValueError(f"{job}: flatten child sessions before scoring")
-            tokens = agent.get("tokens")
-            if tokens is not None and (type(tokens) is not int or tokens <= 0):
-                raise ValueError(f"{job}: require positive exclusive token totals or null")
-            counts.append(tokens)
-        usage[job] = sum(counts) if None not in counts else None
+        usage[job] = exclusive_tokens(job, row, plan["model"], plan["budget"], seen, references)
     return usage
 
 

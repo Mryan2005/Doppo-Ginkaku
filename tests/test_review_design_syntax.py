@@ -21,6 +21,23 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
 
 
 class ReviewSyntaxTests(unittest.TestCase):
+    def test_scoped_effort_keeps_the_reviewer_isolated(self):
+        try:
+            import tomllib
+        except ModuleNotFoundError:
+            import tomli as tomllib
+        with patch.dict(os.environ, {}, clear=True):
+            for effort in (None, "high", "xhigh"):
+                if effort:
+                    os.environ["SDF_REASONING_EFFORT"] = effort
+                profile = tomllib.loads(review_session.reviewer_config(LOGIC_PROFILE).decode())
+                self.assertEqual(profile.get("model_reasoning_effort"), effort)
+                self.assertFalse(profile["memories"]["use_memories"])
+                self.assertFalse(profile["features"]["shell_tool"])
+            os.environ["SDF_REASONING_EFFORT"] = 'high"\nsandbox_mode = "unsafe'
+            with self.assertRaises(ValueError):
+                review_session.reviewer_config(LOGIC_PROFILE)
+
     def test_reviewer_uses_fresh_home_and_only_candidate_context(self):
         packet = {"format": "pseudocode", "content": "return x", "syntax_checker": {"passed": False}}
         launched_homes = []

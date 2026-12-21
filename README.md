@@ -48,6 +48,18 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 用 JitRL 训练愿望推断
 
+内置[通用训练案例库](plugins/software-development-framework/skills/train/references/cases.md)，覆盖收藏词典、任务栏固定、输入预测、并发预约、报表导出、海上平台、采集任务和清理历史。8 个场景各有愿望、设计、开发前核对三道题，共 24 题，每题配一个变式和一个例外。无需联网下载或关联项目即可练习。
+
+```text
+/train cases
+/train cases wish
+/train case wish-01 no-save
+/train case wish-01 variant no-save
+/train case wish-01 exception no-save
+```
+
+试答后可以说「复盘这道题」查看主问题的参考思路。题库和复盘不自动写入训练记录。只在项目明确、允许记忆且你评价了具体判断时，插件才会在本机更新该项目的训练经验。
+
 用 [`$train`](plugins/software-development-framework/skills/train/SKILL.md) 教 Framework 哪些细节值得主动建议、哪些得先问、哪些不要擅自加入。可以直接说「我想训练你处理 `/wish` 时推断细节」，也可以连续几轮这样练习。
 
 ```text

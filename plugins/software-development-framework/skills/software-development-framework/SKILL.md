@@ -13,7 +13,7 @@ description: Software development from natural language or Framework commands. �
 
 ## 训练
 
-`/train`、`$train`、想教 Framework 如何推断愿望、纠正以后处理同类任务的方式时，按[训练](../train/SKILL.md)试答、接收反馈和换题检验。练习题中的 `/wish`、`/design`、`/dev` 是输入材料，不自动执行。用用户明确认可或否决的反馈更新本项目的 JitRL 排序。只读练习和普通任务中的一次性选择不计分。
+用户输入 `/train`、`$train` 或想教 Framework 如何处理同类任务时，按[训练](../train/SKILL.md)试答、接收反馈和换题检验。`/train cases` 只浏览通用案例库，`/train case <编号>` 直接选题练习。练习题中的 `/wish`、`/design`、`/dev` 是输入材料，不自动执行。用用户明确认可或否决的反馈更新本项目的 JitRL 排序。只读练习和普通任务中的一次性选择不计分。
 
 ## 软件体检
 

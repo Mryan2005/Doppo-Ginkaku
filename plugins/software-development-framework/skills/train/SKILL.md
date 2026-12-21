@@ -1,6 +1,6 @@
 ---
 name: train
-description: "Use project-local JitRL to teach Software Development Framework how to handle similar tasks. 用 /train wish、/train design、/train dev 或自然语言示范、纠正、试练和管理本项目的推断习惯。适合「我想训练你处理愿望时推断细节」「以后遇到这类请求先问我」。"
+description: "Use project-local JitRL to teach Software Development Framework how to handle similar tasks. 用 /train cases 查看通用案例库，/train case 按编号练习。用 /train wish、/train design、/train dev 或自然语言示范、纠正、试练和管理本项目的推断习惯。适合「我想训练你处理愿望时推断细节」「以后遇到这类请求先问我」。"
 ---
 
 # 用 JitRL 训练 Framework
@@ -9,9 +9,11 @@ description: "Use project-local JitRL to teach Software Development Framework ho
 
 ## 开始练习
 
+`/train cases` 列出[通用案例库](references/cases.md)，可加阶段筛选。`/train case wish-01` 按编号直接练习，阶段由编号决定，跳过选方向。用 [cases.py](scripts/cases.py) 的 `show` 只读本轮，试答前不看讨论点、变式或例外。用户主动要求复盘时才看 `notes`。查目录和复盘都不计分。`try` 和 `no-save` 对后续各轮同样生效。
+
 `/train wish` 学习从简短愿望推断行为。`/train design` 学习设计时如何取舍，`/train dev` 学习协调者在开发前如何核对边界。单独说 `/train` 时从上下文判断阶段，无法判断再问。明确在讨论如何开发机器学习程序的需求，按[正常开发流程](../software-development-framework/SKILL.md)处理。
 
-- **用户出题**。先自己尝试，不要让用户先写完答案。没有题目时，借用当前对话中一个脱敏的例子或提供一个简短练习。按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)查看适用的历史判断，结合当前证据先试答。给用户少量编号判断，请用户分别说明哪些推断合适、哪些遗漏或多余。允许一次纠正多个编号，保留先前未被改动的反馈。
+- **用户出题**。先自己尝试，不要让用户先写完答案。只给了阶段没给题目时，从通用案例库选该阶段的一道题。按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)查看适用的历史判断，结合当前证据先试答。给用户少量编号判断，请用户分别说明哪些推断合适、哪些遗漏或多余。允许一次纠正多个编号，保留先前未被改动的反馈。
 - **用户直接示范**。从「遇到什么、该怎么判断、什么情况例外」提炼可迁移的做法。用户已明确说以后照做且范围清楚时，按原意记录。只纠正当前任务时先修正该任务，不外推为长期偏好。
 - **只试效果**。`/train wish try <新题>` 或 `no-save` 只读试答，允许在本轮用尚未保存的反馈演练。用户明确要求盲答时跳过检索。试答、沉默、模型自评、预选项或要求举例都不构成保存授权。
 

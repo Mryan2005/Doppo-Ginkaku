@@ -5,18 +5,33 @@ const {execFileSync}=require("node:child_process");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const {pathToFileURL}=require("node:url");
 const http=require("node:http");
+const {once}=require("node:events");
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"map-view-"));
 const cli=path.resolve(__dirname,"../../plugins/software-development-framework/skills/project-map/scripts/project_map.py");
 const requests=[];
 const server=http.createServer(async(req,res)=>{
   res.setHeader("Access-Control-Allow-Origin","*");
-  res.setHeader("Access-Control-Allow-Methods","GET,POST");
+  res.setHeader("Access-Control-Allow-Methods","GET,HEAD,POST");
   res.setHeader("Access-Control-Allow-Headers","Content-Type,X-Demo");
   if(req.method==="OPTIONS"){res.writeHead(204);res.end();return}
   let body="";
   for await(const chunk of req)body+=chunk;
-  requests.push([req.method,req.url,req.headers["x-demo"],body]);
+  requests.push([req.method,req.url,req.headers["x-demo"],body,req.headers["content-type"]]);
+  res.setHeader("Access-Control-Expose-Headers","X-Echo");
+  res.setHeader("X-Echo","private-response-42");
+  if(req.url==="/notes/pending"){
+    res.once("close",()=>server.emit("aborted-stream"));
+    res.write("x".repeat(2048));
+    return;
+  }
+  if(req.url==="/notes/missing"){
+    res.writeHead(404,{"Content-Type":"text/plain"});
+    res.end("<b>missing</b>");
+    return;
+  }
+  if(req.url==="/notes/redirect"){res.writeHead(307,{Location:"/redirected"});res.end();return}
+  if(req.url==="/notes/large"){res.end("t".repeat(200001));return}
   res.setHeader("Content-Type","application/json");
   res.writeHead(201);res.end(JSON.stringify({text:"<b>echo</b>"}));
 });
@@ -32,9 +47,9 @@ def add_note(key):
     db.execute('INSERT INTO notes(title) VALUES (?)', (data['title'],))
     return jsonify({'ok':True}), 201
 
-@app.get('/notes/<key>')
+@app.route('/notes/<key>',methods=['GET','HEAD'])
 def read_note(key):
-    return jsonify({'ok':True}), 200
+    return jsonify({'mode':request.args.get('mode'),'demo':request.headers.get('X-Demo')}), 200
 
 def outer():
     def inner_lookup():
@@ -245,7 +260,7 @@ async function exerciseSearch(browser,url){
   await page.keyboard.press("/");
   assert.equal(await input.getAttribute("aria-expanded"),"true");
   await type.selectOption("interface");
-  assert.equal(await hits.count(),5);
+  assert.equal(await hits.count(),6);
   await f('[data-scope="handle"]').click();
   assert.equal(await hits.count(),3);
   await input.fill("Qt HWND 0x004a");
@@ -300,6 +315,182 @@ async function exerciseSearch(browser,url){
   assert.ok(await f("#filter-pop").isHidden());
   assert.deepEqual(issues,[]);
   await page.close();
+}
+
+async function exerciseApi(page,codeSites){
+  const find=s=>page.locator(s),dialog=find("#api-dialog"),launch=find("#debug");
+  const address=find("#baseUrl"),arg=find("[data-arg]"),body=find("#body");
+  const send=find("#send"),result=find("#result"),output=find("#response");
+  const rows=kind=>find(`.api-pair[data-kind="${kind}"]`),query=rows("query"),header=rows("header");
+  const tab=name=>find(`[data-api-tab="${name}"]`).click();
+  const method=name=>page.getByRole("button",{name,exact:true}).click();
+  const api="http://127.0.0.1:"+server.address().port;
+  const selected=()=>find("#viewport canvas").getAttribute("data-selected");
+  const before=await selected();
+  const checkError=async message=>{
+    await send.click();
+    assert.match(await result.textContent(),message);
+    assert.ok(await output.isHidden());
+  };
+  await launch.click();
+  assert.ok(await dialog.evaluate(el=>el.matches(":modal")));
+  assert.ok((await dialog.boundingBox()).width>1000);
+  const left=await find(".api-request").boundingBox(),right=await find(".api-reply").boundingBox();
+  assert.ok(left.x+left.width<=right.x+1);
+  assert.match(await find(".api-footer").textContent(),/写请求/);
+  await find("[data-api-expand]").click();
+  assert.ok(await dialog.evaluate(el=>el.classList.contains("api-max")));
+  await find("[data-api-expand]").click();
+  for(const invalid of ["file:///not-a-service",api+"?name=value",api+"#part",api.replace("//","//name@")]){
+    await address.fill(invalid);
+    await checkError(/检查地址/);
+  }
+  await address.fill(api+"/prefix/");
+  await arg.fill("..");
+  await checkError(/路径参数/);
+  await arg.fill("a/b");
+  await query.locator("[data-key]").fill("mode");
+  await checkError(/查询参数/);
+  await query.locator("[data-value]").fill("test");
+  await find("[data-add=query]").click();
+  await query.last().locator("[data-key]").fill("mode");
+  await query.last().locator("[data-value]").fill("a &+%#=粤");
+  await find("[data-add=query]").click();
+  await query.last().locator("[data-key]").fill("ignore");
+  await query.last().locator("[data-value]").fill("private-query-42");
+  await query.last().locator("[data-enabled]").uncheck();
+  const preview="/notes/a%2Fb?mode=test&mode=a+%26%2B%25%23%3D%E7%B2%A4";
+  assert.equal(await find(".api-preview").textContent(),preview);
+  await query.last().locator("[data-remove]").click();
+  assert.equal(await query.count(),2);
+  await tab("headers");
+  await header.locator("[data-value]").fill("private-header-42");
+  await tab("params");
+  await checkError(/请求头/);
+  await header.locator("[data-key]").fill("bad name");
+  await checkError(/请求头/);
+  await header.locator("[data-key]").fill("X-Demo");
+  await find("[data-add=header]").click();
+  await header.last().locator("[data-key]").fill("X-Demo");
+  await header.last().locator("[data-value]").fill("private-disabled-42");
+  await header.last().locator("[data-enabled]").uncheck();
+  await tab("body");
+  assert.deepEqual(JSON.parse(await body.inputValue()),{title:""});
+  await page.setViewportSize({width:844,height:390});
+  assert.ok((await body.boundingBox()).height>=110);
+  assert.ok((await find(".api-request").boundingBox()).x<(await find(".api-reply").boundingBox()).x);
+  await page.setViewportSize({width:1440,height:900});
+  await body.fill("{");
+  await tab("params");
+  await checkError(/JSON/);
+  assert.equal(await body.getAttribute("aria-invalid"),"true");
+  await body.fill('{"title":"private-value-42","id":9007199254740993}');
+  await find("[data-format]").click();
+  const formatted='{\n  "title": "private-value-42",\n  "id": 9007199254740993\n}';
+  assert.equal(await body.inputValue(),formatted);
+  assert.equal(await find(".api-numbers").textContent(),"1\n2\n3\n4");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await selected(),before);
+  assert.ok(await launch.evaluate(b=>b===document.activeElement));
+  await codeSites(["api.py:2","api.py:3"]);
+  assert.match(await find("#refs").textContent(),/路由注册.*处理函数.*add_note\(\)/s);
+  await launch.click();
+  assert.equal(await body.inputValue(),formatted);
+  assert.deepEqual(requests,[]);
+  await body.press("Control+Enter");
+  await output.waitFor();
+  assert.match(await result.textContent(),/HTTP 201 .*ms/s);
+  assert.match(await output.textContent(),/\n.*<b>echo<\/b>/);
+  assert.equal(await find("#response b").count(),0);
+  assert.deepEqual(requests,[["POST","/prefix"+preview,"private-header-42",formatted,"application/json"]]);
+  await find("[data-raw]").click();
+  assert.equal(await output.textContent(),'{"text":"<b>echo</b>"}');
+  await find("[data-copy-response]").click();
+  await page.waitForFunction(()=>document.querySelector("[data-copy-response]").textContent==="已复制");
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await output.textContent());
+  await find("[data-api-response=headers]").click();
+  assert.match(await output.textContent(),/x-echo: private-response-42/);
+  await find("[data-api-close]").click();
+  assert.equal(await selected(),before);
+  const download=page.waitForEvent("download");
+  await find("#export").click();
+  const contents=fs.readFileSync(await (await download).path(),"utf8");
+  assert.doesNotMatch(contents,/private-[a-z]+-42|internal-default-42|<b>echo/);
+  assert.ok(!contents.includes(api+"/prefix/"));
+
+  await method("GET");
+  assert.equal(await dialog.locator("input,textarea,#response").count(),0);
+  await launch.click();
+  assert.equal(await address.inputValue(),"");
+  assert.equal(await body.count(),0);
+  assert.equal(await query.locator("[data-key]").inputValue(),"mode");
+  assert.ok(!await query.locator("[data-enabled]").isChecked());
+  assert.equal(await header.locator("[data-key]").inputValue(),"X-Demo");
+  assert.ok(!await header.locator("[data-enabled]").isChecked());
+  await address.fill(api);
+  await arg.fill("pending");
+  await arg.press("Enter");
+  assert.equal(requests.length,1);
+
+  // Abort while streaming. A retry can start before the previous fetch settles.
+  await page.clock.install();
+  for(const action of ["cancel","close","timeout","retry"]){
+    const receiving=page.waitForResponse(api+"/notes/pending");
+    await send.click();
+    await receiving;
+    assert.ok(await address.isDisabled());
+    const stop={
+      cancel:()=>find("#cancel").click(),
+      close:()=>page.keyboard.press("Escape"),
+      timeout:()=>page.clock.fastForward(15001),
+      retry:()=>dialog.evaluate(el=>{
+        el.querySelector("#cancel").click();
+        el.querySelector("[data-arg]").value="missing";
+        el.querySelector("#send").click();
+      })
+    };
+    await Promise.all([once(server,"aborted-stream",{signal:AbortSignal.timeout(5000)}),stop[action]()]);
+    if(action==="retry")break;
+    if(action==="close"){
+      await dialog.waitFor({state:"hidden"});
+      await launch.click();
+      assert.equal(await arg.inputValue(),"pending");
+    }
+    assert.match(await result.textContent(),action==="timeout"?/超时/:/取消/);
+    assert.ok(await address.isEnabled());
+    assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  }
+  await output.waitFor();
+  assert.match(await result.textContent(),/HTTP 404/);
+  assert.equal(await output.textContent(),"<b>missing</b>");
+  assert.equal(await find("#response b").count(),0);
+  assert.deepEqual(requests.at(-1),["GET","/notes/missing",undefined,"",undefined]);
+  await arg.fill("redirect");
+  await arg.press("Meta+Enter");
+  await find(".api-shell[data-state=error]").waitFor();
+  assert.match(await result.textContent(),/重定向/);
+  assert.ok(!requests.some(([,url])=>url==="/redirected"));
+  await arg.fill("large");
+  await send.click();
+  await output.waitFor();
+  const large=await output.textContent();
+  assert.ok(large.endsWith("\n… 已截断")&&large.indexOf("\n")===200000);
+  await find("[data-api-close]").click();
+  await method("HEAD");
+  await launch.click();
+  assert.equal(await body.count(),0);
+  await address.fill(api);
+  await arg.fill("head");
+  await query.locator("[data-value]").fill("auto");
+  assert.ok(await query.locator("[data-enabled]").isChecked());
+  await send.click();
+  await output.waitFor();
+  assert.match(await output.textContent(),/空响应/);
+  assert.deepEqual(requests.at(-1),["HEAD","/notes/head?mode=auto",undefined,"",undefined]);
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.clientWidth<=innerWidth));
+  await find("[data-api-close]").click();
 }
 
 async function exercise(browser,{url,offline}){
@@ -483,32 +674,9 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find("#details code").textContent(),"read_note()");
   await page.getByRole("button",{name:"POST",exact:true}).click();
   await find("#details [data-visit]").click();
-  assert.equal(await attr("boxes"),"2");
+  assert.equal(await attr("boxes"),"3");
   assert.equal(await attr("rooms"),"1");
-  await find("#debug summary").click();
-  await find("#baseUrl").fill("file:///not-a-service");
-  await find("#send").click();
-  assert.match(await find("#result").textContent(),/检查地址/);
-  await find("#baseUrl").fill("http://127.0.0.1:"+server.address().port);
-  await find("[data-arg]").fill("a/b");
-  await find("#qs").fill("mode=test");
-  await find("#headers").fill('{"X-Demo":"private-header-42"}');
-  await find("#body").fill('{"title":"private-value-42"}');
-  await codeSites(["api.py:2","api.py:3"]);
-  assert.match(await find("#refs").textContent(),/路由注册.*处理函数.*add_note\(\)/s);
-  assert.equal(await find("#body").inputValue(),'{"title":"private-value-42"}');
-  assert.deepEqual(requests,[]);
-  await find("#send").click();
-  await find("#response").waitFor({state:"visible"});
-  assert.match(await find("#result").textContent(),/HTTP 201 .*ms/);
-  assert.match(await find("#response").textContent(),/<b>echo<\/b>/);
-  assert.equal(await find("#response b").count(),0);
-  assert.deepEqual(requests,[["POST","/notes/a%2Fb?mode=test","private-header-42",'{"title":"private-value-42"}']]);
-  const download=page.waitForEvent("download");
-  await find("#export").click();
-  const contents=fs.readFileSync(await (await download).path(),"utf8");
-  assert.doesNotMatch(contents,/private-header-42|private-value-42|internal-default-42|<b>echo/);
-  await page.setViewportSize({width:390,height:844});
+  await exerciseApi(page,codeSites);
   await search("table:notes");
   assert.equal(await find("#sql").textContent(),sql);
   await codeSites(["api.py:8","schema #1 & 2.sql:1"]);
@@ -561,7 +729,7 @@ async function exercise(browser,{url,offline}){
     await exercisePlan(browser,url);
     await exerciseSearch(browser,url.url);
     await exercise(browser,url);
-    console.log("Direct offline HTML, 2D plans, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API echo, export privacy, mobile and WebGL fallback passed.");
+    console.log("Direct offline HTML, 2D plans, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API validation, echo, cancellation and retry, export privacy, mobile and WebGL fallback passed.");
   }finally{
     if(browser)await browser.close();
     server.close();fs.rmSync(root,{recursive:true,force:true});

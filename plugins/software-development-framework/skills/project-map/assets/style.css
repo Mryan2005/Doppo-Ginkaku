@@ -320,19 +320,13 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .method{display:inline-block;font:bold 12px ui-monospace,monospace;color:#166248;background:#dbf5eb;border-radius:5px;padding:4px 7px;margin-right:5px}
 .field{display:grid;grid-template-columns:82px 1fr;font-size:12.5px;padding:7px 0;gap:5px;border-top:1px solid #ecf1f7}
 .field b{font-weight:550;color:#516880}
-#debug{margin:0 0 18px;border:1px solid #d7e5fa;background:#f6f9ff;padding:11px 14px;border-radius:10px;font-size:13px}
 .outputs{margin-top:10px;font-size:13px}.outputs summary{cursor:pointer;color:var(--blue)}.outputs .path{padding:8px 15px}
-#debug summary{cursor:pointer;color:var(--blue);font-weight:600}
-#debug[open] summary{margin-bottom:8px}
-#debug label{display:block;margin:10px 0;color:#49607d;font-size:12px}
-#debug input,#debug textarea{background:white;padding:8px 9px;border-radius:6px;border:1px solid #cad9ec;width:100%;resize:vertical;display:block;margin-top:5px;font:13px/1.5 ui-monospace,monospace}
-#response{max-height:420px}
 #details li{font-size:13px;line-height:1.8}
 #details ol{padding-left:20px}
 #details li::marker{color:var(--blue);font-weight:700}
 #legend{gap:6px}
 #tip{overflow-wrap:anywhere}
-@media(min-width:980px){aside:has(#debug[open]),aside:has(#sql),aside:has(#flow-slot),aside:has(#class-view){width:clamp(385px,33vw,530px)}}
+@media(min-width:980px){aside:has(#sql),aside:has(#flow-slot),aside:has(#class-view){width:clamp(385px,33vw,530px)}}
 @media(max-width:1230px){.gesture{display:none}}
 @media(max-width:1060px){#legend{row-gap:0;font-size:11px}#controls{bottom:61px}}
 @media(max-width:760px){#legend{justify-content:center}#controls{bottom:61px}#viewport,#badges{bottom:82px}.bottom{padding:6px}}

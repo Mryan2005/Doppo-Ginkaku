@@ -89,12 +89,13 @@ def render(data, live=False, *, github=None, view="3d"):
     # A script tag is terminated by the HTML parser before JSON parsing.
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = asset("viewer.html").replace('data-map-view="3d"', f'data-map-view="{view}"', 1)
-    styles = asset("style.css")
+    styles = asset("style.css") + "\n" + asset("api.css")
     if "android" in data:
         styles += "\n" + asset("android.css")
         page = page.replace("/*UI*/", asset("android.js") + "\n/*UI*/")
     page = page.replace("/*STYLE*/", styles)
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "INSPECTOR", "LOCATIONS", "CLASSES",
+    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "API-VIEW", "API-REQUEST",
+                "INSPECTOR", "LOCATIONS", "CLASSES",
                 "FLOW", "READING", "IMPACT", "SEARCH", "TRANSFERS", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))

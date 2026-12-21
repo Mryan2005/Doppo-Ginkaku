@@ -12,6 +12,10 @@ const tones={source:"#307d96",api:"#2467d9",handle:"#6194bd",flow:"#eb9541",tabl
 const paths={
   book:"M12 6C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 2Zm0 0v14",
   interface:"M9 7l-5 5 5 5M15 7l5 5-5 5M14 3l-4 18",
+  send:"m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3",
+  restore:"M4 9h5V4M20 9h-5V4M4 15h5v5m11-5h-5v5",
+  format:"M5 4h14M9 9h10M9 14h8M5 19h14M3 9l2.5 2.5L3 14",
+  trash:"M4 6h16m-11 0V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
   flow:"M8 2h8v5H8z M2 17h8v5H2z M14 17h8v5h-8z M12 7v5M6 17v-5h12v5",
   transfer:"M3 7h17l-4-4m5 14H4l4 4",
   plan:"M3 3h18v18H3z M3 11h8V3 M15 11h6 M11 15v6",
@@ -38,7 +42,7 @@ const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const dot=k=>`<span class="dot" style="--tone:${tones[k]}"></span>`;
 const at=e=>esc(e.file)+(e.line?":"+e.line:"");
-const inspector=createInspector(esc,at);
+const inspector=createInspector(esc,at,icon);
 const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
 const flowView=createFlowView(esc,icon);
@@ -563,7 +567,7 @@ function syncPage(){
   const wasReading=quickIndex!=null;
   quickIndex=reading.question(location.hash,data.guide);
   const readingPage=quickIndex!=null;
-  if(readingPage){flowView.collapse();transfers.close()}
+  if(readingPage){flowView.collapse();transfers.close();inspector.close()}
   map.hidden=$("quick-link").hidden=$("map-alerts").hidden=readingPage;
   quick.hidden=$("map-link").hidden=!readingPage;
   document.title=data.project+(readingPage?" · 快速了解":" · 项目架构");

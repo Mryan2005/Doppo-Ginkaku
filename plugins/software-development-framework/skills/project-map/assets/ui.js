@@ -256,6 +256,10 @@ function inspect(keepScroll=false){
   else html=detail(byId.get(selected));
   const context=trail&&view==="package"?reading.nav(trail,classFocus.stop):"";
   panel.innerHTML=(view==="overview"?"":heading)+context+html;
+  const anchor=panel.querySelector(".overview-title,.headline [data-home]");
+  anchor.insertAdjacentHTML("beforebegin",`<button id="close-sidebar" aria-controls="sidebar" aria-expanded="true"
+    aria-label="收起侧栏" title="收起侧栏">收起 ${icon("right")}</button>`);
+  $("close-sidebar").onclick=wide;
   memberCaption();
   android?.bind(panel,byId.get(selected),data.android);
   inspector.bind(panel,byId.get(selected));
@@ -392,8 +396,14 @@ function render(fit=false){
   }else drawTable(slice.items);
   inspect();
 }
-function wide(){
-  document.body.classList.toggle("wide");model?.resize();
+function wide(event){
+  const folded=document.body.classList.toggle("wide");
+  $("open-sidebar").hidden=!folded;
+  $("expand").setAttribute("aria-expanded",String(!folded));
+  if(event&&event.currentTarget!==$("expand")){
+    $(folded?"open-sidebar":"close-sidebar").focus({preventScroll:true});
+  }
+  model?.resize();
 }
 function filterPop(){
   const check=(active)=>active?icon("check"):"";
@@ -521,6 +531,9 @@ tool("table","table","依赖表",()=>chooseView("table"));
 tool("twoD","plan","2D 平面",()=>chooseView("2d"));
 tool("threeD","cube","3D 模型",()=>chooseView("3d"));
 tool("expand","expand","收起或展开详情面板",wide,true);
+$("expand").setAttribute("aria-controls","sidebar");
+$("expand").setAttribute("aria-expanded","true");
+tool("open-sidebar","left","展开侧栏",wide);
 tool("explode","layers","分离楼层",()=>{separated=!separated;$("explode").classList.toggle("active",separated);render(true)});
 tool("plus","zoom","放大",()=>(projection==="2d"?plan:model).zoom(1.24),true);
 tool("minus","minus","缩小",()=>(projection==="2d"?plan:model).zoom(.8),true);

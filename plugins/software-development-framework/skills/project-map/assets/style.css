@@ -218,6 +218,16 @@ tr.selected{background:#e8f1ff}
 @media(max-width:1060px){#plan{bottom:111px}}
 @media(max-width:760px){#stage:has(#room-tools:not([hidden])):has(#map-page:not([hidden])) #plan{top:158px}}
 body.wide aside{display:none}
+#close-sidebar,#open-sidebar{font-size:13px;gap:4px;color:#285dc1;flex:none}
+#close-sidebar{float:right;background:#eef4ff;padding:4px 8px}
+#close-sidebar svg{width:15px;height:15px}
+#open-sidebar{height:40px}
+#close-sidebar:hover,#open-sidebar:hover{background:#dfeaff;color:#1648ae}
+@media(max-width:760px){#open-sidebar{padding:7px}#open-sidebar span{display:none}}
+@media(max-width:480px){
+  #open-sidebar{position:absolute;right:-12px;top:calc(50dvh - 64px);border-radius:9px 0 0 9px}
+  .wide #list{right:34px}
+}
 @media(max-width:1130px){nav{gap:10px;padding-left:12px;margin-left:4px}.gesture{display:none}#mode{display:none}.floor{left:10px;font-size:11px;gap:5px}.floor b{font-size:11px}}
 @media(max-width:940px){header{gap:9px;padding:0 14px}nav{display:none}.toptools{gap:7px;left:12px;right:12px}.floor span,.switch button span{display:none}#details{padding:18px}aside{width:300px}#controls{bottom:49px;left:12px}#legend{gap:6px}}
 @media(max-width:760px){body{overflow:auto}header{height:60px;gap:6px;padding:0 12px}.identity strong{max-width:43vw;font-size:15px}.mark{width:34px;height:34px}.mark svg{width:26px;height:26px}.sub{font-size:10px}#diagnostics span,#export span,#filters span,#issues span{display:none}header button,#diagnostics,#export,#issues{padding:8px}main{height:auto;flex-direction:column}#stage{width:100%;height:clamp(440px,63dvh,640px);flex:none}#viewport,#badges{inset:56px 0 69px}.toptools{top:12px}.toptools>.grow{display:none}#list{inset:62px 10px 5px}.bottom{padding:11px 12px;font-size:11px}#legend{gap:4px}#controls{bottom:44px;left:50%;transform:translateX(-50%)}#controls button{padding:8px;height:30px}.floor{left:6px;font-size:10px;padding:3px}.floor b{padding:4px}aside{width:100%;height:auto;overflow:visible;border-top:1px solid var(--line);border-left:0}#details{padding:18px 20px}.headline{margin-bottom:12px}#filter-pop{left:11px;top:58px}.wide #stage{height:calc(100dvh - 60px)}td,th{padding:8px}.wide #expand{display:flex}}

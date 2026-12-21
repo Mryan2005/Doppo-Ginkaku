@@ -43,6 +43,7 @@
       <button class="surface" id="filters"></button>
       <div class="grow"></div>
       <div class="surface switch" role="group" aria-label="地图视图"><button id="threeD"></button><button id="twoD"></button><button id="table"></button></div>
+      <button id="open-sidebar" class="surface" aria-controls="sidebar" aria-expanded="false" hidden></button>
     </div>
     <div id="room-tools" class="surface" hidden>
       <button id="leave-room"></button><span id="room-title"></span>
@@ -57,7 +58,7 @@
     <div id="plan-key" class="surface" hidden><span>依赖</span><span>被引用</span><span>版本冲突</span></div>
     <div class="bottom"><div id="legend"></div><div class="gesture">拖动旋转 · 滚轮缩放 · 右键平移</div></div>
   </section>
-  <aside aria-label="架构详情"><div id="details"></div></aside>
+  <aside id="sidebar" aria-label="架构详情"><div id="details"></div></aside>
 </main>
 <main id="quick-view" aria-label="快速了解" tabindex="-1" hidden></main>
 <dialog id="flow-dialog" aria-label="业务流程图"></dialog>

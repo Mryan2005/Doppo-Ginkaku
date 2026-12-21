@@ -38,13 +38,23 @@ Framework 按任务提取相关入口、依赖和测试，把每条需求从原�
 ### Codex CLI
 
 ```sh
-codex plugin marketplace add Mryan2005/GPT-Skill-Software-Development-Framework --ref main
+codex plugin marketplace add Mryan2005/Doppo-Ginkaku --ref main
 codex plugin add software-development-framework@mryan2005-framework
 ```
 
 ### Codex 桌面端
 
-通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。四个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules` 和 `$project-map`。
+通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。五个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules`、`$project-map` 和 `$analyze`。
+
+### 软件体检与优化设想
+
+> @Software Development Framework 这个软件有哪些缺陷，程序上还能怎么优化？
+
+用 `/analyze` 或 [`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) 检查当前项目，也可以指定模块、改动或症状，例如 `/analyze 收藏失败时为什么仍显示成功？`。想找功能改进方向时，可直接问「哪些操作可以简化，值得增加什么功能？」。
+
+体检按用户影响区分 **已证实缺陷、待验证风险、优化设想**。给出证据位置、触发条件和回归方法，说明改进的预期收益、代价和衡量方法。默认只在对话中报告，不运行或修改被检查的软件。选定后可用 `/wish` 整理初稿或 `/design` 细化方案。需要独立验收时使用 `/verify`。
+
+项目地图提供[只读扫描命令](tools/project-map/README.md#软件体检)。Python 使用语法树和项目内导入关系，C/C++、Rust、QML 使用针对性文本匹配。其他语言可直接阅读源码。静态命中和未命中都需要结合实际行为核实。
 
 ### 自动选择开发模式
 

@@ -7,6 +7,18 @@ python3 -m pip install -r plugins/software-development-framework/skills/project-
 python3 -B -m unittest discover -s tests -p 'test_project_map*.py'
 ```
 
+## 软件体检
+
+从可信环境运行以下命令，`ROOT` 设为目标项目根目录。体检只读已存在的源码，不写 HTML、缓存或项目文件。
+
+```sh
+python3 -B plugins/software-development-framework/skills/project-map/scripts/project_map.py --project "$ROOT" analyze --limit 5
+```
+
+`--path src` 可重复指定相对目录或文件，只检查选定范围内的依赖。`--start` 从 0 开始，`--limit` 为 1 到 30，分别限制 `risks` 和 `ideas` 的条数。每类线索轮流展示，每组最多列四处。`checks` 提供验证建议。用 `scanned`、`skipped` 和 `unreadableCount` 说明覆盖限制。无法解析的文件和缺少的运行数据不能当作通过。
+
+## 查看器测试
+
 查看器交互测试使用 Node、Playwright 和 Chrome 或 Chromium。可设置 `CHROME` 指向本机浏览器，`PYTHON` 指向已装解析依赖的 Python。测试会生成临时示例，并在本机启动模拟 API，结束时一并清理。
 
 ```sh

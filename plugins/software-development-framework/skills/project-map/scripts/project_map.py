@@ -208,6 +208,10 @@ def main():
     actions = cli.add_subparsers(dest="command", help="default: html")
     add_context(actions)
     add_quality(actions)
+    review = actions.add_parser("analyze", help="read-only software review leads, no target execution or writes")
+    review.add_argument("--path", action="append", default=[], help="restrict to a project file or directory, repeatable")
+    review.add_argument("--start", type=int, default=0, help="offset for each category")
+    review.add_argument("--limit", type=int, default=5, help="samples per category, 1..30")
     check = actions.add_parser("check", help="check explanation coverage and report conflicts")
     check.add_argument("--summary", action="store_true", help="only show counts, including missing explanations")
     read = actions.add_parser("read", help="page through entry points, search or read one object's evidence")
@@ -243,6 +247,12 @@ def main():
         read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
         root = args.project.expanduser().resolve()
+        if args.command == "analyze":
+            if args.notes is not None or args.pypi:
+                cli.error("analyze uses only local project evidence, without --notes or --pypi")
+            from pm_analysis import analyze
+            print(json.dumps(analyze(root, args.path, args.start, args.limit), ensure_ascii=False))
+            return 0
         index = None
         if args.command in ("context", "quality"):
             pin, fingerprints = manifest(root, args.file)

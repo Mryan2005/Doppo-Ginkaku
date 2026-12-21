@@ -17,17 +17,27 @@ BUILDS = {"Makefile", "CMakeLists.txt", "Cargo.toml", "Cargo.lock", "go.mod", "g
 IGNORE = SKIP
 
 
-def sources(root):
+def sources(root, *, scopes=(), extra=()):
+    """Prune unrelated subtrees for focused reads. Other callers keep the original inventory."""
     def fail(error):
         raise error
 
+    def in_scope(path, directory=False):
+        if not scopes:
+            return True
+        rel = path.relative_to(root)
+        return any(rel.is_relative_to(p) or (directory and p.is_relative_to(rel)) for p in scopes)
+
+    suffixes = SOURCES + EXTRA + (".csproj",) + extra
     for folder, dirs, files in os.walk(root, onerror=fail):
-        dirs[:] = [name for name in dirs if name not in IGNORE and not (Path(folder) / name).is_symlink()]
+        folder = Path(folder)
+        dirs[:] = [d for d in dirs if d not in IGNORE and in_scope(folder / d, directory=True)
+                   and not (folder / d).is_symlink()]
         for name in files:
-            path = Path(folder) / name
-            if (name in BUILDS or name.endswith(SOURCES + EXTRA + (".csproj",))
+            path = folder / name
+            if (name in BUILDS or name.endswith(suffixes)
                     or (name.startswith("requirements") and name.endswith(".txt"))):
-                if not path.is_symlink() and path.is_file():
+                if in_scope(path) and not path.is_symlink() and path.is_file():
                     yield path.relative_to(root).as_posix()
 
 

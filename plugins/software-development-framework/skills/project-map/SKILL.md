@@ -31,6 +31,10 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html --view 2d
 
 同一 HTML 可切换 3D 模型、2D 平面和依赖表。2D 只显示有内容的楼层，按房间排列，无需 WebGL。搜索定位后点击对象才显示直接关联线。大项目可进房间翻页。带讲解的平面图沿用同一份源码证据、流程和导读。
 
+## 软件体检
+
+`/analyze` 或询问现有软件的缺陷和优化空间时，按[软件体检](../analyze/SKILL.md)检查。脚本子命令 `analyze` 只返回候选位置和核实方法，不写索引、不创建网页、不执行目标代码。要对比两次改动的质量指标时使用下文的 `quality`。
+
 ## 开发中的地图
 
 Framework 的 `/wish`、`/design`、`/dev`、`/verify` 按[分阶段读取](../software-development-framework/references/project-context.md)使用 `context --stage wish|design|dev|verify`，共享同一静态图、搜索和调用关系，不导出网页。按短任务用 `--task` 找已有入口、类、表、鉴权及测试，`--term` 补充本地词汇。允许保存时用 `--index` 更新增量索引，`--no-save` 始终重查本轮源码。用 `--base` 或 `--change` 找回归范围。检查复用、复杂度或技术债时按[代码质量变化](../software-development-framework/references/quality.md)使用 `quality`。用户另要网页时按上文创建 HTML。

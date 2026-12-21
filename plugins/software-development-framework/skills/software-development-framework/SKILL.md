@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /analyze 只读分析缺陷与优化设想、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -10,6 +10,10 @@ description: Software development from natural language or Framework commands. �
 `/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。用 `--task` 按阶段检索，允许保存时加 `--index`。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
 
 有实际取舍、反复出错或用户纠正时，由协调者或设计者按阶段查询[本项目经验](references/design-experience.md)，依据可追溯结果更新。Quick 默认跳过。评审、隐藏测试、独立开发代理和评估会话不读写经验，只使用本轮材料。
+
+## 软件体检
+
+`/analyze`、`$analyze`、询问「这个软件有什么缺陷」「怎么优化」「值得增加什么功能」时按[软件体检](../analyze/SKILL.md)只读检查。按用户影响区分已证实缺陷、待验证风险和优化设想。仅咨询时即便提到「修复」也不切入开发，不运行项目或写入经验。明确要求动手修改时才按下文分流。
 
 ## 自动开发
 

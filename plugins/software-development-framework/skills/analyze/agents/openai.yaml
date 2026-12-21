@@ -1,0 +1,4 @@
+interface:
+  display_name: "软件体检"
+  short_description: "按影响分析现有软件缺陷、待验证风险和可衡量的优化设想"
+  default_prompt: "用 $analyze 检查这个软件有哪些缺陷、程序上还能怎么优化，说明依据和验证方法，先不修改。"

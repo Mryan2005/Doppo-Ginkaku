@@ -1,0 +1,10 @@
+.android-preview button,.android-zoom button{color:var(--blue);padding:5px 10px;background:#edf3ff;border-radius:7px}
+.android-content select{min-width:0;flex:1;border:1px solid var(--line);border-radius:7px;padding:7px;background:white;color:var(--ink);text-overflow:ellipsis}
+.android-content small{display:block;overflow-wrap:anywhere;line-height:1.6}
+.android-frame{max-height:55dvh;overflow:auto;overscroll-behavior:contain;margin:10px 0;border:1px solid var(--line);border-radius:14px;background:#f5f7fb}
+.android-frame img{display:block;width:100%}
+.android-zoom{margin:auto;border:0;border-radius:16px;padding:16px;width:min(94vw,560px);max-height:94dvh;color:var(--ink)}
+.android-zoom::backdrop{background:#12244288}
+.android-zoom button{display:block;margin:0 0 10px auto}
+.android-zoom .android-frame{max-height:65dvh}
+body:has(.android-zoom[open]){overflow:hidden}

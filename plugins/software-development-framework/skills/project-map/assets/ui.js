@@ -8,7 +8,7 @@ let projection=document.documentElement.dataset.mapView;
 let inside=null,trail=null,slice,ordered;
 let quickIndex=null,mapDirty=true;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
-const tones={api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
+const tones={source:"#307d96",api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
   book:"M12 6C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 2Zm0 0v14",
   interface:"M9 7l-5 5 5 5M15 7l5 5-5 5M14 3l-4 18",
@@ -42,7 +42,8 @@ const locations=createLocations(esc,icon);
 const classView=createClassView(esc,icon);
 const flowView=createFlowView(esc,icon);
 const reading=createReadingView(esc,icon,tones);
-const searchPanel=createProjectSearch(esc,icon,summary);
+const android=initial.data.android?createAndroidPreview():null;
+const searchPanel=createProjectSearch(esc,icon,summary,!!android);
 const pickObject=(id,edge)=>select(id,edge,true);
 const plan=createPlan($("plan"),esc,icon,tones,pickObject);
 let classFocus={},memberTargets,impactView;
@@ -78,8 +79,9 @@ function index(){
   mapDirty=true;
   $("project").textContent=data.project;
   const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
-  $("language").textContent=language;
-  $("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> ${data.nativeFiles?"源文件":"Python 文件"}</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
+  $("language").textContent=android?"Android":language;
+  if(android)$("stats").innerHTML=`<span><b>${data.files}</b> 个文件</span><span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 处关联</span>`;
+  else $("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> ${data.nativeFiles?"源文件":"Python 文件"}</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
   tool("issues","warning",conflicts.length+" 处冲突",()=>showPage("issues"));
   $("issues").hidden=conflicts.length===0;
   tool("diagnostics","info",data.warnings.length+" 条提示",()=>showPage("warnings"));
@@ -95,6 +97,7 @@ function summary(n){
   if(n.ddl)return n.ddlType;
   if(n.kind==="flow")return n.room+" · "+n.evidence.length+" 个步骤";
   if(n.handle)return n.handle.mode==="window"?"HWND · "+n.handle.handler+"()":n.handle.type+" · 导出函数";
+  if(android&&n.summary)return n.summary;
   const entries=n.declarations;
   const versions=uniq(entries.map(d=>d.spec).filter(Boolean));
   if(versions.length)return versions.join(" · ");
@@ -163,16 +166,18 @@ function detail(n){
   if(classFocus.symbolId)return impactView.detail(classFocus.symbolId)+`<div id="refs">${tabs(n)}</div>`;
   const link=links.get(n.id),imports=link.used.filter(e=>e.kind==="import");
   const importCount=uniq(imports.map(e=>e.file)).length;
-  const what=n.ai?.what||n.summary||({local:"本项目定义的 Python 模块或包。",stdlib:"随 Python 提供的标准库模块。",unknown:"该导入名可能对应多个发行包。"}[n.kind]||"未提供该包的公开简介。");
+  const what=n.ai?.what||n.summary||(android?"请查看相关代码与依据。":"")||({local:"本项目定义的 Python 模块或包。",stdlib:"随 Python 提供的标准库模块。",unknown:"该导入名可能对应多个发行包。"}[n.kind]||"未提供该包的公开简介。");
   const role=n.ai?.role||(n.declaredOnly?"只发现依赖清单记录，未确认具体使用位置。":importCount?
     `${importCount} 个项目文件导入了它。可从「相关代码」核对具体用途。`:link.used.length?"由其他包声明为依赖，未发现项目直接导入。":"请查看下方静态分析依据。");
   const alert=conflicts.filter(e=>e.source===n.id||e.target===n.id).map(e=>conflictCard(e,true)).join("");
-  const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${n.ai?(n.classes?"包的用途":"AI 解释"):"包说明"}</h2>
+  const classFile=android&&n.files?.length?n.files[0].split("/").pop():n.id.slice(6);
+  const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${android?"用途说明":n.ai?(n.classes?"包的用途":"AI 解释"):"包说明"}</h2>
     <p>${esc(what)}</p><h3>在本项目中</h3><p>${esc(role)}</p></div>`:"";
   const process=n.kind==="flow"?'<div class="block" id="flow-slot"></div>':"";
   return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":n.kind==="flow"?"flow":"cube")}</div>
-    <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:n.classes?n.id.slice(6):summary(n))}</div></div></div>
+    <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:n.classes?classFile:summary(n))}</div></div></div>
     <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${projection!=="table"&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
+    ${android?.markup(n,data.android)||""}
     ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes,impactView.handlers.get(n.id)):""}${n.handle?inspector.handleInfo(n):""}
     ${n.classes?`<section id="class-view" class="block">${classView.render(n.classes,classFocus)}</section>`:""}
     ${impactView.list(n)}${intro}${process}${alert}
@@ -206,6 +211,7 @@ function overview(){
   }
   const all=pkgs(),packages=all.filter(n=>n.layers[0]===3);
   const explained=packages.filter(n=>n.ai).length;
+  const coverage=android?`${Object.keys(data.android.maps).length} / ${all.filter(n=>n.layers[0]===0).length} 个界面对象有预览`:`${explained} / ${packages.length} 个包有 AI 解释`;
   const groups=data.layers.map((name,i)=>({i,name,items:all.filter(n=>n.layers[0]===i)}));
   const bars=groups.map(({i,name,items})=>`<button class="level-row" data-layer="${i}"><span>L${4-i}　${name}</span>
     <span class="track"><b style="width:${100*items.length/Math.max(1,all.length)}%;background:${tones[["api","flow","table","framework"][i]]}"></b></span>
@@ -225,7 +231,7 @@ function overview(){
   return `<h1 class="overview-title">项目概览</h1>
     <p class="guide">${slice.mode==="rooms"?"当前按房间汇总。点击房间名称进入房间，搜索可直接定位全项目中的对象。":projection==="2d"?"点击房间标题进入房间，点击对象查看详情。<b>箭头</b>指向它所依赖的对象。":projection==="3d"?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
     <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
-    ${bars}<small>${explained} / ${packages.length} 个包有 AI 解释</small></div>
+    ${bars}<small>${coverage}</small></div>
     ${conflicts.length?conflictCard(conflicts[0],false):""}${index}`;
 }
 function inspect(keepScroll=false){
@@ -240,6 +246,7 @@ function inspect(keepScroll=false){
   const context=trail&&view==="package"?reading.nav(trail,classFocus.stop):"";
   panel.innerHTML=(view==="overview"?"":heading)+context+html;
   memberCaption();
+  android?.bind(panel,byId.get(selected),data.android);
   inspector.bind(panel,byId.get(selected));
   flowView.bind(panel,byId.get(selected),byId);
   if(!keepScroll)aside.scrollTop=0;
@@ -484,7 +491,7 @@ document.addEventListener("click",evt=>{
   }
 });
 document.addEventListener("keydown",evt=>{
-  if($("flow-dialog").open||evt.isComposing||evt.defaultPrevented)return;
+  if(document.querySelector("dialog[open]")||evt.isComposing||evt.defaultPrevented)return;
   if(evt.key==="Escape"&&quickIndex!=null){openMap();return}
   if(evt.key==="Escape"){if(searchPanel.dismiss())return;if(inside&&!selected&&view==="overview")leaveRoom();else unselect()}
   if(!evt.target.matches("input,textarea,select,[contenteditable]")&&
@@ -547,6 +554,20 @@ function syncPage(){
   if(wasReading){
     quick.replaceChildren();
     $("quick-link").focus({preventScroll:true});
+  }
+  const target=android&&/^#L([1-4])(?:\/(.+))?$/.exec(location.hash);
+  if(target){
+    const layer=4-Number(target[1]);
+    let key;
+    try{key=decodeURIComponent(target[2]||"")}catch{key=""}
+    const node=byId.get(key);
+    levels=new Set(!target[2]||node?.layers[0]===layer?[layer]:[0,1,2,3]);
+    kinds=new Set(Object.keys(data.kinds));
+    inside=slice=trail=null;
+    mapDirty=false;
+    unselect();
+    if(node?.layers[0]===layer)select(key);
+    return;
   }
   if(!mapDirty)return;
   render(true);mapDirty=false;

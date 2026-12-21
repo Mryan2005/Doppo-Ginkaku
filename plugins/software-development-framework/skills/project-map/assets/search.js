@@ -1,10 +1,11 @@
 /* A single project-wide index. It never reads the API request editor or executes a request. */
-function createProjectSearch(esc,icon,summary){
+function createProjectSearch(esc,icon,summary,android=false){
   const $=id=>document.getElementById(id);
   const form=$("project-search"),input=$("query"),type=$("search-type"),clear=$("clear-search");
   const panel=$("pop"),facets=$("search-facets"),list=$("search-list"),pager=$("search-pages");
   const labels={all:"全部",interface:"接口",api:"API",handle:"句柄",function:"函数",class:"类",
     package:"包",method:"方法",attribute:"属性",flow:"流程",table:"数据表",guide:"导读"};
+  if(android)Object.assign(labels,{source:"项目资源",package:"代码与依赖"});
   const types=Object.keys(labels),size=24;
   const normalize=value=>String(value).normalize("NFKC").toLowerCase().trim().replace(/\(\)$/,"");
   const aliases=new Map(types.flatMap(t=>[[t,t],[normalize(labels[t]),t]]));

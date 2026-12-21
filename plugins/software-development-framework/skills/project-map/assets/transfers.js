@@ -88,6 +88,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   let nodes,kinds,lookup,origin,anchor,gesture,lanes,page,active,siteIndex,schema,graph,group,choice;
   const title=p=>p.fn?p.fn+"()":p.node.name;
   const floor=n=>"L"+(4-n.layers[0]);
+  const isApi=n=>n.kind==="api"&&n.layers[0]===0;
 
   function index(data,byId){
     close();
@@ -221,6 +222,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     else dialog.innerHTML=header()+`<div class="tx-empty"><strong>${floor(n)} · ${esc(n.name)}</strong> 暂无可核实的对象传输。
       ${esc(n.transferHint||"需要带字段的对象定义和具体传递位置。仅有导入、普通参数或表关系时不会绘制路径。")}</div>`;
     dialog.showModal();
+    revealSelection();
   }
   function header(){
     return `<div class="tx-header row">
@@ -242,12 +244,14 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   }
   function card(p){
     const n=p.node,client=n.room==="前端调用";
+    const action=isApi(n)?"高亮此接口并查看传输依据":"在地图中定位 "+n.name;
     const role=client?"前端":p.fn?"处理函数":kinds[n.kind];
     const glyph=client?"interface":({table:"database",api:"interface",flow:"flow"})[n.kind]||"cube";
     const name=esc(title(p)).replaceAll("/","<wbr>/").replaceAll(".",".<wbr>")
       .replace(/([a-z0-9])([A-Z])/g,"$1<wbr>$2");
     return `<button class="tx-point ${origin===n.id?"tx-origin":""}" data-locate="${esc(n.id)}"
-      title="${esc(title(p))} · 在地图中定位 ${esc(n.name)}" style="--tone:${tones[n.kind]}">
+      ${isApi(n)?`aria-pressed="${origin===n.id}" aria-label="L4 API · ${esc(n.name)} · ${action}"`:""}
+      title="${esc(title(p))} · ${esc(action)}" style="--tone:${tones[n.kind]}">
       <span><b class="tx-floor">${floor(n)}</b>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
       <small>${esc(p.fn?n.name:n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
   }
@@ -269,9 +273,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
       <button data-turn="${key}" data-by="1" aria-label="下一${what}" ${index+1<total?"":"disabled"}>${icon("right")}</button>
     </div>`;
   }
-  function evidence(){
-    const site=active.items[siteIndex];
-    const {from,to}=active;
+  function panel(){
     return `<div class="tx-bottom">
       <div class="tx-schema">
         <div class="row"><b>${esc(schema.name)}</b><small>${schema.fields.length} 个字段</small>
@@ -279,27 +281,79 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
         <div class="tx-fields">${schema.fields.map(f=>`<div><code>${esc(f.name)}</code><code>${esc(f.type)}</code></div>`).join("")}</div>
         <small>${esc(schema.file)}:${schema.line}</small>
       </div>
-      <div class="tx-evidence">
-        <div class="row"><b>传输依据</b>${pager("sites",siteIndex,active.items.length)}</div>
+      <div class="tx-evidence" aria-live="polite">${evidence()}</div></div>`;
+  }
+  function evidence(){
+    const site=active.items[siteIndex];
+    const {from,to}=active;
+    return `<div class="row"><b>传输依据</b>${pager("sites",siteIndex,active.items.length)}</div>
         <div class="tx-direction"><span>${esc(title(from))}</span>${icon("arrow")}
           <span>${esc(title(to))}</span><b>${esc(site.label)}</b></div>
         <div class="tx-detail">${esc(site.detail)}</div>
-        <button class="tx-site" data-site>${icon("file")}<span>${esc(site.file)}:${site.line}</span>${icon("right")}</button>
-      </div></div>`;
+        <button class="tx-site" data-site>${icon("file")}<span>${esc(site.file)}:${site.line}</span>${icon("right")}</button>`;
   }
   function draw(){
     const visible=lanes.slice(page*pageSize,(page+1)*pageSize);
+    const hasApi=visible.some(row=>row.some(edge=>isApi(edge.from.node)||isApi(edge.to.node)));
+    const hint=hasApi?"点击 L4 API 高亮接口，点击箭头查看依据，点击其他节点定位":"点击箭头查看依据，点击节点在地图中定位";
     dialog.innerHTML=header()+chooser()+`<div class="tx-board">
-      <div class="tx-label row"><b>传输路径</b><span>点击箭头查看依据，点击节点在地图中定位</span><span class="grow"></span>
+      <div class="tx-label row"><b>传输路径</b><span>${hint}</span><span class="grow"></span>
+        ${hasApi?`<button class="tx-locate" hidden>${icon("pin")}在地图中定位</button>`:""}
         ${pager("paths",page,Math.ceil(lanes.length/pageSize))}</div>
       <div class="tx-lanes">${visible.map(lane).join("")}</div>
-      </div><div class="tx-panel">${evidence()}</div>`;
-    for(const selector of ['[data-object][aria-pressed="true"]','[data-flow][aria-pressed="true"]','.tx-arrow[aria-pressed="true"]']){
-      const el=dialog.querySelector(selector);
+      </div><div class="tx-panel">${panel()}</div>`;
+    for(const card of dialog.querySelectorAll('.tx-point[aria-pressed="true"]'))markApi(card);
+    if(dialog.open)revealSelection();
+  }
+  // Hidden dialogs have zero layout widths. Wait for showModal before scrolling long paths.
+  function revealSelection(){
+    const edge=dialog.querySelector('.tx-arrow[aria-pressed="true"]');
+    const target=edge?.parentElement.querySelector('.tx-point[aria-pressed="true"]')||edge;
+    for(const el of [...dialog.querySelectorAll('.tx-choices [aria-pressed="true"]'),target]){
       if(el)el.parentElement.scrollLeft=el.offsetLeft-el.parentElement.clientWidth/2+el.offsetWidth/2;
     }
   }
+  const edgeAt=arrow=>lanes[page*pageSize+Number(arrow.dataset.row)][arrow.dataset.edge];
+  function selectEdge(arrow,index=0){
+    dialog.querySelector('.tx-arrow[aria-pressed="true"]').setAttribute("aria-pressed","false");
+    arrow.setAttribute("aria-pressed","true");
+    active=edgeAt(arrow);siteIndex=index;
+    dialog.querySelector(".tx-evidence").innerHTML=evidence();
+  }
+  // A repeated endpoint can belong to several paths. Only use arrows next to this occurrence.
+  function markApi(card){
+    const pin=dialog.querySelector(".tx-locate"),id=card.dataset.locate;
+    pin.dataset.locate=id;pin.hidden=false;
+    pin.title="在地图中定位 "+nodes.get(id).name;
+    pin.setAttribute("aria-label",pin.title);
+    const arrows=[card.previousElementSibling,card.nextElementSibling].filter(Boolean);
+    for(const arrow of arrows)arrow.classList.add("tx-adjacent");
+    return arrows;
+  }
+  function selectApi(card){
+    for(const point of dialog.querySelectorAll(".tx-origin")){
+      point.classList.remove("tx-origin");
+      if(point.hasAttribute("aria-pressed"))point.setAttribute("aria-pressed","false");
+    }
+    for(const arrow of dialog.querySelectorAll(".tx-adjacent"))arrow.classList.remove("tx-adjacent");
+    card.classList.add("tx-origin");
+    card.setAttribute("aria-pressed","true");
+    const id=card.dataset.locate,arrows=markApi(card);
+    // Prefer the handler's request or response, then the client site, then any verified neighbor.
+    for(const match of [
+      s=>s.kind==="request"&&s.source===id||s.kind==="response"&&s.target===id,
+      s=>s.kind==="request"||s.kind==="response"
+    ]){
+      for(const arrow of arrows){
+        const index=edgeAt(arrow).items.findIndex(match);
+        if(index>=0)return selectEdge(arrow,index);
+      }
+    }
+    selectEdge(arrows[0]);
+  }
   dialog.addEventListener("click",e=>{
+    // The map also uses data-edge for dependency conflicts.
+    e.stopPropagation();
     const button=e.target.closest("button");
     if(!button){
       const r=dialog.getBoundingClientRect();
@@ -308,24 +362,20 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     }
     const d=button.dataset;
     if("close" in d){close();return}
+    if(button.matches(".tx-point[aria-pressed]")){selectApi(button);return}
     if("locate" in d||"site" in d){
       const site=active.items[siteIndex];
       const owner=[site.source,site.target].find(id=>nodes.get(id).files?.includes(site.file));
       close();locate(d.locate||owner||site.source,"site" in d?site:null);return;
     }
-    if("edge" in d){
-      dialog.querySelector('.tx-arrow[aria-pressed="true"]').setAttribute("aria-pressed","false");
-      button.setAttribute("aria-pressed","true");
-      active=lanes[page*pageSize+Number(d.row)][d.edge];siteIndex=0;
-      dialog.querySelector(".tx-panel").innerHTML=evidence();return;
-    }
+    if("edge" in d){selectEdge(button);return}
     if("object" in d)choose(graph[d.object]);
     if("flow" in d)choose(group,d.flow);
     if(d.turn==="paths"){
       page+=Number(d.by);active=lanes[page*pageSize][0];siteIndex=0;draw();
     }
     if(d.turn==="sites"){
-      siteIndex+=Number(d.by);dialog.querySelector(".tx-panel").innerHTML=evidence();
+      siteIndex+=Number(d.by);dialog.querySelector(".tx-evidence").innerHTML=evidence();
     }
     const next="turn" in d?dialog.querySelector(`[data-turn="${d.turn}"][data-by="${d.by}"]:enabled`):
       dialog.querySelector(`[data-${"flow" in d?"flow":"object"}][aria-pressed="true"]`);

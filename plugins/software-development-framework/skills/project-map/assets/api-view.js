@@ -1,7 +1,13 @@
+function transferButton(icon){
+  return `<button data-transfers aria-haspopup="dialog" aria-controls="transfer-dialog">${icon("transfer")}数据传输</button>`;
+}
+
 /* The inspector owns the request lifetime. A view only knows the current endpoint's DOM. */
 function apiLauncher(a,icon){
-  return a.method==="ANY"?'<p class="meta">此映射没有限制 HTTP 方法。</p>':
-    `<button id="debug" aria-haspopup="dialog" aria-controls="api-dialog">${icon("send")}API 调试${icon("external")}</button>`;
+  const debug=a.method==="ANY"?"":
+    `<button id="debug" aria-haspopup="dialog" aria-controls="api-dialog">${icon("send")}API 调试</button>`;
+  return `<div class="api-actions">${debug}${transferButton(icon)}</div>`+
+    (debug?"":'<p class="meta">此映射没有限制 HTTP 方法。</p>');
 }
 
 // Change whitespace only. Parsing and re-serializing would round large identifiers and lose duplicate keys.
@@ -149,6 +155,7 @@ function createApiView(dialog,a,esc,icon){
     <div class="api-heading row">
       <span class="api-symbol">${icon("interface")}</span><h2>API 调试</h2>
       <code title="${esc(a.handler)}()">${esc(a.handler)}()</code><span class="grow"></span>
+      ${transferButton(icon)}
       <button data-api-expand aria-label="最大化" title="最大化">${icon("expand")}</button>
       <button data-api-close aria-label="关闭 API 调试" title="关闭 (Esc)">${icon("close")}</button>
     </div>

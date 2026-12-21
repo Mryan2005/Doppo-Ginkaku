@@ -27,7 +27,71 @@ const path=require("node:path");
     };
     const chain=["addFavorite()","POST /api/favorites","submit()","validate()","save_favorite()"];
     const trace=()=>find(".tx-point strong").allTextContents();
-    await open('[data-node="api:api.py:6:POST"]');
+    const api="api:api.py:6:POST",box=`[data-node="${api}"]`,card=`.tx-point[data-locate="${api}"]`;
+    const debug=find("#api-dialog"),dialog=find("#transfer-dialog");
+    const inDebug=find("#api-dialog [data-transfers]");
+    const chosen=()=>find("#plan [data-node][aria-pressed=true]").getAttribute("data-node");
+    const selectedApi=async(id,site,neighbors)=>{
+      assert.ok(await dialog.isVisible());
+      assert.equal(await find(".tx-point.tx-origin").getAttribute("data-locate"),id);
+      assert.equal(await find(".tx-point[aria-pressed=true]").getAttribute("data-locate"),id);
+      assert.equal(await find(".tx-locate").getAttribute("data-locate"),id);
+      assert.equal(await find(".tx-arrow.tx-adjacent").count(),neighbors);
+      assert.equal(await find(".tx-arrow.tx-adjacent[aria-pressed=true]").count(),1);
+      assert.equal(await find(".tx-site").innerText(),site);
+    };
+    // Both launchers must open the same full path. Arrow clicks must not change the underlying map.
+    await find(box).click();
+    await find("#details .api-actions #debug + [data-transfers]").click();
+    assert.deepEqual(await trace(),chain);
+    await selectedApi(api,"client.ts:3",2);
+    await find('.tx-arrow[data-edge="3"]').click();
+    await find(card).click();
+    await selectedApi(api,"api.py:7",2);
+    assert.equal(await find(".tx-direction b").innerText(),"请求");
+    await page.keyboard.press("Escape");
+    assert.equal(await chosen(),api);
+    assert.equal(await find("#details h1").innerText(),chain[1]);
+
+    // Only explicit map navigation can close the inspector. Keep draft, selection and focus on Escape.
+    await find("#debug").click();
+    const draft='{"folder":"unsubmitted"}',query=find('[data-pairs="query"]');
+    await find("#baseUrl").fill(url);
+    await find('[data-api-tab="params"]').click();
+    await query.locator("[data-key]").fill("mode");
+    await query.locator("[data-value]").fill("preview");
+    await find('[data-api-tab="body"]').click();
+    await find("#body").fill(draft);
+    await inDebug.click();
+    assert.ok(await debug.isVisible());
+    assert.deepEqual(await trace(),chain);
+    await selectedApi(api,"client.ts:3",2);
+    await find('[data-object="1"]').click();
+    await find(".tx-arrow").first().click();
+    await find(card).press("Enter");
+    await selectedApi(api,"api.py:8",2);
+    assert.equal(await find(".tx-direction b").innerText(),"响应");
+    assert.deepEqual(await trace(),chain.slice().reverse());
+    await page.keyboard.press("Escape");
+    assert.ok(await dialog.isHidden());
+    assert.ok(await inDebug.evaluate(e=>e===document.activeElement));
+    assert.ok(await find("#body").isVisible());
+    assert.equal(await find("#body").inputValue(),draft);
+    assert.equal(await query.locator("[data-value]").inputValue(),"preview");
+    assert.equal(await find("#baseUrl").inputValue(),url);
+    assert.equal(await find(".api-shell").getAttribute("data-state"),"empty");
+    assert.equal(await chosen(),api);
+    await inDebug.click();
+    await dialog.locator("[data-close]").click();
+    assert.ok(await debug.isVisible());
+    await inDebug.click();
+    await find(card).click();
+    await find(".tx-site").click();
+    assert.equal(await find("dialog[open]").count(),0);
+    assert.equal(await find(".matched [data-copy-site]").getAttribute("data-copy-site"),"api.py:7");
+    assert.deepEqual(errors,[]);
+    await page.reload();
+    await open(box);
     assert.deepEqual(await trace(),chain);
     assert.equal(await find(".tx-fields>div").count(),3);
     assert.equal(await find(".tx-arrow").count(),4);
@@ -36,7 +100,7 @@ const path=require("node:path");
     assert.equal(await find(".tx-site").innerText(),"api.py:8");
     await find(".tx-site").click();
     assert.equal(await find(".matched [data-copy-site]").getAttribute("data-copy-site"),"api.py:8");
-    await find("[data-transfers]").click();
+    await find("#details [data-transfers]").click();
     await find('[data-object="1"]').click();
     assert.deepEqual(await trace(),chain.slice().reverse());
     assert.equal(await find(".tx-schema span").innerText(),"favorites");
@@ -115,7 +179,7 @@ const path=require("node:path");
     assert.deepEqual(await segments(),["ABD","ACD","DE"]);
     assert.equal(await find(".tx-schema span").innerText(),"Favorites");
     // A legacy flow may expose only a component matching an exact API ID or file and line.
-    const legacy=JSON.parse(payload),api="api:api.py:6:POST";
+    const legacy=JSON.parse(payload);
     const flow=(id,line,links)=>({
       id:"flow:"+id,name:id,room:"收藏",layers:[1],kind:"flow",declarations:[],
       evidence:[{file:"api.py",line,links,title:id,role:id,next:[]}]
@@ -133,17 +197,90 @@ const path=require("node:path");
       assert.deepEqual(await trace(),chain);
       assert.match(await find(".tx-related").innerText(),id==="api"?/API.*关联/:/源码位置.*关联/);
       assert.equal(await find("[data-flow],.tx-origin").count(),0);
+      assert.ok(await find(".tx-locate").isHidden());
+      await find(card).click();
+      await selectedApi(api,"api.py:7",2);
+      assert.deepEqual(await trace(),chain);
+      assert.ok(await find(".tx-related").isVisible());
       await page.keyboard.press("Escape");
     }
     await open('[data-node="flow:unrelated"]');
     assert.match(await find(".tx-empty").innerText(),/暂无可核实/);
     await page.keyboard.press("Escape");
-    await open(`[data-node="${api}"]`);
+    await open(box);
     assert.deepEqual(await trace(),chain);
     await find('[data-flow="1"]').click();
     assert.match(await find(".tx-related").innerText(),/POST .*关联/);
     assert.deepEqual(await trace(),["importItems()","submit()"]);
+    assert.ok(await find(".tx-locate").isHidden());
+
+    // Two occurrences of one API and a different endpoint share the second page of a named flow.
+    const multi=JSON.parse(payload),peer="api:api.py:10:POST",flowId="flow:review",empty="api:api.py:12:ANY";
+    const endpoint=multi.data.nodes.find(n=>n.id===api);
+    multi.data.nodes.push(flow("review",7,[api,peer]),{...endpoint,id:peer,name:"POST /review",
+      api:{...endpoint.api,path:"/review",handler:"review"}},
+      {...endpoint,id:empty,name:"ANY /ping",api:{...endpoint.api,path:"/ping",handler:"ping",method:"ANY"}});
+    const response=multi.data.transfers.find(t=>t.target===api&&t.kind==="response");
+    const {objectId}=response;
+    const schema=multi.data.transferObjects.find(t=>t.id===objectId);
+    schema.fields.push(...Array.from({length:8},(_,i)=>({name:"field"+i,type:"str"})));
+    multi.data.transfers.push(...[
+      ...[1,2,3,4].map(line=>({...response,fromFunction:"reply"+line,line})),
+      {...dto,objectId,toFunction:"accept"},
+      ...rows(objectId,[["accept","check"],["check","approve"],["approve","review"]]),
+      {...response,fromFunction:"review",target:peer,line:11}
+    ].map(t=>({...t,flowId})));
+    await page.route(url+"/multi",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(multi)),contentType:"text/html; charset=utf-8"}));
+    await page.goto(url+"/multi");
+    await find(box).click();
+    await find("#debug").click();
+    await inDebug.click();
+    await find('[data-object="1"]').click();
+    await find('[data-flow="1"]').click();
+    await find('[aria-label="下一页"]').click();
+    assert.equal(await find(card).count(),2);
+    await find(card).first().click();
+    await selectedApi(api,"api.py:4",1);
+    await find(card).last().click();
+    await selectedApi(api,"api.py:7",1);
+    const lane=find(".tx-path").last();
+    assert.equal(await lane.locator(".tx-origin").count(),1);
+    await page.setViewportSize({width:760,height:940});
+    const before=await trace(),fields=find(".tx-fields");
+    await lane.evaluate(e=>{e.scrollLeft=e.scrollWidth});
+    await fields.evaluate(e=>{e.scrollTop=24});
+    const offset=await lane.evaluate(e=>e.scrollLeft);
+    assert.ok(offset>0);
+    await lane.locator(".tx-point").last().click();
+    await selectedApi(peer,"api.py:11",1);
+    assert.deepEqual(await trace(),before);
+    assert.equal(await lane.evaluate(e=>e.scrollLeft),offset);
+    assert.equal(await fields.evaluate(e=>e.scrollTop),24);
+    assert.equal(await find('[data-object][aria-pressed=true]').innerText(),"Favorite");
+    assert.equal(await find('[data-flow][aria-pressed=true]').innerText(),"review");
+    assert.ok(await find('[aria-label="下一页"]').isDisabled());
+    assert.equal(await chosen(),api);
+    assert.ok(await debug.isVisible());
+    await find(".tx-locate").click();
+    assert.equal(await find("dialog[open]").count(),0);
+    assert.equal(await chosen(),peer);
+    assert.equal(await find("#details h1").innerText(),"POST /review");
+    // A long path can end outside the initial viewport. Reveal the selected L4 on first open.
+    await find("#details .api-actions [data-transfers]").click();
+    assert.ok(await find(".tx-origin").evaluate(e=>{
+      const card=e.getBoundingClientRect(),lane=e.parentElement.getBoundingClientRect();
+      return card.left>=lane.left-1&&card.right<=lane.right+1;
+    }));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({width:1280,height:800});
+    await find(`[data-node="${empty}"]`).click();
+    assert.equal(await find("#debug").count(),0);
+    await find("#details .api-actions [data-transfers]").click();
+    assert.match(await find(".tx-empty").innerText(),/ANY \/ping.*暂无可核实/);
+    assert.equal(await find(".tx-point,.tx-arrow,.tx-locate").count(),0);
+    await page.keyboard.press("Escape");
+    assert.equal(await chosen(),empty);
     assert.deepEqual(errors,[]);
-    console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence and empty state passed.");
+    console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence, empty state, API launchers, draft and in-place highlighting passed.");
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

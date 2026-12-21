@@ -1,7 +1,11 @@
 /* Keep the request and response visible together without resizing the map. */
-#debug{width:100%;margin:12px 0;gap:9px;padding:10px 13px;background:#edf4ff;border:1px solid #c7dafe;color:#184ebb;font-size:13px;font-weight:650}
-#debug:hover{background:#dceaff;border-color:#91b5f8}
-#debug svg:last-child{margin-left:auto;width:15px}
+#details:has(.api-actions) .titleline h1{font-size:20px;text-wrap:balance}
+.api-actions{display:flex;gap:9px;margin:12px 0}
+.api-actions button,.api-heading [data-transfers]{border:1px solid #c7dafe;color:#184ebb;font-size:13px;font-weight:620}
+.api-actions button{flex:1;min-width:0;padding:10px 5px}
+.api-actions #debug,.api-heading [data-transfers]{background:#edf4ff}
+.api-actions button:hover,.api-heading [data-transfers]:hover{background:#dceaff;border-color:#91b5f8}
+.api-heading [data-transfers]{padding:6px 11px;flex:none;margin-right:5px}
 #api-dialog{
   --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
   --pad:24px;--sub:#526783;--rule:1px solid var(--line);
@@ -153,6 +157,10 @@ body:has(#api-dialog[open]){overflow:hidden}
   .api-flight{height:62px;margin-bottom:7px}
   .api-footer{padding-block:8px;font-size:11px}
   .api-response-summary b{max-width:35vw}
+}
+@media(max-width:520px){
+  .api-heading code{display:none}
+  .api-heading [data-transfers]{margin-right:0;font-size:12px;padding:6px 8px}
 }
 @media(forced-colors:active){#api-dialog #body{color:CanvasText}.api-highlight{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){.api-indicator i{animation:none}}

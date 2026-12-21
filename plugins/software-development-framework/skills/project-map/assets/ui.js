@@ -54,6 +54,7 @@ const plan=createPlan($("plan"),esc,icon,tones,pickObject);
 const transfers=createTransfers({
   esc,icon,tones,closePop,boxAt:e=>model?.nodeAt(e),
   locate(id,site){
+    inspector.close();
     select(id);
     if(site)jumpSite(site.file+":"+site.line);
   }
@@ -249,8 +250,9 @@ function overview(){
 }
 function inspect(keepScroll=false){
   const panel=$("details"),aside=panel.parentElement;
+  const apiActions=byId.get(selected)?.api&&!classFocus.symbolId;
   const heading=`<div class="headline row"><button data-back title="返回">${icon("left")} 返回</button><span class="grow"></span>
-    ${selected&&view==="package"?`<button data-transfers>${icon("transfer")}数据传输</button>`:""}
+    ${selected&&view==="package"&&!apiActions?transferButton(icon):""}
     <button data-home title="关闭详情">${icon("close")}</button></div>`;
   let html="";
   if(view==="overview")html=overview();

@@ -164,7 +164,7 @@ def matches_payload(body, fn, schema, hidden, types):
     return bool(fields) and fields.keys() == expected
 
 
-def client_sites(tree, routes, contracts, schemas):
+def client_sites(tree, routes, contracts, schemas, *, on_request=None):
     hidden, types = client_bindings(tree)
     for node in walk(tree.root_node):
         if node.type != "call_expression" or not (match := request(node)):
@@ -172,7 +172,11 @@ def client_sites(tree, routes, contracts, schemas):
         route, body = match
         choices = routes.get(route, [])
         client = text(node.child_by_field_name("function")).partition(".")[0]
-        if len(choices) != 1 or obscured(node, client, hidden):
+        if obscured(node, client, hidden):
+            continue
+        if on_request:
+            on_request(choices, node.start_point.row + 1)
+        if len(choices) != 1:
             continue
         api = choices[0]
         name, fn = enclosing(node)

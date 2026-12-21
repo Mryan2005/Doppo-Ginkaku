@@ -17,7 +17,7 @@ function transferIndex(data,nodes){
   }
   for(const n of nodes.values()){
     if(n.kind==="local")for(const file of n.files||[])owners.set(file,n.id);
-    if(n.kind==="table")tables.set(n.name.toLowerCase(),n.id);
+    if(n.kind==="table")tables.set(JSON.stringify([n.projectId,n.name.toLowerCase()]),n.id);
   }
   for(const obj of data.transferObjects||[])objects.set(obj.id,{...obj,streams:new Map()});
   for(const site of data.transfers||[]){
@@ -66,7 +66,7 @@ function transferIndex(data,nodes){
   }
   for(const obj of objects.values()){
     if(obj.valueKind)continue; // Declaring a parameter does not associate every method in its file.
-    const owner=owners.get(obj.file),table=tables.get(obj.table?.toLowerCase());
+    const owner=owners.get(obj.file),table=tables.get(JSON.stringify([obj.projectId,obj.table?.toLowerCase()]));
     for(const stream of obj.streams.values()){
       if(owner)register(owner,stream,"对象定义");
       if(table)register(table,stream,"映射表");
@@ -91,6 +91,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
   const title=p=>p.fn?p.fn+"()":p.node.name;
   const floor=n=>"L"+(4-n.layers[0]);
   const isApi=n=>n.kind==="api"&&n.layers[0]===0;
+  const isClient=n=>(n.roomName||n.room)==="前端调用";
 
   function index(data,byId){
     close();
@@ -210,7 +211,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
   // Show an unambiguous API return chain in call order. Keep the original edges for evidence.
   function requestOrder(row){
     const last=row[row.length-1];
-    const api=last.to.node.room==="前端调用"?last.from:last.to;
+    const api=isClient(last.to.node)?last.from:last.to;
     if(!isApi(api.node))return row;
     const points=[row[0].from,...row.map(edge=>edge.to)];
     if(new Set(points).size!==points.length)return row;
@@ -230,10 +231,10 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
     lanes=paths(choice).map(requestOrder);page=0;
     // Keep the caller's own view intact. For backend paths start at the API,
     // even when several client sites reach the same handler.
-    if(nodes.get(origin).room!=="前端调用"){
-      const entries=new Set(lanes.flat().filter(e=>isApi(e.from.node)&&e.to.node.room!=="前端调用")
+    if(!isClient(nodes.get(origin))){
+      const entries=new Set(lanes.flat().filter(e=>isApi(e.from.node)&&!isClient(e.to.node))
         .map(e=>e.from));
-      lanes=lanes.map(row=>row[0].from.node.room==="前端调用"&&entries.has(row[0].to)
+      lanes=lanes.map(row=>isClient(row[0].from.node)&&entries.has(row[0].to)
         ?row.slice(1):row).filter(row=>row.length);
     }
     const atOrigin=edge=>choice.matches.has(edge.returned||edge);
@@ -296,7 +297,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
     return n.name;
   }
   function card(p){
-    const n=p.node,client=n.room==="前端调用";
+    const n=p.node,client=isClient(n);
     const role=client?"前端":p.fn?"处理函数":kinds[n.kind];
     const glyph=client?"interface":({table:"database",api:"interface",flow:"flow"})[n.kind]||"cube";
     const name=esc(title(p)).replaceAll("/","<wbr>/").replaceAll(".",".<wbr>")
@@ -305,7 +306,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
       aria-label="${floor(n)} ${esc(role)} · ${esc(title(p))} · 查看节点详情"
       title="${esc(title(p))} · 在下方查看详情" style="--tone:${tones[n.kind]}">
       <span><b class="tx-floor">${floor(n)}</b>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
-      <small>${esc(p.fn?owner(p):n.room)}</small></button>`;
+      <small>${esc(p.fn?[n.projectName,owner(p)].filter(Boolean).join(" · "):n.room)}</small></button>`;
   }
   function lane(edges,i){
     return `<div class="tx-path row">${card(edges[0].from)}${edges.map((edge,j)=>{
@@ -332,7 +333,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
   }
   function pathTitle(visible){
     const entry=visible[0][0].from.node;
-    return isApi(entry)||entry.room==="前端调用"?"<b>请求路径</b>":"<b>传输路径</b>";
+    return isApi(entry)||isClient(entry)?"<b>请求路径</b>":"<b>传输路径</b>";
   }
   function result(visible){
     const apis=new Set();

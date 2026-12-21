@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: Create an offline interactive 3D project map directly from source. 用于 /project-map、/project-map html、创建含 2D 和 3D 的离线项目地图，右键追踪实体和 DTO 从前端经 API 到后端函数的数据传输，按 Android 项目标准整理四层、SQLite、JSON、多语言资源和界面预览，查找 Python API、外部句柄、包、类、表和调用方，检索任务、回归和质量变化，生成流程图与导读。
+description: Create an offline interactive 3D project map directly from source. 用于 /project-map、/project-map html、创建单项目或多项目的 2D 和 3D 离线地图，点击查看跨项目关联箭头，右键追踪实体和 DTO 从前端经 API 到后端函数的数据传输，按 Android 项目标准整理四层、SQLite、JSON、多语言资源和界面预览，查找 Python API、外部句柄、包、类、表和调用方，检索任务、回归和质量变化，生成流程图与导读。
 ---
 
 # 项目地图
@@ -28,6 +28,16 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html
 用户指定保存位置时在 `html` 后加 `--output "$OUTPUT"`，把相对路径按目标项目根目录转成绝对路径。仅在要求打开时加 `--open`。默认在项目外的 Codex 状态目录生成 `project-map.html`，与带讲解的默认导出分开。使用脚本实际打印的绝对路径核对文件，直接回复可点击的本地 HTML 链接。失败时报告实际原因，勿链接旧文件。
 
 这条命令一次扫描并内嵌数据和查看器。保留三维模型、搜索、源码位置和依赖表。按实际识别范围说明局限。没有业务讲解时只展示静态证据，不能臆造流程。直接生成后即可交付，跳过逐项解释、`check` 和 `serve`。网页可能含表结构和相对源码位置，默认只在本地交付。
+
+## 多项目地图
+
+用户指定多个项目、跨仓库调用或前后端分仓时，按[多项目关系](references/multiple-projects.md)为每个根目录重复传入 `--project`，在一张地图里保留项目归属。只扫描用户指定的项目。不要把几个目录拼成一个源码根，也不要用多个单项目 HTML 代替合图。
+
+```sh
+python3 -B "$MAP/scripts/project_map.py" --project "$WEB" --project "$API" --project "$LIB" html --view 2d
+```
+
+初始隐藏箭头。点概览的项目看它与其他项目之间的关联，点箱子只看该对象的直接关联。箭头从使用方指向被调用方。核对调用位置、目标和歧义，未确认的关系不连线。`no-save` 用相同项目组合执行 `read` 或 `scan`，不导出网页。
 
 ## 2D 和 3D 视图
 

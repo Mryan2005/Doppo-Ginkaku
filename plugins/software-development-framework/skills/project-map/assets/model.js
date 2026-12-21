@@ -183,14 +183,14 @@ function createModel(host, onPick, onLevel, onRoom) {
     });
     scene.remove(sceneRoot);
   }
-  function update(data,visible,selected,levels,separated,colors,fit=false,connect=false,inside=null) {
+  function update(data,visible,selected,levels,separated,colors,fit=false,connect=false,inside=null,projectEdges=null) {
     dispose();tip.hidden=true;
     sceneRoot=new T.Group();scene.add(sceneRoot);
     items=[];arrows=[];doors=[];pickBoxes=[];placements=new Map();labelRows=[];badges.replaceChildren();
     const plates=[],pipes=[],glow=[];
     const sets=new Map();
     function register(n,kind,position,center,s,ghost){
-      const item={id:n.id,center,index:n.layers[0],s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+n.id.slice(6):"")+(n.classes?" · "+n.classes.length+" 个类":"")};
+      const item={id:n.id,center,index:n.layers[0],s,label:n.name+" · "+n.room+(n.kind==="local"?" · "+(n.localId||n.id).slice(6):"")+(n.classes?" · "+n.classes.length+" 个类":"")};
       if(n.count)Object.assign(item,{room:n.room,label:"进入 "+n.room+" · "+n.name});
       items.push(item);
       placements.set(n.id,[item]);
@@ -257,7 +257,7 @@ function createModel(host, onPick, onLevel, onRoom) {
     renderer.domElement.dataset.ghosts=focused?items.length-1:0;
     renderer.domElement.dataset.rooms=room?1:doors.length;
     const related=new Set(), byKey=new Map(data.nodes.map(n=>[n.id,n]));
-    const links=data.edges.filter(e=>connect && selected && (e.source===selected || e.target===selected))
+    const links=projectEdges||data.edges.filter(e=>connect && selected && (e.source===selected || e.target===selected))
       .sort((a,b)=>Number(b.state==="conflict")-Number(a.state==="conflict"));
     for(const e of links){
       const src=placements.get(e.source),dst=placements.get(e.target);
@@ -267,7 +267,7 @@ function createModel(host, onPick, onLevel, onRoom) {
       if(related.has(key))continue;
       related.add(key);
       const bad=e.state==="conflict",dashed=e.kind==="dependency";
-      const color=bad?0xe43239:dashed?0x3771d1:0x1753c8;
+      const color=bad?0xe43239:dashed?0x3771d1:e.crossProject&&(e.target===selected||e.incoming)?0x087f85:0x1753c8;
       const start=a.center.clone(),end=b.center.clone();
       start.y+=.6*a.s;end.y+=.6*b.s;
       const u=start.clone().lerp(end,.32),v=end.clone().lerp(start,.32);
@@ -280,13 +280,14 @@ function createModel(host, onPick, onLevel, onRoom) {
                                   dashSize:dashed?.27:100,gapSize:dashed?.15:0}));
       line.renderOrder=5;line.computeLineDistances();
       sceneRoot.add(line);
-      const id=e.source===selected?e.target:e.source;
+      const id=!selected||e.source===selected?e.target:e.source;
       const info={id,edge:e,label:byKey.get(e.source).name+" → "+byKey.get(e.target).name+(bad?" · 版本冲突":"")};
-      const head=new T.Mesh(new T.ConeGeometry(bad?.22:.18,bad?.49:.4,8),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
+      const tipSize=e.crossProject?.34:bad?.22:.18;
+      const head=new T.Mesh(new T.ConeGeometry(tipSize,tipSize*2.25,10),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
       head.position.copy(path.getPoint(.95));head.quaternion.setFromUnitVectors(unitY,path.getTangent(.95));
       head.renderOrder=7;head.userData=info;sceneRoot.add(head);arrows.push(head);
       if(!dashed||bad){
-        const tube=new T.Mesh(new T.TubeGeometry(path,30,bad?.078:.043,6,false),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
+        const tube=new T.Mesh(new T.TubeGeometry(path,30,bad||e.crossProject?.078:.043,6,false),new T.MeshBasicMaterial({color,transparent:true,depthTest:false}));
         tube.renderOrder=6;tube.userData=info;sceneRoot.add(tube);arrows.push(tube);
       }
     }

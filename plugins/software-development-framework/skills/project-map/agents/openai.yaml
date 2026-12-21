@@ -1,4 +1,4 @@
 interface:
   display_name: "项目地图"
-  short_description: "生成 2D 和 3D 离线地图，追踪前端、API 和后端间的对象传输，支持 Android 预览"
+  short_description: "生成多项目 2D 和 3D 离线地图，点击查看跨项目关联，追踪对象传输，支持 Android 预览"
   default_prompt: "用 $project-map html 直接生成当前项目可切换 2D 和 3D 的离线地图，给我可打开的 HTML 文件链接。"

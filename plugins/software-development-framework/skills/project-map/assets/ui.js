@@ -7,6 +7,7 @@ let data=initial.data, connected=false, selected=null, view="overview", tab="use
 let projection=document.documentElement.dataset.mapView;
 let inside=null,trail=null,slice,ordered;
 let quickIndex=null,mapDirty=true;
+let projects,activeProject=null;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
 const tones={source:"#307d96",api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
@@ -73,8 +74,11 @@ function availableKinds(){
 }
 function index(){
   closePop();trail=null;slice=null;back=[];
-  ordered=data.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const order=new Map(data.projects?.map((p,i)=>[p.id,i]));
+  ordered=data.nodes.slice().sort((a,b)=>a.projectId===b.projectId?a.name.localeCompare(b.name):order.get(a.projectId)-order.get(b.projectId));
   byId=new Map(data.nodes.map(n=>[n.id,n]));
+  projects=createProjectView(data,byId,esc,icon);
+  if(!projects?.has(activeProject))activeProject=null;
   transfers.index(data,byId);
   impactView=createImpactView(byId,esc,icon);
   if(classFocus.symbolId&&!impactView.symbols.has(classFocus.symbolId))classFocus={};
@@ -95,7 +99,11 @@ function index(){
   $("project").textContent=data.project;
   const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
   $("language").textContent=android?"Android":language;
-  if(android)$("stats").innerHTML=`<span><b>${data.files}</b> 个文件</span><span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 处关联</span>`;
+  if(projects){
+    $("language").textContent=data.projects.length+" 个项目";
+    $("stats").innerHTML=`<span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 条关系</span><span><b>${projects.count}</b> 条跨项目关联</span>`;
+  }
+  else if(android)$("stats").innerHTML=`<span><b>${data.files}</b> 个文件</span><span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 处关联</span>`;
   else $("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> ${data.nativeFiles?"源文件":"Python 文件"}</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
   tool("issues","warning",conflicts.length+" 处冲突",()=>showPage("issues"));
   $("issues").hidden=conflicts.length===0;
@@ -116,13 +124,14 @@ function summary(n){
   const entries=n.declarations;
   const versions=uniq(entries.map(d=>d.spec).filter(Boolean));
   if(versions.length)return versions.join(" · ");
-  if(n.kind==="local")return n.id.slice(6)+(n.classes?" · "+n.classes.length+" 个类":"");
+  if(n.kind==="local")return (n.localId||n.id).slice(6)+(n.classes?" · "+n.classes.length+" 个类":"");
   if(n.kind==="stdlib")return "Python 标准库";
   if(n.declaredOnly)return "只在依赖清单中发现";
   if(links.get(n.id).used.some(e=>e.kind==="import"))return entries.length?"项目声明":"未找到直接声明";
   return "间接依赖 · 版本未确定";
 }
 function row(n,note,red=false){
+  if(n.projectName)note=n.projectName+" · "+note;
   return `<button class="linkrow ${red?"red":""}" data-pick="${esc(n.id)}">${dot(n.kind)}<span><b>${esc(n.name)}</b><small>${esc(note)}</small></span>${icon("right")}</button>`;
 }
 function conflictCard(e,open){
@@ -185,13 +194,14 @@ function detail(n){
   const role=n.ai?.role||(n.declaredOnly?"只发现依赖清单记录，未确认具体使用位置。":importCount?
     `${importCount} 个项目文件导入了它。可从「相关代码」核对具体用途。`:link.used.length?"由其他包声明为依赖，未发现项目直接导入。":"请查看下方静态分析依据。");
   const alert=conflicts.filter(e=>e.source===n.id||e.target===n.id).map(e=>conflictCard(e,true)).join("");
-  const classFile=android&&n.files?.length?n.files[0].split("/").pop():n.id.slice(6);
+  const classFile=android&&n.files?.length?n.files[0].split("/").pop():(n.localId||n.id).slice(6);
   const intro=n.ai||n.layers[0]===3?`<div class="block"><h2 class="row ai">${icon(n.ai?"ai":"info")}${android?"用途说明":n.ai?(n.classes?"包的用途":"AI 解释"):"包说明"}</h2>
     <p>${esc(what)}</p><h3>在本项目中</h3><p>${esc(role)}</p></div>`:"";
   const process=n.kind==="flow"?'<div class="block" id="flow-slot"></div>':"";
   return `<div class="titleline"><div class="bigicon" style="--tone:${tones[n.kind]}">${icon(n.ddl?"table":n.kind==="flow"?"flow":"cube")}</div>
     <div style="min-width:0"><h1>${esc(n.name)}</h1><div class="meta">${data.kinds[n.kind]} · ${esc(n.ddl?n.room:n.classes?classFile:summary(n))}</div></div></div>
     <div class="tags">${n.layers.map(l=>`<button class="tag" data-layer="${l}">L${4-l}　${data.layers[l]}</button>`).join("")}${projection!=="table"&&!inside?`<button class="meta visit" title="进入房间" data-visit="${n.layers[0]}" data-name="${esc(n.room)}">${esc(n.room)}</button>`:`<span class="meta">${esc(n.room)}</span>`}</div>
+    ${projects?.detail(n,link)||""}
     ${android?.markup(n,data.android)||""}
     ${n.ddl?inspector.ddl(n):""}${n.api?inspector.apiInfo(n,data.nodes,impactView.handlers.get(n.id)):""}${n.handle?inspector.handleInfo(n):""}
     ${n.classes?`<section id="class-view" class="block">${classView.render(n.classes,classFocus)}</section>`:""}
@@ -203,6 +213,7 @@ function inRoom(n){
   return n.layers[0]===inside.index&&n.room===inside.name;
 }
 function enterRoom(index,name){
+  activeProject=null;
   slice=null;
   inside={index,name};
   if(!selected||!inRoom(byId.get(selected))){selected=null;connected=false}
@@ -243,6 +254,12 @@ function overview(){
       ${!items.length&&i===1?"<p>待 AI 根据源码提炼业务流程。</p>":""}
       ${rooms.map(room=>`<h3>${projection!=="table"?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
   }).join("");
+  if(projects){
+    const intro=activeProject?"点击任一对象查看它的直接关联。点击空白处或按 Esc 返回全图。":"点击项目查看跨项目箭头，点击对象只显示它的直接关联。";
+    const header=`<h1 class="overview-title">项目概览</h1><p class="guide">${intro}</p>${projects.overview(activeProject,slice)}`;
+    if(activeProject)return header;
+    return header+index;
+  }
   return `<h1 class="overview-title">项目概览</h1>
     <p class="guide">${slice.mode==="rooms"?"当前按房间汇总。点击房间名称进入房间，搜索可直接定位全项目中的对象。":projection==="2d"?"点击房间标题进入房间，点击对象查看详情。<b>箭头</b>指向它所依赖的对象。":projection==="3d"?"点击门牌进入房间，点击箱子查看详情与<b>依赖连线</b>。":"点击名称查看详情，下方可筛选楼层。"}</p>
     <div class="overview-box"><h2 class="row">${icon("layers")} 楼层分布 <span class="grow"></span><small>${all.length} 个对象</small></h2>
@@ -275,11 +292,13 @@ function inspect(keepScroll=false){
 }
 function closePop(){$("filter-pop").hidden=true;searchPanel.close()}
 function unselect(){
-  const wasReading=!!trail;
+  const wasReading=!!trail||!!activeProject;
+  activeProject=null;
   if(wasReading)trail=slice=null;
   closePop();connected=false;selected=null;view="overview";back=[];render(wasReading);
 }
 function startReading(index,stop,source){
+  activeProject=null;
   trail=reading.open(data.guide.paths[index],byId,index);
   levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
   inside=slice=selected=null;back=[];
@@ -316,6 +335,12 @@ function select(key,e,fromBox=false,focus={}){
   if(!key)return unselect();
   if(document.body.classList.contains("wide"))wide();
   if(!byId.has(key))return;
+  const cross=projects&&fromBox&&[...links.get(key).used,...links.get(key).deps].some(edge=>edge.crossProject);
+  if(cross){
+    trail=null;
+    levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
+  }
+  activeProject=null;
   const switching=focus.symbolId!==classFocus.symbolId;
   const firstStop=!!trail&&!selected&&focus.stop!=null;
   if(!firstStop&&(selected!==key||switching||(focus.memberId&&focus.memberId!==classFocus.memberId)||focus.stop!=null))
@@ -323,7 +348,7 @@ function select(key,e,fromBox=false,focus={}){
   if(trail&&(!trail.ids.has(key)||focus.symbolId&&focus.stop==null))trail=null;
   if(selected!==key)slice=null;
   classFocus=focus;
-  const exit=inside&&(focus.symbolId||!inRoom(byId.get(key)));
+  const exit=inside&&(cross||focus.symbolId||!inRoom(byId.get(key)));
   if(exit)inside=null;
   connected=fromBox;selected=key;view=e?.state==="conflict"?"edge:"+conflicts.indexOf(e):"package";
   const link=links.get(key);
@@ -340,6 +365,7 @@ function showPage(name){
   if(innerWidth<=760)$("details").scrollIntoView();
 }
 function showLevels(i,solo=true){
+  activeProject=null;
   inside=slice=trail=null;back=[];
   if(i===-1 || (solo&&levels.size===1&&levels.has(i)))levels=new Set([0,1,2,3]);
   else if(solo)levels=new Set([i]);
@@ -348,7 +374,7 @@ function showLevels(i,solo=true){
   render(true);
 }
 function drawTable(visible){
-  $("list").innerHTML=`<table><thead><tr><th>名称</th><th>类型</th><th>楼层</th><th>说明 / 来源</th></tr></thead><tbody>${visible.map(n=>`<tr class="${selected===n.id?"selected":""}"><td><button data-pick="${esc(n.id)}">${dot(n.kind)}${esc(n.name)}</button></td><td>${data.kinds[n.kind]}</td><td>${n.layers.map(i=>"L"+(4-i)).join(" · ")}</td><td class="path">${esc(summary(n))}</td></tr>`).join("")}</tbody></table>`;
+  $("list").innerHTML=`<table><thead><tr><th>名称</th>${projects?"<th>项目</th>":""}<th>类型</th><th>楼层</th><th>说明 / 来源</th></tr></thead><tbody>${visible.map(n=>`<tr class="${selected===n.id?"selected":""}"><td><button data-pick="${esc(n.id)}">${dot(n.kind)}${esc(n.name)}</button></td>${projects?`<td>${esc(n.projectName)}</td>`:""}<td>${data.kinds[n.kind]}</td><td>${n.layers.map(i=>"L"+(4-i)).join(" · ")}</td><td class="path">${esc(summary(n))}</td></tr>`).join("")}</tbody></table>`;
 }
 function chooseView(mode){
   if(projection===mode)return;
@@ -390,16 +416,16 @@ function render(fit=false){
   $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
   document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
   $("filters").classList.toggle("active",levels.size!==4||kinds.size!==Object.keys(data.kinds).length);
-  slice=mapSlice(visible,inside,spatial,selected,links,slice?.page||0);
+  slice=activeProject?projects.slice(activeProject,slice?.page||0):mapSlice(visible,inside,spatial,selected,links,slice?.page||0);
   const pager=$("map-page");
   pager.hidden=!slice.label&&slice.pages===1;
   pager.innerHTML=`<span>${slice.label||"对象"} ${slice.total}</span>${pageControls(icon,slice.page,slice.pages,"map-page")}`;
   if(flat){
     plan.update(data,slice,selected,connected,inside,links,fit);
   }else if(spatial){
-    const subset=focus||trail||slice.mode==="neighbors";
+    const subset=focus||trail||activeProject||slice.mode==="neighbors";
     const floors=subset&&slice.items.length?new Set(slice.items.map(n=>n.layers[0])):levels;
-    model.update(data,slice.items,selected,floors,separated,tones,fit,connected,inside);
+    model.update(data,slice.items,selected,floors,separated,tones,fit,connected,inside,slice.projectEdges);
   }else drawTable(slice.items);
   inspect();
 }
@@ -457,6 +483,13 @@ document.addEventListener("click",evt=>{
   if(!evt.target.closest("#filter-pop,#filters,.search-wrap"))closePop();
   if(!b)return;
   const d=b.dataset;
+  if("project" in d&&projects?.has(d.project)){
+    activeProject=activeProject===d.project?null:d.project;
+    inside=slice=trail=selected=null;connected=false;view="overview";back=[];classFocus={};
+    levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
+    render(true);return;
+  }
+  if("mapPick" in d){pickObject(d.mapPick);return}
   if("transfers" in d){transfers.open(selected);return}
   if("read" in d){location.hash=reading.href(Number(d.read));return}
   if("startRead" in d||"stop" in d||"stopSite" in d){
@@ -492,6 +525,7 @@ document.addEventListener("click",evt=>{
   if("layer" in d){closePop();showLevels(Number(d.layer))}
   if("multi" in d){showLevels(Number(d.multi),false);filterPop()}
   if("kind" in d){
+    activeProject=null;
     slice=trail=null;back=[];
     if(kinds.has(d.kind))kinds.delete(d.kind);else kinds.add(d.kind);
     if(selected&&!matches(byId.get(selected)))unselect();else render();
@@ -545,7 +579,7 @@ tool("explode","layers","分离楼层",()=>{separated=!separated;$("explode").cl
 tool("plus","zoom","放大",()=>(projection==="2d"?plan:model).zoom(1.24),true);
 tool("minus","minus","缩小",()=>(projection==="2d"?plan:model).zoom(.8),true);
 tool("reset","reset","恢复全景",()=>{
-  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;inside=slice=trail=null;
+  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));separated=false;inside=slice=trail=activeProject=null;
   $("explode").classList.remove("active");unselect();
   if(projection==="2d")plan.fit();else model?.reset();
 },true);

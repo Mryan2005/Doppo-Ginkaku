@@ -176,8 +176,11 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 /project-map
 /project-map 2d
 /project-map html --view 2d --output docs/项目地图.html
+/project-map 把 ./web、./api 和 ./shared 画在同一张地图里，点项目或箱子后再显示箭头
 /project-map 生成带业务流程图和「快速了解」导读的 HTML
 ```
+
+**[多项目地图](plugins/software-development-framework/skills/project-map/references/multiple-projects.md)** 保留各项目的房间、同名对象和源码位置。地图打开时隐藏关系线。点击侧栏的项目名查看跨项目关联，点击箱子只看该对象的直接关联。箭头从使用方指向依赖方，例如前端调用文件 → 后端 API。点空白处或按 Esc 收起。方法和路径匹配多个 API 时标出歧义，待核实后再补线。
 
 Android 模块采用[Android 项目架构地图标准](plugins/software-development-framework/skills/project-map/references/android-map.md)。Codex 核对页面、流程、数据与实现后整理地图。选择 L4 页面，在详情侧栏切换已有布局和语言、放大查看。L3 只展示业务流程。L2 集中展示 SQLite、JSON 和多语言资源。非界面的 Java/Kotlin 实现归 L1。预览使用本地静态材料，缺失时注明原因。
 

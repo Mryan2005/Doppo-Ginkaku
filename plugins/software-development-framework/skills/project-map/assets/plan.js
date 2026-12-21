@@ -61,7 +61,7 @@ function createPlan(host,esc,icon,tones,onPick){
     if(e.detail&&drag?.moved){e.stopPropagation();drag=null;return}
     const line=e.target.closest(".plan-link");
     if(line){
-      const key=world.querySelector(".chosen").dataset.node;
+      const key=world.querySelector(".chosen")?.dataset.node||line.dataset.from;
       onPick(line.dataset.from===key?line.dataset.to:line.dataset.from);
       return;
     }
@@ -103,9 +103,9 @@ function createPlan(host,esc,icon,tones,onPick){
     const floors=groupFloors(items,new Set(items.map(n=>n.layers[0])),new Set());
     const visible=new Set(items.map(n=>n.id));
     const active=visible.has(selected),edges=new Map(),neighbors=new Set();
-    if(active&&connect){
+    if((active&&connect)||slice.projectEdges){
       const link=links.get(selected);
-      for(const e of [...link.deps,...link.used]){
+      for(const e of slice.projectEdges||[...link.deps,...link.used]){
         if(!visible.has(e.source)||!visible.has(e.target)||e.source===e.target)continue;
         const key=JSON.stringify([e.source,e.target]);
         if(!edges.has(key)||e.state==="conflict")edges.set(key,e);
@@ -116,7 +116,7 @@ function createPlan(host,esc,icon,tones,onPick){
     world.style.width=width+"px";
     const cell=n=>{
       const state=!active?"":n.id===selected?"chosen":neighbors.has(n.id)?"related":"dimmed";
-      const title=(n.kind==="local"?n.id.slice(6):n.name)+" · "+data.kinds[n.kind];
+      const title=(n.projectName?n.room+" · ":"")+(n.kind==="local"?(n.localId||n.id).slice(6):n.name)+" · "+data.kinds[n.kind];
       return `<button class="plan-cell ${state}" data-node="${esc(n.id)}" title="${esc(title)}"
         aria-pressed="${selected===n.id}" style="--tone:${tones[n.kind]}">${nodeLabel(n)}</button>`;
     };
@@ -131,8 +131,10 @@ function createPlan(host,esc,icon,tones,onPick){
           <div class="plan-cells" style="--cols:${cols}">${preview.map(cell).join("")}</div>
           <button class="plan-more" ${visit}>${more?`另有 ${more} 个对象`:"进入房间"}${icon("right")}</button></div>`;
       }
-      const label=`<strong>${esc(r.name)}</strong><small>${r.nodes.length}</small>`;
-      return `<div class="plan-room">
+      const node=r.nodes[0];
+      const heading=node.projectName?`<span>${esc(node.projectName)}</span>${esc(node.roomName)}`:esc(r.name);
+      const label=`<strong>${heading}</strong><small>${r.nodes.length}</small>`;
+      return `<div class="plan-room${node.projectName?" plan-project":""}">
         ${inside?`<div class="plan-door">${label}</div>`:`<button class="plan-door" ${visit}>${label}${icon("right")}</button>`}
         <div class="plan-cells" style="--cols:${columns}">${r.nodes.map(cell).join("")}</div></div>`;
     };
@@ -202,9 +204,10 @@ function createPlan(host,esc,icon,tones,onPick){
       <marker id="dot-${k}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.6" fill="${color}"/></marker>`);
     const lines=edges.map(e=>{
       const a=boxes.get(e.source),b=boxes.get(e.target);
-      const key=e.state==="conflict"?"bad":e.source===selected?"out":"in";
+      const outgoing=selected?e.source===selected:!e.incoming;
+      const key=e.state==="conflict"?"bad":outgoing?"out":"in";
       return `<path class="plan-link" data-from="${esc(e.source)}" data-to="${esc(e.target)}"
-        d="${route(a,b,e.source===selected)}" marker-start="url(#dot-${key})" fill="none" stroke="${colors[key]}" stroke-width="2" stroke-linejoin="round" marker-end="url(#plan-${key})">
+        d="${route(a,b,outgoing)}" marker-start="url(#dot-${key})" fill="none" stroke="${colors[key]}" stroke-width="2" stroke-linejoin="round" marker-end="url(#plan-${key})">
         <title>${esc(a.name)} → ${esc(b.name)}</title></path>`;
     });
     world.insertAdjacentHTML("beforeend",`<svg class="plan-wires" aria-hidden="true"><defs>${markers.join("")}</defs>${lines.join("")}</svg>`);

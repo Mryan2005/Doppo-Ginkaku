@@ -49,6 +49,8 @@ function createLocations(esc,icon){
     for(const e of [...links.used,...links.deps]){
       const from=byId.get(e.source),to=byId.get(e.target);
       switch(e.kind){
+        case "http": case "package-link": case "cross":
+          add(e,e.label+" · "+from.name+" → "+to.name);break;
         case "import": add(e,"导入 · "+(e.module||to.name));break;
         case "route": add(e,"路由注册 · "+from.name);break;
         case "receiver": if(n!==from)add(e,"接收消息 · "+from.name);break;

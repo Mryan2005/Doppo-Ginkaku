@@ -46,6 +46,7 @@ function createProjectSearch(esc,icon,summary,android=false){
       if(h)note=(h.mode==="window"?"窗口 · "+h.type+" · "+h.value:"库导出 · "+h.type)+" · "+h.handler+"()";
       if(kind==="package"&&n.kind!=="local")note=data.kinds[n.kind]+" · "+note;
       if(source&&n.kind!=="local")note+=" · "+source;
+      if(n.projectName)note=n.projectName+" · "+note;
       add(kind,n,n.name,note,{pick:n.id},details,[a?.handler,a?.path,h?.handler,h?.message],steps);
       for(const fn of n.functions||[]){
         add("function",fn,fn.name+"()",location(fn),{impact:fn.id},[],[fn.name]);

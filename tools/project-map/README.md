@@ -7,6 +7,17 @@ python3 -m pip install -r plugins/software-development-framework/skills/project-
 python3 -B -m unittest discover -s tests -p 'test_project_map*.py'
 ```
 
+## 验证多项目地图
+
+在子命令前为每个项目传入一次 `--project`。以下示例需要将三个变量设为要分析的项目目录。
+
+```sh
+python3 -B plugins/software-development-framework/skills/project-map/scripts/project_map.py --project "$WEB" --project "$API" --project "$LIB" html --view 2d
+python3 -B tests/test_project_map_multi.py --demo > /tmp/multi-project-map.html
+```
+
+[多项目关系](../../plugins/software-development-framework/skills/project-map/references/multiple-projects.md)说明自动匹配和手动标注范围。合成示例覆盖词典前端、API 服务和本地公共组件。测试核对同名隔离、路由歧义、路径绑定、源码变化及旧标注失效。
+
 ## 软件体检
 
 从可信环境运行以下命令，`ROOT` 设为目标项目根目录。体检只读已存在的源码，不写 HTML、缓存或项目文件。
@@ -28,6 +39,7 @@ NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-reading.cjs
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-android.cjs
 NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-transfers.cjs
+NODE_PATH="$deps/node_modules" CHROME=/usr/bin/google-chrome node tools/project-map/test-multi.cjs
 ```
 
 `test-transfers.cjs` 验证词典收藏请求与响应、同箱函数、字段、映射表、源码跳转和右键平移。运行 `python3 -B tests/test_project_map_clients.py > /tmp/dictionary-map.html` 可生成离线示例。

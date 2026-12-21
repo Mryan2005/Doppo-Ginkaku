@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static Python architecture maps. Run with -B from the installed skill."""
 import argparse
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
@@ -96,7 +97,7 @@ def render(data, live=False, *, github=None, view="3d"):
     page = page.replace("/*STYLE*/", styles)
     for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "API-VIEW", "API-REQUEST",
                 "INSPECTOR", "LOCATIONS", "CLASSES",
-                "FLOW", "READING", "IMPACT", "SEARCH", "TRANSFER-DETAILS", "TRANSFERS", "UI"):
+                "FLOW", "READING", "IMPACT", "SEARCH", "TRANSFER-DETAILS", "TRANSFERS", "PROJECTS", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"
         page = page.replace(f"/*{key}*/", asset(file))
     return page.replace("/*PROJECT_DATA*/", payload)
@@ -182,8 +183,11 @@ def make_server(snapshot, port=0, *, view="3d"):
     return httpd, f"http://127.0.0.1:{httpd.server_port}{token}"
 
 
-def default_output(project, *, direct=False):
+def default_output(project, *, direct=False, roots=None):
     directory = map_directory(project)
+    if roots and len(roots) > 1:
+        key = sha256(json.dumps([str(root) for root in roots]).encode()).hexdigest()
+        directory = directory.parent / ("multi-" + key)
     # A fast snapshot must not replace a map with hand-authored flows and explanations.
     return (directory / "direct" if direct else directory) / "project-map.html"
 
@@ -212,7 +216,8 @@ def export(snapshot, output, *, github=None, view="3d"):
 def main():
     cli = argparse.ArgumentParser(description=__doc__,
                                   epilog="Run without arguments to create an offline HTML map of the current directory.")
-    cli.add_argument("--project", type=Path, help="project root (defaults to the current directory for html)")
+    cli.add_argument("--project", type=Path, action="append",
+                     help="project root, repeat for a combined map (defaults to current directory for html)")
     cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
                      help="allow metadata lookup only for this exact public release; repeatable")
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
@@ -253,11 +258,17 @@ def main():
     if args.project is None:
         if args.command != "html":
             cli.error("--project is required for this command")
-        args.project = Path.cwd()
+        args.project = [Path.cwd()]
     if args.command == "read" and (args.id is not None or args.impact is not None) and args.kind:
         read.error("--kind filters a list, it cannot be used with --id or --impact")
     try:
-        root = args.project.expanduser().resolve()
+        roots = [p.expanduser().resolve() for p in args.project]
+        root = roots[0]
+        multi = len(roots) > 1
+        if multi and args.command not in ("html", "export", "serve", "scan", "read", "check", "business", "explain"):
+            cli.error(f"{args.command} requires a single --project")
+        if multi and args.github:
+            cli.error("a single --github revision cannot identify multiple projects")
         if args.command == "analyze":
             if args.notes is not None or args.pypi:
                 cli.error("analyze uses only local project evidence, without --notes or --pypi")
@@ -271,7 +282,11 @@ def main():
                 raise ValueError("project context changed; refresh source evidence before editing")
             index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
                                 measure=args.command == "quality")
-        snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
+        if multi:
+            from pm_multi import MultiSnapshot
+            snapshot = MultiSnapshot(roots, set(args.pypi), args.notes)
+        else:
+            snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
         if args.command in ("context", "quality"):
             if args.command == "quality":
                 if manifest(root, args.file)[0] != pin:
@@ -316,8 +331,8 @@ def main():
             if args.output:
                 output = args.output.expanduser().absolute()
             else:
-                output = default_output(root, direct=args.command == "html" and not args.notes).absolute()
-                if output.resolve().is_relative_to(root):
+                output = default_output(root, direct=args.command == "html" and not args.notes, roots=roots).absolute()
+                if any(output.resolve().is_relative_to(path) for path in roots):
                     raise ValueError("Codex storage is inside the project; choose an explicit --output PATH.html")
             export(snapshot, output, github=args.github, view=args.view)
             print(output)

@@ -27,11 +27,13 @@ def location(item, lines):
 
 def checked_site(raw, lines, known, nodes):
     row = record(raw, ("source", "target", "objectId", "file", "line", "kind"),
-                 ("fromFunction", "toFunction", "detail"))
+                 ("fromFunction", "toFunction", "detail", "flowId"))
     location(row, lines)
     if (row["objectId"] not in known or row["source"] not in nodes or row["target"] not in nodes
             or row["kind"] not in KINDS):
         raise ValueError("unknown object, node or transfer kind")
+    if "flowId" in row and nodes.get(row["flowId"]) != "flow":
+        raise ValueError("flowId must identify an existing business flow")
     a, b = row.setdefault("fromFunction", "").strip(), row.setdefault("toFunction", "").strip()
     if row["source"] == row["target"] and (not a or not b or a == b):
         raise ValueError("same-box transfer needs two distinct functions")
@@ -64,7 +66,7 @@ def add_transfers(data, notes):
     if not isinstance(schemas, list) or not isinstance(sites, list):
         raise ValueError("transferObjects and transfers must be arrays")
     known = {o["id"] for o in arch.get("transferObjects", [])}
-    nodes = {n["id"] for n in data["nodes"]}
+    nodes = {n["id"]: n["kind"] for n in data["nodes"]}
     objects = []
     for schema in schemas:
         obj = checked_schema(schema, arch["lines"], known)

@@ -67,7 +67,7 @@ const path=require("node:path");
     // Exercise the same viewer with a fork, join, cycle, and same-name types with different IDs.
     const payload=await find("#projectData").textContent();
     const report=JSON.parse(payload);
-    const types=["fork","loop","return","long"].map((id,i)=>({
+    const types=["fork","loop","return","long","storage"].map((id,i)=>({
       id,name:"DTO",file:"models.py",line:i+1,fields:[{name:id,type:"str"}]
     }));
     types[0].table="Favorites";
@@ -75,10 +75,15 @@ const path=require("node:path");
       objectId,source:"local:api",target:"local:api",fromFunction,toFunction,
       file:"api.py",line:i+1,kind:"argument",label:"传参",detail:"fixture"
     }));
+    const [request,save,write,read,result]=rows("storage",[
+      ["submit","service"],["service","save"],["save",""],["","findById"],["findById","service"]
+    ]);
     Object.assign(report.data,{transferObjects:types,transfers:[
       ...rows("fork",["AB","AC","BD","CD","DE","DE"]),...rows("loop",["AB","BC","CA"]),
       ...rows("return",["AB","BC","CB","BA"]),
-      ...rows("long",["AB",["B","createFavoriteWithLongName"],["createFavoriteWithLongName","D"],"DE","EF"])
+      ...rows("long",["AB",["B","createFavoriteWithLongName"],["createFavoriteWithLongName","D"],"DE","EF"]),
+      request,save,{...write,target:"table:favorites",kind:"write",label:"写入"},
+      {...read,source:"table:favorites",kind:"read",label:"读取"},result
     ]});
     await page.route(url+"/paths",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(report)),contentType:"text/html; charset=utf-8"}));
     await page.goto(url+"/paths");
@@ -102,9 +107,43 @@ const path=require("node:path");
     }
     await page.keyboard.press("Escape");
     await open('[data-node="table:favorites"]');
+    assert.deepEqual(await find(".tx-path").evaluateAll(list=>list.map(row=>
+      [...row.querySelectorAll("strong")].map(el=>el.textContent))),[
+      ["favorites","findById()","service()"],["service()","save()","favorites"],["submit()","service()"]
+    ]);
+    await find('[data-object="1"]').click();
     assert.deepEqual(await segments(),["ABD","ACD","DE"]);
     assert.equal(await find(".tx-schema span").innerText(),"Favorites");
+    // A legacy flow may expose only a component matching an exact API ID or file and line.
+    const legacy=JSON.parse(payload),api="api:api.py:6:POST";
+    const flow=(id,line,links)=>({
+      id:"flow:"+id,name:id,room:"收藏",layers:[1],kind:"flow",declarations:[],
+      evidence:[{file:"api.py",line,links,title:id,role:id,next:[]}]
+    });
+    legacy.data.nodes.push(flow("api",1,[api]),flow("line",7,[]),
+      flow("unrelated",3,["local:api"]),flow("explicit",1,[api]));
+    const dto=legacy.data.transfers.find(t=>t.source===api&&t.kind==="request");
+    legacy.data.transfers.push(
+      {...dto,source:"local:api",fromFunction:"unrelated",toFunction:"other",line:4},
+      {...dto,source:"local:api",fromFunction:"importItems",toFunction:"submit",flowId:"flow:explicit"});
+    await page.route(url+"/flows",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(legacy)),contentType:"text/html; charset=utf-8"}));
+    await page.goto(url+"/flows");
+    for(const id of ["api","line"]){
+      await open(`[data-node="flow:${id}"]`);
+      assert.deepEqual(await trace(),chain);
+      assert.match(await find(".tx-related").innerText(),id==="api"?/API.*关联/:/源码位置.*关联/);
+      assert.equal(await find("[data-flow],.tx-origin").count(),0);
+      await page.keyboard.press("Escape");
+    }
+    await open('[data-node="flow:unrelated"]');
+    assert.match(await find(".tx-empty").innerText(),/暂无可核实/);
+    await page.keyboard.press("Escape");
+    await open(`[data-node="${api}"]`);
+    assert.deepEqual(await trace(),chain);
+    await find('[data-flow="1"]').click();
+    assert.match(await find(".tx-related").innerText(),/POST .*关联/);
+    assert.deepEqual(await trace(),["importItems()","submit()"]);
     assert.deepEqual(errors,[]);
-    console.log("2D, 3D, pan, table, DTO chain, fields, reverse response, source jump and empty state passed.");
+    console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence and empty state passed.");
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

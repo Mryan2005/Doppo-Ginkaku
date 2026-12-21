@@ -536,7 +536,8 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .tx-pager button{padding:4px;border-radius:6px;border:1px solid #d8e1ee;background:white}
 .tx-pager button:hover{background:#e4edff}
 .tx-pager svg{width:14px;height:14px}
-.tx-empty{padding:24px 28px;color:var(--dim);font-size:13px}
+.tx-empty,.tx-related{padding:24px 28px;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+.tx-related{padding-block:9px;border-bottom:1px solid var(--line)}
 .tx-evidence{padding:16px 28px 22px}
 .tx-evidence>.row{gap:14px}
 .tx-direction{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:620;overflow-wrap:anywhere;margin-top:8px}
@@ -568,6 +569,7 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .tx-point{display:flex;flex:1 0 154px;min-width:0;max-width:190px;min-height:124px;align-items:flex-start;flex-direction:column;background:white;border:1px solid #c8d9f1;box-shadow:0 3px 9px #1736680c;border-radius:12px;padding:14px;gap:5px}
 .tx-point:hover{border-color:#6b9fff;box-shadow:0 0 0 2px #d3e4ff;background:white}
 .tx-point>span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tone);margin-bottom:4px}
+.tx-floor{padding:3px 5px;border-radius:5px;color:#294b81;background:#eaf1fd;font:650 12px/1.25 ui-monospace,monospace}
 .tx-point>strong,.tx-point>small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .tx-point>strong{font-weight:650;line-height:1.4;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .tx-path:has(>:nth-child(11)) .tx-point{flex-basis:142px;padding:12px;font-size:13px}
@@ -581,3 +583,9 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .tx-arrow[aria-pressed=true]{color:#135ae0}
 .tx-arrow[aria-pressed=true] span{background:#2160d9;color:white}
 .tx-arrow[aria-pressed=true] svg{stroke-width:2.7}
+@media(max-width:620px){
+  .tx-picker,.tx-board,.tx-evidence,.tx-schema,.tx-related,.tx-empty,.tx-header{padding-inline:14px}
+  .tx-bottom{grid-template-columns:minmax(0,1fr)}
+  .tx-schema{border-right:none;border-bottom:1px solid var(--line)}
+  .tx-label{flex-wrap:wrap}
+}

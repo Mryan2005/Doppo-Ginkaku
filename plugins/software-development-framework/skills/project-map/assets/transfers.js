@@ -1,51 +1,100 @@
-/* Follow a single object type across API and function boundaries, independently of dependencies. */
+/* Keep transfers separate from dependencies. A method may handle the same type in multiple flows. */
+function transferIndex(data,nodes){
+  const adjacency=new Map(),entries=new Map(),objects=new Map();
+  const owners=new Map(),tables=new Map(),flows=new Map(),byApi=new Map(),byLine=new Map();
+  const position=s=>JSON.stringify([s.file,s.line]);
+  function add(map,key,value){
+    if(!map.has(key))map.set(key,[]);
+    map.get(key).push(value);
+  }
+  // Register direct endpoints first. Related boxes can expose existing paths, never add edges.
+  function register(id,stream,reason="",edge){
+    if(!entries.has(id))entries.set(id,new Map());
+    const options=entries.get(id);
+    if(!options.has(stream))options.set(stream,{stream,reason,matches:new Set()});
+    const choice=options.get(stream);
+    if(edge&&(!reason||choice.reason))choice.matches.add(edge);
+  }
+  for(const n of nodes.values()){
+    if(n.kind==="local")for(const file of n.files||[])owners.set(file,n.id);
+    if(n.kind==="table")tables.set(n.name.toLowerCase(),n.id);
+  }
+  for(const obj of data.transferObjects||[])objects.set(obj.id,{...obj,streams:new Map()});
+  for(const site of data.transfers||[]){
+    const obj=objects.get(site.objectId),flow=nodes.get(site.flowId);
+    if(!obj||!nodes.has(site.source)||!nodes.has(site.target))continue;
+    if(site.flowId!==undefined&&flow?.kind!=="flow")continue;
+    if(!obj.streams.has(site.flowId)){
+      const stream={obj,flow,points:new Map()};
+      obj.streams.set(site.flowId,stream);
+      if(flow)add(flows,flow.id,stream);
+    }
+    const stream=obj.streams.get(site.flowId);
+    function point(id,fn){
+      const key=JSON.stringify([id,fn||""]);
+      if(!stream.points.has(key))stream.points.set(key,{node:nodes.get(id),fn,links:[new Map(),new Map()]});
+      return stream.points.get(key);
+    }
+    const from=point(site.source,site.fromFunction),to=point(site.target,site.toFunction);
+    if(!from.links[1].has(to)){
+      const edge={from,to,items:[]};
+      from.links[1].set(to,edge);to.links[0].set(from,edge);
+    }
+    const edge=from.links[1].get(to);
+    edge.items.push(site);
+    for(const id of new Set([site.source,site.target])){
+      add(adjacency,id,site);
+      register(id,stream,"",edge);
+      if(!flow&&nodes.get(id).kind==="api")add(byApi,id,{stream,edge});
+    }
+    if(!flow)add(byLine,position(site),{stream,edge});
+  }
+  for(const n of nodes.values()){
+    if(n.kind!=="flow")continue;
+    const apis=new Set();
+    for(const step of n.evidence||[]){
+      for(const id of step.links||[])if(nodes.get(id)?.kind==="api")apis.add(id);
+      for(const {stream,edge} of byLine.get(position(step))||[])register(n.id,stream,"步骤源码位置",edge);
+    }
+    for(const id of apis){
+      for(const {stream,edge} of byApi.get(id)||[])register(n.id,stream,"步骤中的 API",edge);
+    }
+    for(const stream of flows.get(n.id)||[]){
+      register(n.id,stream,"业务标注");
+      for(const id of apis)register(id,stream,"业务流程");
+    }
+  }
+  for(const obj of objects.values()){
+    const owner=owners.get(obj.file),table=tables.get(obj.table?.toLowerCase());
+    for(const stream of obj.streams.values()){
+      if(owner)register(owner,stream,"对象定义");
+      if(table)register(table,stream,"映射表");
+    }
+  }
+  function choices(id){
+    const groups=new Map();
+    const options=[...(entries.get(id)?.values()||[])];
+    options.sort((a,b)=>Number(!!a.reason)-Number(!!b.reason));
+    for(const choice of options)add(groups,choice.stream.obj,choice);
+    return [...groups].map(([obj,choices])=>({obj,choices}));
+  }
+  return {choices,sites:id=>adjacency.get(id)||[]};
+}
+
 function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   const menu=document.getElementById("node-menu"),dialog=document.getElementById("transfer-dialog");
   const stage=document.getElementById("stage"),tip=document.getElementById("tip");
-  const pageSize=3, adjacency=new Map(), objects=new Map(), related=new Map();
-  let nodes,kinds,origin,anchor,gesture,lanes,page,active,siteIndex,schema,graph;
-  const endpoint=(id,fn)=>JSON.stringify([id,fn||""]);
+  const pageSize=3;
+  let nodes,kinds,lookup,origin,anchor,gesture,lanes,page,active,siteIndex,schema,graph,group,choice;
   const title=p=>p.fn?p.fn+"()":p.node.name;
+  const floor=n=>"L"+(4-n.layers[0]);
 
   function index(data,byId){
     close();
     nodes=byId;kinds=data.kinds;
-    adjacency.clear();objects.clear();related.clear();
-    const owners=new Map(),tables=new Map();
-    for(const n of nodes.values()){
-      if(n.kind==="local")for(const file of n.files||[])owners.set(file,n.id);
-      if(n.kind==="table")tables.set(n.name.toLowerCase(),n.id);
-    }
-    for(const obj of data.transferObjects||[]){
-      objects.set(obj.id,{...obj,points:new Map()});
-      for(const id of [owners.get(obj.file),tables.get(obj.table?.toLowerCase())]){
-        if(!id)continue;
-        if(!related.has(id))related.set(id,new Set());
-        related.get(id).add(obj.id);
-      }
-    }
-    for(const site of data.transfers||[]){
-      const obj=objects.get(site.objectId);
-      if(!obj||!nodes.has(site.source)||!nodes.has(site.target))continue;
-      const ends=[[site.source,site.fromFunction],[site.target,site.toFunction]];
-      const points=ends.map(([id,fn])=>{
-        const key=endpoint(id,fn);
-        if(!obj.points.has(key))obj.points.set(key,{node:nodes.get(id),fn,links:[new Map(),new Map()]});
-        return obj.points.get(key);
-      });
-      const [from,to]=points;
-      if(!from.links[1].has(to)){
-        const edge={from,to,items:[]};
-        from.links[1].set(to,edge);to.links[0].set(from,edge);
-      }
-      from.links[1].get(to).items.push(site);
-      for(const id of new Set([site.source,site.target])){
-        if(!adjacency.has(id))adjacency.set(id,[]);
-        adjacency.get(id).push(site);
-      }
-    }
+    lookup=transferIndex(data,nodes);
   }
-  const sites=id=>adjacency.get(id)||[];
+  const sites=id=>lookup.sites(id);
   function dismiss(restore=false){
     if(menu.hidden)return;
     menu.hidden=true;
@@ -60,7 +109,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     if(!nodes.has(id))return;
     closePop();tip.hidden=true;
     origin=id;anchor=target;
-    menu.innerHTML=`<strong>${esc(nodes.get(id).name)}</strong>
+    menu.innerHTML=`<strong>${floor(nodes.get(id))} · ${esc(nodes.get(id).name)}</strong>
       <button role="menuitem" data-action="transfer">${icon("transfer")}数据传输</button>
       <button role="menuitem" data-action="detail">${icon("info")}查看详情</button>`;
     menu.hidden=false;
@@ -116,23 +165,21 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     }
   });
 
-  function choices(id){
-    const ids=new Set(sites(id).map(s=>s.objectId));
-    for(const key of related.get(id)||[])if(objects.get(key).points.size)ids.add(key);
-    return [...ids].map(key=>objects.get(key));
-  }
-  // Split at forks and joins. Keep a same-type round trip as separate forward and return paths.
-  function paths(obj){
-    const points=[...obj.points.values()];
-    const connected=new Set(points.filter(p=>p.node.id===origin));
-    if(!connected.size)return routes(points); // A class declaration or table mapping.
+  // Start with the selected box or exact evidence. Do not pull in disconnected uses of the type.
+  function paths({stream,matches}){
+    if(!matches.size)return routes([...stream.points.values()]);
+    const connected=new Set();
+    for(const edge of matches)connected.add(edge.from);
     for(const p of connected){
       for(const links of p.links)for(const peer of links.keys())connected.add(peer);
     }
     return routes([...connected]);
   }
+  // Split at forks and joins. Keep a same-type round trip as separate forward and return paths.
   function routes(points){
     const continuation=(p,other,side)=>{
+      // A write and a separate read of the same table do not establish an execution order.
+      if(p.node.kind==="table")return null;
       const links=p.links[side];
       if(links.size-Number(links.has(other))!==1)return null;
       for(const [peer,edge] of links)if(peer!==other)return edge;
@@ -157,9 +204,10 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     for(const p of points)for(const edge of p.links[1].values())trace(edge);
     return rows;
   }
-  function choose(obj){
-    schema=obj;lanes=paths(obj);page=0;
-    const atOrigin=edge=>[edge.from,edge.to].some(p=>p.node.id===origin);
+  function choose(selected,index=0){
+    group=selected;choice=group.choices[index];schema=group.obj;
+    lanes=paths(choice);page=0;
+    const atOrigin=edge=>choice.matches.has(edge);
     const first=lanes.findIndex(row=>row.some(atOrigin));
     if(first>0)lanes.unshift(...lanes.splice(first,1));
     active=lanes[0].find(atOrigin)||lanes[0][0];siteIndex=0;
@@ -167,10 +215,11 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   }
   function open(id){
     if(!nodes.has(id))return;
-    origin=id;graph=choices(id);
+    origin=id;graph=lookup.choices(id);
+    const n=nodes.get(id);
     if(graph.length)choose(graph[0]);
-    else dialog.innerHTML=header()+`<div class="tx-empty"><strong>${esc(nodes.get(id).name)}</strong> 暂无可核实的对象传输。
-      需要带字段的对象定义和具体传递位置。仅有导入、普通参数或表关系时不会绘制路径。</div>`;
+    else dialog.innerHTML=header()+`<div class="tx-empty"><strong>${floor(n)} · ${esc(n.name)}</strong> 暂无可核实的对象传输。
+      ${esc(n.transferHint||"需要带字段的对象定义和具体传递位置。仅有导入、普通参数或表关系时不会绘制路径。")}</div>`;
     dialog.showModal();
   }
   function header(){
@@ -180,19 +229,26 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
   }
   function chooser(){
     const names=new Set(),duplicates=new Set();
-    for(const o of graph){if(names.has(o.name))duplicates.add(o.name);names.add(o.name)}
-    const opts=graph.map((o,i)=>`<button data-object="${i}" aria-pressed="${o===schema}" title="${esc(o.file)}:${o.line}">
+    for(const {obj:o} of graph){if(names.has(o.name))duplicates.add(o.name);names.add(o.name)}
+    const opts=graph.map(({obj:o},i)=>`<button data-object="${i}" aria-pressed="${o===schema}" title="${esc(o.file)}:${o.line}">
       ${esc(o.name)}${duplicates.has(o.name)?` · ${esc(o.file)}:${o.line}`:""}</button>`);
-    return `<div class="tx-picker row"><b>传输对象 · ${graph.length}</b><div class="tx-choices row">${opts.join("")}</div></div>`;
+    const showFlows=group.choices.some(c=>c.stream.flow);
+    const flows=showFlows?group.choices.map((c,i)=>`<button data-flow="${i}" aria-pressed="${c===choice}">
+      ${c.stream.flow?esc(c.stream.flow.name):"未标注业务"}</button>`):[];
+    const source=nodes.get(origin);
+    return `<div class="tx-picker row"><b>传输对象 · ${graph.length}</b><div class="tx-choices row">${opts.join("")}</div></div>
+      ${showFlows?`<div class="tx-picker row"><b>业务流程 · ${flows.length}</b><div class="tx-choices row">${flows.join("")}</div></div>`:""}
+      ${choice.reason?`<div class="tx-related">${floor(source)} · ${esc(source.name)} 通过${choice.reason}关联，箭头仅表示已核实的传递。</div>`:""}`;
   }
   function card(p){
     const n=p.node,client=n.room==="前端调用";
     const role=client?"前端":p.fn?"处理函数":kinds[n.kind];
     const glyph=client?"interface":({table:"database",api:"interface",flow:"flow"})[n.kind]||"cube";
-    const name=esc(title(p)).replaceAll("/","<wbr>/");
+    const name=esc(title(p)).replaceAll("/","<wbr>/").replaceAll(".",".<wbr>")
+      .replace(/([a-z0-9])([A-Z])/g,"$1<wbr>$2");
     return `<button class="tx-point ${origin===n.id?"tx-origin":""}" data-locate="${esc(n.id)}"
       title="${esc(title(p))} · 在地图中定位 ${esc(n.name)}" style="--tone:${tones[n.kind]}">
-      <span>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
+      <span><b class="tx-floor">${floor(n)}</b>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
       <small>${esc(p.fn?n.name:n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
   }
   function lane(edges,i){
@@ -238,7 +294,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
         ${pager("paths",page,Math.ceil(lanes.length/pageSize))}</div>
       <div class="tx-lanes">${visible.map(lane).join("")}</div>
       </div><div class="tx-panel">${evidence()}</div>`;
-    for(const selector of ['[data-object][aria-pressed="true"]','.tx-arrow[aria-pressed="true"]']){
+    for(const selector of ['[data-object][aria-pressed="true"]','[data-flow][aria-pressed="true"]','.tx-arrow[aria-pressed="true"]']){
       const el=dialog.querySelector(selector);
       if(el)el.parentElement.scrollLeft=el.offsetLeft-el.parentElement.clientWidth/2+el.offsetWidth/2;
     }
@@ -264,6 +320,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
       dialog.querySelector(".tx-panel").innerHTML=evidence();return;
     }
     if("object" in d)choose(graph[d.object]);
+    if("flow" in d)choose(group,d.flow);
     if(d.turn==="paths"){
       page+=Number(d.by);active=lanes[page*pageSize][0];siteIndex=0;draw();
     }
@@ -271,7 +328,7 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
       siteIndex+=Number(d.by);dialog.querySelector(".tx-panel").innerHTML=evidence();
     }
     const next="turn" in d?dialog.querySelector(`[data-turn="${d.turn}"][data-by="${d.by}"]:enabled`):
-      dialog.querySelector('[data-object][aria-pressed="true"]');
+      dialog.querySelector(`[data-${"flow" in d?"flow":"object"}][aria-pressed="true"]`);
     (next||dialog.querySelector('.tx-arrow[aria-pressed="true"]')).focus({preventScroll:true});
   });
   return {index,sites,open,dismiss,close};

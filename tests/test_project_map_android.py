@@ -8,7 +8,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-fr
 sys.path.insert(0, str(SCRIPTS))
 
 import pm_android
-from project_map import graph, render
+from project_map import annotate, graph, render, report_data
 
 
 def fixture():
@@ -39,7 +39,47 @@ def fixture():
     return data
 
 
+def transfer_fixture():
+    data = fixture()
+    data["architecture"]["lines"] = {"MainActivity.java": 10, "Store.kt": 10}
+    data["nodes"][2]["transferHint"] = "界面文字 <b>没有对象传递</b>"
+    obj = dict(id="model:item", name="Item", file="Store.kt", line=1,
+               fields=[dict(name="id", type="Long")])
+    business, transfers = [], []
+    for i, name in enumerate(("添加收藏", "导入收藏")):
+        flow = f"flow:{i}"
+        step = dict(text=name, file="MainActivity.java", line=i+2, links=["local:Store"])
+        business.append(dict(name=name, room="收藏", summary=name, steps=[step]))
+        # The second flow shares Store.save and the table but has no direct flow endpoint.
+        source = "local:MainActivity"
+        caller = ("MainActivity.add", "MainActivity.importItems")[i]
+        if i == 0:
+            transfers.append(dict(flowId=flow, objectId=obj["id"], kind="request", source=source,
+                                  fromFunction=caller, target=flow, file=step["file"], line=step["line"]))
+            source, caller = flow, ""
+        transfers.extend([
+            dict(flowId=flow, objectId=obj["id"], kind="argument", source=source, fromFunction=caller,
+                 target="local:Store", toFunction="Store.save", file=step["file"], line=i+4),
+            dict(flowId=flow, objectId=obj["id"], kind="write", source="local:Store",
+                 fromFunction="Store.save", target="table:items", file="Store.kt", line=i+6),
+        ])
+    annotate(data, dict(architecture=data["architecture"]["stamp"], business=business,
+                        transferObjects=[obj], transfers=transfers))
+    return data
+
+
 class AndroidTests(unittest.TestCase):
+    def test_transfer_flow_must_resolve_to_a_business_node(self):
+        data = transfer_fixture()
+        pm_android.validate(data)
+        sites = report_data(data)["transfers"]
+        self.assertEqual([s["flowId"] for s in sites], ["flow:0"] * 3 + ["flow:1"] * 2)
+        raw = {key: value for key, value in sites[-1].items() if key != "label"}
+        for invalid in ("local:Store", "flow:missing", "", None, 0):
+            with self.subTest(flow=invalid), self.assertRaisesRegex(ValueError, "flowId"):
+                annotate(data, dict(architecture=data["architecture"]["stamp"],
+                                    transfers=[dict(raw, flowId=invalid)]))
+
     def test_embed_static_resources_and_keep_code_as_evidence(self):
         data = fixture()
         page = render(data, view="2d")
@@ -87,4 +127,4 @@ class AndroidTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    print(render(fixture(), view="2d"))
+    print(render(transfer_fixture(), view="2d"))

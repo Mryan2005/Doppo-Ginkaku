@@ -9,6 +9,24 @@ KINDS = {"local": "项目代码", "source": "项目资源", "stdlib": "标准库
 IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})")
 
 
+def validate_flow(key, steps, lines, nodes):
+    # Reuse the existing branch and reachability checks on normalized steps.
+    if any("next" not in step or not isinstance(step.get("file"), str) for step in steps):
+        raise ValueError(f"{key}: each step needs source and explicit transitions")
+    raw_steps = []
+    for step in steps:
+        if not step["file"] or type(step.get("line")) is not int or not step.get("title"):
+            raise ValueError(f"{key}: each step needs a title and source location")
+        if any(target not in nodes for target in step.get("links", [])):
+            raise ValueError(f"{key}: unresolved flow reference")
+        raw = dict(step, text=step.get("role"))
+        # chart_steps normalizes an omitted outcome to None, including intermediate steps.
+        if raw.get("outcome") is None:
+            raw.pop("outcome", None)
+        raw_steps.append(raw)
+    chart_steps(raw_steps, lines)
+
+
 def validate(data):
     android = data["android"]
     maps, screens = android["maps"], android["screens"]
@@ -23,17 +41,7 @@ def validate(data):
         if (layers == [1]) != (kind == "flow"):
             raise ValueError(f"{key}: L3 is reserved for flows")
         if kind == "flow":
-            steps = node.get("evidence", [])
-            # Reuse the existing branch and reachability checks on normalized steps.
-            if any("next" not in step or not isinstance(step.get("file"), str) for step in steps):
-                raise ValueError(f"{key}: each step needs source and explicit transitions")
-            lines = data["architecture"].get("lines", {})
-            for step in steps:
-                if not step["file"] or type(step.get("line")) is not int or not step.get("title"):
-                    raise ValueError(f"{key}: each step needs a title and source location")
-                if any(target not in nodes for target in step.get("links", [])):
-                    raise ValueError(f"{key}: unresolved flow reference")
-            chart_steps([dict(step, text=step.get("role")) for step in steps], lines)
+            validate_flow(key, node.get("evidence", []), data["architecture"].get("lines", {}), nodes)
         if layers == [2]:
             code = kind == "source" and any(f.endswith((".java", ".kt")) for f in node["files"])
             if kind not in ("source", "table") or code or node.get("classes"):

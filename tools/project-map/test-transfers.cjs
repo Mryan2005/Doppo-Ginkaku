@@ -31,10 +31,16 @@ const path=require("node:path");
     const debug=find("#api-dialog"),dialog=find("#transfer-dialog");
     const inDebug=find("#api-dialog [data-transfers]");
     const chosen=()=>find("#plan [data-node][aria-pressed=true]").getAttribute("data-node");
-    const selectedApi=async(id,site,neighbors)=>{
+    const detail=find(".tx-node-title strong");
+    const ports=()=>find(".tx-ports>div").evaluateAll(rows=>rows.map(row=>[...row.children].map(el=>el.textContent)));
+    const selectedPoint=async(id,site,neighbors)=>{
       assert.ok(await dialog.isVisible());
       assert.equal(await find(".tx-point.tx-origin").getAttribute("data-locate"),id);
       assert.equal(await find(".tx-point[aria-pressed=true]").getAttribute("data-locate"),id);
+      assert.equal(await detail.textContent(),await find(".tx-origin strong").textContent());
+      assert.equal(await find(".tx-node-floor").textContent(),await find(".tx-origin .tx-floor").textContent());
+      assert.equal(await find(".tx-ports>div").count(),neighbors);
+      assert.ok(await find(".tx-locate").isVisible());
       assert.equal(await find(".tx-locate").getAttribute("data-locate"),id);
       assert.equal(await find(".tx-arrow.tx-adjacent").count(),neighbors);
       assert.equal(await find(".tx-arrow.tx-adjacent[aria-pressed=true]").count(),1);
@@ -44,10 +50,31 @@ const path=require("node:path");
     await find(box).click();
     await find("#details .api-actions #debug + [data-transfers]").click();
     assert.deepEqual(await trace(),chain);
-    await selectedApi(api,"client.ts:3",2);
+    await selectedPoint(api,"client.ts:3",2);
+    assert.match(await find(".tx-node-title small").innerText(),/处理函数 submit\(\)/);
     await find('.tx-arrow[data-edge="3"]').click();
+    assert.equal(await find(".tx-node,.tx-origin,.tx-adjacent,.tx-locate[data-locate]").count(),0);
+    assert.ok(await find(".tx-locate").isHidden());
+    await find(".tx-point").first().press("Space");
+    await selectedPoint("local:client.ts","client.ts:3",1);
+    assert.deepEqual(await ports(),[["传出",chain[1],"前端请求"]]);
+    assert.match(await find(".tx-node-title small").innerText(),/client\.ts.*前端调用/);
+    // Two different functions in the same module must not share a selection.
+    await find(".tx-point strong").nth(2).click();
+    await selectedPoint("local:api","api.py:7",2);
+    assert.equal(await detail.textContent(),chain[2]);
+    assert.equal(await find(".tx-signature").innerText(),"submit(dto: FavoriteDTO) -> Favorite");
+    await find(".tx-point").nth(3).press("Enter");
+    await selectedPoint("local:api","api.py:8",2);
+    assert.equal(await detail.textContent(),chain[3]);
+    assert.equal(await find(".tx-node p").count(),0);
+    assert.deepEqual(await ports(),[["传入",chain[2],"传参"],["传出",chain[4],"传参"]]);
+    await find('.tx-arrow[data-edge="3"]').click();
+    await selectedPoint("local:api","api.py:13",2);
+    assert.deepEqual(await trace(),chain);
+    assert.equal(await chosen(),api);
     await find(card).click();
-    await selectedApi(api,"api.py:7",2);
+    await selectedPoint(api,"api.py:7",2);
     assert.equal(await find(".tx-direction b").innerText(),"请求");
     await page.keyboard.press("Escape");
     assert.equal(await chosen(),api);
@@ -65,11 +92,11 @@ const path=require("node:path");
     await inDebug.click();
     assert.ok(await debug.isVisible());
     assert.deepEqual(await trace(),chain);
-    await selectedApi(api,"client.ts:3",2);
+    await selectedPoint(api,"client.ts:3",2);
     await find('[data-object="1"]').click();
     await find(".tx-arrow").first().click();
     await find(card).press("Enter");
-    await selectedApi(api,"api.py:8",2);
+    await selectedPoint(api,"api.py:8",2);
     assert.equal(await find(".tx-direction b").innerText(),"响应");
     assert.deepEqual(await trace(),chain.slice().reverse());
     await page.keyboard.press("Escape");
@@ -105,6 +132,9 @@ const path=require("node:path");
     assert.deepEqual(await trace(),chain.slice().reverse());
     assert.equal(await find(".tx-schema span").innerText(),"favorites");
     await find(".tx-point").first().click();
+    await selectedPoint("local:service","api.py:13",1);
+    assert.deepEqual(await ports(),[["传出",chain[3],"返回"]]);
+    await find(".tx-locate").click();
     assert.equal(await find("#details h1").innerText(),"service");
     await find("#table").click();
     await open('#list [data-pick="table:favorites"]');
@@ -135,12 +165,21 @@ const path=require("node:path");
       id,name:"DTO",file:"models.py",line:i+1,fields:[{name:id,type:"str"}]
     }));
     types[0].table="Favorites";
+    const module=report.data.nodes.find(n=>n.id==="local:api");
+    module.summary="模块说明 <b>原文</b>";
+    module.functions.push({...module.functions[0],id:"second-submit"});
+    module.classes=[{id:"Store",name:"Store",file:"api.py",line:1,bases:[],attributes:[],methods:[
+      {id:"save",name:"save",line:2,signature:"save(value: <DTO>)",purpose:"写入收藏",uses:[]}
+    ]}];
+    Object.assign(report.data.nodes.find(n=>n.id==="table:favorites"),{
+      ai:{what:"收藏记录"},columns:[{name:"id"},{name:"owner"}]
+    });
     const rows=(objectId,pairs)=>pairs.map(([fromFunction,toFunction],i)=>({
       objectId,source:"local:api",target:"local:api",fromFunction,toFunction,
       file:"api.py",line:i+1,kind:"argument",label:"传参",detail:"fixture"
     }));
     const [request,save,write,read,result]=rows("storage",[
-      ["submit","service"],["service","save"],["save",""],["","findById"],["findById","service"]
+      ["submit","service"],["service","Store.save"],["Store.save",""],["","findById"],["findById","service"]
     ]);
     Object.assign(report.data,{transferObjects:types,transfers:[
       ...rows("fork",["AB","AC","BD","CD","DE","DE"]),...rows("loop",["AB","BC","CA"]),
@@ -155,12 +194,25 @@ const path=require("node:path");
     const segments=()=>find(".tx-path").evaluateAll(list=>list.map(row=>
       [...row.querySelectorAll("strong")].map(el=>el.innerText[0]).join("")));
     assert.deepEqual(await segments(),["ABD","ACD","DE"]);
+    await find(".tx-path").nth(1).locator(".tx-point").last().click();
+    await selectedPoint("local:api","api.py:4",1);
+    assert.deepEqual(await ports(),[["传入","C()","传参"]]);
+    assert.equal(await find(".tx-node p").innerText(),"所属模块 · 模块说明 <b>原文</b>");
+    assert.equal(await find(".tx-node p b").count(),0);
+    await find(".tx-path").last().locator(".tx-point").first().click();
+    await selectedPoint("local:api","api.py:5",1);
+    assert.deepEqual(await ports(),[["传出","E()","传参"]]);
     await find(".tx-arrow").last().click();
     await find('[aria-label="下一条依据"]').click();
-    assert.equal(await find(".tx-site").innerText(),"api.py:6");
+    await selectedPoint("local:api","api.py:6",1);
     await find('[data-object="1"]').click();
     assert.deepEqual(await segments(),["ABCA"]);
     assert.equal(await find(".tx-fields code").first().innerText(),"loop");
+    await selectedPoint("local:api","api.py:1",1);
+    assert.deepEqual(await ports(),[["传出","B()","传参"]]);
+    await find(".tx-point").last().click();
+    await selectedPoint("local:api","api.py:3",1);
+    assert.deepEqual(await ports(),[["传入","C()","传参"]]);
     await find('[data-object="2"]').click();
     assert.deepEqual(await segments(),["ABC","CBA"]);
     await page.setViewportSize({width:1280,height:800});
@@ -173,11 +225,34 @@ const path=require("node:path");
     await open('[data-node="table:favorites"]');
     assert.deepEqual(await find(".tx-path").evaluateAll(list=>list.map(row=>
       [...row.querySelectorAll("strong")].map(el=>el.textContent))),[
-      ["favorites","findById()","service()"],["service()","save()","favorites"],["submit()","service()"]
+      ["favorites","findById()","service()"],["service()","Store.save()","favorites"],["submit()","service()"]
     ]);
+    await selectedPoint("table:favorites","api.py:4",1);
+    assert.deepEqual(await ports(),[["传出","findById()","读取"]]);
+    await find(".tx-path").nth(1).locator(".tx-point").last().click();
+    await selectedPoint("table:favorites","api.py:3",1);
+    assert.equal(await find(".tx-node p").innerText(),"收藏记录");
+    assert.match(await find(".tx-node-title small").innerText(),/2 列/);
+    assert.deepEqual(await ports(),[["传入","Store.save()","写入"]]);
+    await find(".tx-path").nth(1).locator(".tx-point").nth(1).click();
+    assert.equal(await find(".tx-signature").innerText(),"save(value: <DTO>)");
+    assert.equal(await find(".tx-node p").innerText(),"写入收藏");
+    await find(".tx-path").last().locator(".tx-point").first().click();
+    assert.equal(await detail.textContent(),"submit()");
+    assert.equal(await find(".tx-signature").count(),0); // Ambiguous symbol, no guessed signature.
     await find('[data-object="1"]').click();
     assert.deepEqual(await segments(),["ABD","ACD","DE"]);
     assert.equal(await find(".tx-schema span").innerText(),"Favorites");
+    assert.equal(await find(".tx-origin,.tx-node").count(),0);
+    assert.ok(await find(".tx-locate").isHidden());
+    await page.setViewportSize({width:375,height:500});
+    await find(".tx-point").first().click();
+    assert.ok(await dialog.evaluate(e=>{
+      const node=e.querySelector(".tx-node").getBoundingClientRect();
+      return e.scrollWidth<=e.clientWidth&&node.top>=e.querySelector(".tx-header").getBoundingClientRect().bottom-1
+        &&node.bottom<=e.getBoundingClientRect().bottom+1;
+    }));
+    await page.setViewportSize({width:1280,height:800});
     // A legacy flow may expose only a component matching an exact API ID or file and line.
     const legacy=JSON.parse(payload);
     const flow=(id,line,links)=>({
@@ -185,11 +260,13 @@ const path=require("node:path");
       evidence:[{file:"api.py",line,links,title:id,role:id,next:[]}]
     });
     legacy.data.nodes.push(flow("api",1,[api]),flow("line",7,[]),
-      flow("unrelated",3,["local:api"]),flow("explicit",1,[api]));
+      flow("unrelated",3,["local:api"]),flow("explicit",1,[api]),
+      {...flow("actual",1,[]),summary:"核对收藏内容"});
     const dto=legacy.data.transfers.find(t=>t.source===api&&t.kind==="request");
     legacy.data.transfers.push(
       {...dto,source:"local:api",fromFunction:"unrelated",toFunction:"other",line:4},
-      {...dto,source:"local:api",fromFunction:"importItems",toFunction:"submit",flowId:"flow:explicit"});
+      {...dto,source:"local:api",fromFunction:"importItems",toFunction:"submit",flowId:"flow:explicit"},
+      {...dto,source:"flow:actual",flowId:"flow:actual"});
     await page.route(url+"/flows",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(legacy)),contentType:"text/html; charset=utf-8"}));
     await page.goto(url+"/flows");
     for(const id of ["api","line"]){
@@ -199,7 +276,7 @@ const path=require("node:path");
       assert.equal(await find("[data-flow],.tx-origin").count(),0);
       assert.ok(await find(".tx-locate").isHidden());
       await find(card).click();
-      await selectedApi(api,"api.py:7",2);
+      await selectedPoint(api,"api.py:7",2);
       assert.deepEqual(await trace(),chain);
       assert.ok(await find(".tx-related").isVisible());
       await page.keyboard.press("Escape");
@@ -207,12 +284,20 @@ const path=require("node:path");
     await open('[data-node="flow:unrelated"]');
     assert.match(await find(".tx-empty").innerText(),/暂无可核实/);
     await page.keyboard.press("Escape");
+    await open('[data-node="flow:actual"]');
+    await find(".tx-point").last().click();
+    await find(".tx-point").first().press("Enter");
+    await selectedPoint("flow:actual","api.py:7",1);
+    assert.equal(await find(".tx-node-floor").innerText(),"L3");
+    assert.equal(await find(".tx-node p").innerText(),"核对收藏内容");
+    await page.keyboard.press("Escape");
     await open(box);
     assert.deepEqual(await trace(),chain);
     await find('[data-flow="1"]').click();
     assert.match(await find(".tx-related").innerText(),/POST .*关联/);
     assert.deepEqual(await trace(),["importItems()","submit()"]);
     assert.ok(await find(".tx-locate").isHidden());
+    assert.equal(await find(".tx-origin,.tx-node").count(),0);
 
     // Two occurrences of one API and a different endpoint share the second page of a named flow.
     const multi=JSON.parse(payload),peer="api:api.py:10:POST",flowId="flow:review",empty="api:api.py:12:ANY";
@@ -237,12 +322,15 @@ const path=require("node:path");
     await inDebug.click();
     await find('[data-object="1"]').click();
     await find('[data-flow="1"]').click();
+    await find(".tx-point").first().click();
+    assert.equal(await detail.textContent(),"reply1()");
     await find('[aria-label="下一页"]').click();
+    await selectedPoint(api,"api.py:4",1);
     assert.equal(await find(card).count(),2);
     await find(card).first().click();
-    await selectedApi(api,"api.py:4",1);
+    await selectedPoint(api,"api.py:4",1);
     await find(card).last().click();
-    await selectedApi(api,"api.py:7",1);
+    await selectedPoint(api,"api.py:7",1);
     const lane=find(".tx-path").last();
     assert.equal(await lane.locator(".tx-origin").count(),1);
     await page.setViewportSize({width:760,height:940});
@@ -251,8 +339,12 @@ const path=require("node:path");
     await fields.evaluate(e=>{e.scrollTop=24});
     const offset=await lane.evaluate(e=>e.scrollLeft);
     assert.ok(offset>0);
+    await lane.locator(".tx-point").nth(4).click();
+    await selectedPoint("local:api","api.py:3",2);
+    assert.equal(await lane.evaluate(e=>e.scrollLeft),offset);
+    assert.equal(await fields.evaluate(e=>e.scrollTop),24);
     await lane.locator(".tx-point").last().click();
-    await selectedApi(peer,"api.py:11",1);
+    await selectedPoint(peer,"api.py:11",1);
     assert.deepEqual(await trace(),before);
     assert.equal(await lane.evaluate(e=>e.scrollLeft),offset);
     assert.equal(await fields.evaluate(e=>e.scrollTop),24);
@@ -281,6 +373,6 @@ const path=require("node:path");
     await page.keyboard.press("Escape");
     assert.equal(await chosen(),empty);
     assert.deepEqual(errors,[]);
-    console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence, empty state, API launchers, draft and in-place highlighting passed.");
+    console.log("2D, 3D, pan, table, DTO chain, fields, response, source jump, flow evidence, empty state, API launchers, draft and L1–L4 node details passed.");
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

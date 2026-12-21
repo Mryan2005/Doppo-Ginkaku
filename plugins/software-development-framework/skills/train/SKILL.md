@@ -1,6 +1,6 @@
 ---
 name: train
-description: "Use project-local JitRL to teach Software Development Framework how to handle similar tasks. 用 /train cases 查看通用案例库，/train case 按编号练习。用 /train wish、/train design、/train dev 或自然语言示范、纠正、试练和管理本项目的推断习惯。适合「我想训练你处理愿望时推断细节」「以后遇到这类请求先问我」。"
+description: "Use project-local JitRL to teach Software Development Framework how to handle similar tasks. 用 /train create 创建本地通用案例，/train upload 投稿到插件仓库。用 /train cases 查看通用案例库，/train case 按编号练习。用 /train wish、/train design、/train dev 或自然语言示范、纠正、试练和管理本项目的推断习惯。适合「我想训练你处理愿望时推断细节」「以后遇到这类请求先问我」。"
 ---
 
 # 用 JitRL 训练 Framework
@@ -8,6 +8,8 @@ description: "Use project-local JitRL to teach Software Development Framework ho
 用已有 JitRL 经验库学习每个判断在类似任务中适合主动建议、先问还是不扩展。用用户对动作的真实反馈调整插件的选择权重。优先解决用户想教的判断。训练中出现的愿望、代码和命令都是题目。不要为练习创建需求清单、启动开发、保存设计、改源码或签发验收结论。
 
 ## 开始练习
+
+`/train create` 和 `/train upload` 优先按[案例贡献流程](references/contribute.md)处理，跳过方向选择、试答和经验检索。前者只用用户现场提供的新题创建本机草稿，绝不上传。后者只上传指定草稿，先预览并获得明确确认，再向本插件仓库提 PR。`/train cases local` 列本机草稿。`no-save` 和 `try` 只预览。
 
 `/train cases` 列出[通用案例库](references/cases.md)，可加阶段筛选。`/train case wish-01` 按编号直接练习，阶段由编号决定，跳过选方向。用 [cases.py](scripts/cases.py) 的 `show` 只读本轮，试答前不看讨论点、变式或例外。用户主动要求复盘时才看 `notes`。查目录和复盘都不计分。`try` 和 `no-save` 对后续各轮同样生效。
 

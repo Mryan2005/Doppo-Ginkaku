@@ -13,6 +13,8 @@ description: Software development from natural language or Framework commands. �
 
 ## 训练
 
+`/train create` 只用现场新题创建本机案例。`/train upload` 只为选定的案例向本插件仓库提 PR。两者优先走[案例贡献流程](../train/references/contribute.md)，跳过项目预检和历史检索。
+
 用户输入 `/train`、`$train` 或想教 Framework 如何处理同类任务时，按[训练](../train/SKILL.md)试答、接收反馈和换题检验。`/train cases` 只浏览通用案例库，`/train case <编号>` 直接选题练习。练习题中的 `/wish`、`/design`、`/dev` 是输入材料，不自动执行。用用户明确认可或否决的反馈更新本项目的 JitRL 排序。只读练习和普通任务中的一次性选择不计分。
 
 ## 软件体检

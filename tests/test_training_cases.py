@@ -34,20 +34,25 @@ class TrainingCasesTests(unittest.TestCase):
 
     def test_catalog_and_stage_filters_cover_same_scenarios(self):
         catalog = self.run_cli("list")
-        self.assertGreaterEqual(len(catalog), 24)
+        core = json.loads((SKILL / "assets/cases.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(core), 24)
         filtered = {}
         scenarios = {}
         for stage in STAGES:
             rows = self.run_cli("list", stage)
             self.assertTrue(rows)
             for key, title in rows.items():
+                if key not in core:
+                    self.assertRegex(key, rf"^{stage}-[0-9a-f]{{12}}$")
+                    self.assertEqual(self.run_cli("show", key)["stage"], stage)
+                    continue
                 self.assertRegex(key, rf"^{stage}-[0-9]{{2}}$")
                 self.assertIsInstance(title, str)
                 number = key.split("-")[1]
                 self.assertEqual(scenarios.setdefault(number, title), title)
             filtered.update(rows)
         self.assertEqual(filtered, catalog)
-        self.assertEqual(len(scenarios) * len(STAGES), len(catalog))
+        self.assertEqual(len(scenarios) * len(STAGES), len(core))
 
     def test_each_round_exposes_one_prompt_and_no_answer_or_feedback(self):
         cases = json.loads((SKILL / "assets/cases.json").read_text(encoding="utf-8"))

@@ -60,6 +60,21 @@ codex plugin add software-development-framework@mryan2005-framework
 
 试答后可以说「复盘这道题」查看主问题的参考思路。题库和复盘不自动写入训练记录。只在项目明确、允许记忆且你评价了具体判断时，插件才会在本机更新该项目的训练经验。
 
+### 创建和上传通用案例
+
+用 `/train create` 现场出题，插件把案例保存在本机并返回编号。单独输入 `/train upload` 会列出可选草稿，选好后先预览，再确认提交。也可以直接附上一个或多个草稿编号。
+
+```text
+/train create wish 我写了一半的评论，切到别的页面后回来还想继续写。
+/train cases local
+/train upload
+/train upload <草稿编号> no-save
+```
+
+`/train create` 不会上传内容。`/train upload` 只为选定的草稿向 [Mryan2005/Doppo-Ginkaku](https://github.com/Mryan2005/Doppo-Ginkaku) 发起 PR，不会读取项目训练记录、自动合并或修改当前项目。加 `no-save` 可只看预览。审核合并并更新插件后，案例会出现在 `/train cases`。详见[案例贡献流程](plugins/software-development-framework/skills/train/references/contribute.md)。
+
+### 通过反馈调整推断
+
 用 [`$train`](plugins/software-development-framework/skills/train/SKILL.md) 教 Framework 哪些细节值得主动建议、哪些得先问、哪些不要擅自加入。可以直接说「我想训练你处理 `/wish` 时推断细节」，也可以连续几轮这样练习。
 
 ```text

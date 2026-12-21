@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from design_receipts import verify_artifact_receipts
-from review_io import digest
+from review_io import digest, reject_experience
 
 
 def add_handoff_options(cli):
@@ -42,5 +42,7 @@ def load_handoff(path, expected, developer):
     packet = json.loads(raw.decode("utf-8-sig"))
     if digest(raw) != handoff["packet_sha256"] or digest(packet["design"].encode("utf-8")) != handoff["design_sha256"]:
         raise ValueError("reviewed design does not match the handoff")
+    reject_experience(handoff)
+    reject_experience(packet)
     verify_artifact_receipts(packet, handoff.get("artifact_receipts"), author=handoff["designer"])
     return handoff, raw, packet

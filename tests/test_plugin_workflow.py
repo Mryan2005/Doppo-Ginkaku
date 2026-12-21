@@ -293,6 +293,21 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(json.loads(verify("dev-author").stdout)["mode"], "rigorous")
             handoff.write_bytes(handoff.read_bytes() + b" ")
             self.assertIn(b"does not match", verify("dev-author").stderr)
+
+            private = {"design": BEHAVIOR, "experience": {"history": ["author opinion"]}}
+            packet.write_text(json.dumps(private))
+            packet_hash = hashlib.sha256(packet.read_bytes()).hexdigest()
+            logic.write_text(json.dumps({**json.loads(logic.read_bytes()), "sha256": packet_hash}))
+            self.assertIn(b"exclude project experience", self.run_script("prepare_dev_handoff.py", *seal).stderr)
+            # Previously sealed packets must meet the same isolation contract on import.
+            handoff.write_text(json.dumps({**json.loads(result.stdout), "reviewed_packet": packet.read_text(),
+                                           "packet_sha256": packet_hash}))
+            handoff_hash = hashlib.sha256(handoff.read_bytes()).hexdigest()
+            self.assertIn(b"exclude project experience", verify("dev-author").stderr)
+
+            packet.write_text(json.dumps({"design": BEHAVIOR}))
+            logic.write_text(json.dumps({**json.loads(logic.read_bytes()),
+                                         "sha256": hashlib.sha256(packet.read_bytes()).hexdigest()}))
             design.write_text(BEHAVIOR + "\nchanged", encoding="utf-8")
             self.assertNotEqual(self.run_script("prepare_dev_handoff.py", *seal).returncode, 0)
 

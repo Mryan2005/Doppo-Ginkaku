@@ -13,9 +13,8 @@ from dev_handoff import add_handoff_options, check_handoff_options, load_handoff
 from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
 from dev_hidden import check_suite, run_hidden
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source
+from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, unique_keys
 from review_session import AGENTS, run_reviewer
-from verify_dev_coverage import unique_keys
 
 
 ROLES = {

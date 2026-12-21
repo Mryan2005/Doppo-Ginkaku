@@ -39,6 +39,7 @@ class ReviewSyntaxTests(unittest.TestCase):
                             "generate_memories = false", 'persistence = "none"'):
                 self.assertIn(setting, profile)
             self.assertEqual(list(kwargs["cwd"].iterdir()), [])
+            self.assertEqual(kwargs["env"]["SDF_ISOLATED_REVIEW"], "1")
             self.assertNotIn("CODEX_THREAD_ID", kwargs["env"])
             self.assertNotIn("AUTHOR_MEMORY", kwargs["env"])
             self.assertNotIn("resume", command)

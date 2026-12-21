@@ -5,8 +5,8 @@ import json
 from xml.etree.ElementTree import ParseError
 
 from dev_snapshot import check_snapshot, project_relative_file
-from review_io import digest, nonempty
-from verify_dev_coverage import run_tests, unique_keys, validate_mapping
+from review_io import digest, nonempty, unique_keys
+from verify_dev_coverage import run_tests, validate_mapping
 
 
 def check_suite(args):

@@ -10,6 +10,7 @@
 | [快速开始](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Getting-Started) | 安装插件，从 `/wish`、`/design` 到 `/dev`。 |
 | [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
 | [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 查漏项，用 `/eval` 比较相同任务在启用插件前后的结果。 |
+| [项目开发经验](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Experience) | 复用九类项目经验，追溯实际结果，停用过期记录。 |
 | [项目三维架构](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 按业务问题读懂大型 Python 项目，沿流程图追到接口、类、表和源码位置。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
@@ -100,13 +101,15 @@ Quick 默认不建档、不启动评审。Standard 用一位独立验收员。Ri
 
 用 `$agent-rules` 维护项目共享规则及其适用范围。独立审查使用专属配置和隔离会话。[Agent 规则 Skill](plugins/software-development-framework/skills/agent-rules/SKILL.md)
 
-### 项目主题和设计经验
+### 项目主题和开发经验
 
 用 [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md) 描述项目界面的配色、字体、间距和明暗模式。Framework 也识别 `/theme show`、`preview`、`set` 和 `reset`。预览只展示方案，设置只修改本地偏好。`/wish` 保留视觉目标，`/design` 将采用的[主题配置](plugins/software-development-framework/skills/software-development-framework/references/design-theme.md)和组件映射写入设计并检查文字对比度。`/dev` 使用已审查的版本。
 
-界面主题和通用 `/design` 分开记录用户明确的取舍和可复核的验收结果。借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检索与相对收益排序，设计者可用过去的失败场景补充测试。当前要求优先，评分仅供参考。插件不训练模型或修改模型输出概率，独立评审不读取这些记录。
+Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检索与相对收益排序，按项目分别记录**需求、设计、主题、架构、编码、调试、测试、性能和 Token** 九类反馈。`/wish` 可回查曾经漏掉的条件，`/design` 可查找引发重复实现的决策，`/dev` 可用已复现的故障补回归用例。每次按阶段最多返回三条线索，Quick 默认跳过。当前需求和项目证据优先。
 
-主题和反馈按项目根目录保存在本机 Codex 状态目录，独立克隆和工作树之间不共享。可用自然语言查看、更正或清除指定项目的某类[设计经验](plugins/software-development-framework/skills/software-development-framework/references/design-experience.md)。重置主题会保留经验。`no-save` 不写入偏好或反馈。
+每条[项目经验](plugins/software-development-framework/skills/software-development-framework/references/design-experience.md)都要有来源、适用范围和实际结果。性能和 Token 还需同条件前后实测和质量核对。可用自然语言查看、更正、停用或删除记录。过期或已停用的记录不再参与推荐，旧记录补齐依据后才能使用。
+
+经验与主题偏好分别保存在本机 Codex 状态目录，独立克隆和工作树互不共享。重置主题会保留经验。`no-save` 不写入。独立评审、隐藏测试和对照评估不读写历史，分数不参与验收或审批。插件不训练模型。
 
 ### 查看已有项目的架构
 

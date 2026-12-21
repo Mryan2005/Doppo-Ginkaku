@@ -6,9 +6,8 @@ from pathlib import Path
 from approvals import IncompleteEvidence
 from approvals.gate import result, static_checks
 from approvals.repository import blob, tree
-from review_io import has_text_fields, nonempty
+from review_io import has_text_fields, nonempty, unique_keys
 from review_session import run_structured
-from verify_dev_coverage import unique_keys
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = {

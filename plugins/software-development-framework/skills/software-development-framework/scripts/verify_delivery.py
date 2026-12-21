@@ -14,9 +14,9 @@ from dev_junit import read_results
 from dev_snapshot import tracked_change
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                validate_changes)
-from review_io import digest, emit_verdict, has_text_fields, nonempty
+from review_io import digest, emit_verdict, has_text_fields, nonempty, unique_keys
 from review_session import validated_verdict
-from verify_dev_coverage import prepare_acceptance, summarize_acceptance, unique_keys
+from verify_dev_coverage import prepare_acceptance, summarize_acceptance
 
 
 def fingerprint(value):

@@ -11,7 +11,7 @@ from design_receipts import verify_design_evidence
 from dev_handoff import handoff_task, load_handoff
 from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot
-from review_io import digest
+from review_io import digest, reject_experience
 from syntax_options import DETAIL_CHECKS
 
 
@@ -47,6 +47,8 @@ def seal(args):
         handoff["mode"] = args.mode
     if artifacts:
         handoff["artifact_receipts"] = artifacts
+    reject_experience(packet)
+    reject_experience(handoff)
     return handoff
 
 

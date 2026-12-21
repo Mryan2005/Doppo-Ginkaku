@@ -17,7 +17,7 @@ from dev_handoff import add_handoff_options, check_handoff_options, handoff_task
 from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
-from review_io import digest
+from review_io import digest, unique_keys
 
 
 def requirement_scope(intake, requested, mapping):
@@ -42,15 +42,6 @@ def validate_mapping(mapping, scope):
     surplus = mapping.keys() - scope.keys()
     if surplus:
         raise ValueError("selectors mapped outside this verification scope: " + ", ".join(sorted(surplus)))
-
-
-def unique_keys(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate key in acceptance input: {key}")
-        result[key] = value
-    return result
 
 
 def validate_approved_requirements(approved, intake, scope):
@@ -213,7 +204,14 @@ def run_tests(project, command, receipt, *, private=False, timeout=None, keep_ju
     with TemporaryDirectory(prefix="framework-acceptance-") as scratch:
         report = Path(scratch) / "acceptance.xml"
         invoked = [argument.replace("{junit}", str(report)) for argument in command]
-        process = subprocess.run(invoked, cwd=project, check=False, timeout=timeout,
+        env = None
+        if private:
+            # Hidden tests and paired evaluations must not inherit the coordinator's Codex state.
+            home = Path(scratch) / "codex-home"
+            home.mkdir(mode=0o700)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_") and k != "OPENAI_API_KEY"}
+            env.update(CODEX_HOME=str(home), SDF_ISOLATED_REVIEW="1")
+        process = subprocess.run(invoked, cwd=project, check=False, timeout=timeout, env=env,
                                  stdout=subprocess.DEVNULL if private else sys.stderr,
                                  stderr=subprocess.DEVNULL if private else None)
         receipt["test_exit_code"] = process.returncode

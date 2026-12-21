@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from review_io import has_text_fields, nonempty
+from review_io import has_text_fields, nonempty, reject_experience
 
 
 AGENTS = Path(__file__).resolve().parents[1] / "agents"
@@ -48,10 +48,12 @@ def reviewer_environment(home):
     elif not env.get("OPENAI_API_KEY"):
         raise ValueError("isolated review needs Codex file login or OPENAI_API_KEY")
     env["CODEX_HOME"] = str(home)
+    env["SDF_ISOLATED_REVIEW"] = "1"
     return env
 
 
 def run_structured(candidate, *, profile, response_schema):
+    reject_experience(candidate)
     executable = shutil.which("codex")
     if executable is None:
         raise ValueError("Codex CLI is unavailable")

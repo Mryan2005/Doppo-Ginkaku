@@ -43,4 +43,6 @@ python3 "$SCRIPTS/verify_design_receipts.py" "$PACKET" "$LOGIC" "$SYNTAX" \
 
 [语法审查员](../agents/syntax-compliance-reviewer.toml)只接收候审内容、检查参数和机器结果。机器检查失败时直接返回诊断。[逻辑审查员](../agents/logic-compliance-reviewer.toml)单独核对通过覆盖检查的候审包。起草、修订和保存由主流程负责。
 
+所有独立审查只接收当前材料。不要把历史经验、评分或摘要混入文本。评审运行器和交接工具会拒绝结构化经验记录、检索结果与排名。评审环境设置 `SDF_ISOLATED_REVIEW=1`，禁止项目偏好和经验工具读写。隐藏测试及配对评分命令也会使用空白的临时 `CODEX_HOME` 与同一标记。仍需用隔离测试环境限制对宿主文件的访问。使用宿主直接启动评审时同样关闭经验、记忆和会话继承。
+
 所有评审角色使用[同一份隔离设置](../agents/isolation.toml)，每次由运行器组装独立配置，启动全新的 `codex exec --ephemeral`。临时 `CODEX_HOME` 和空工作区不继承作者会话、项目规则、历史、记忆或评语。禁用工具、连接器、插件和子 Agent，拒绝包含工具调用的记录。只在需要时以 0600 权限临时复制登录文件，结束后清理。本地隔离不改变服务端帐号与组织设置。[非交互模式](https://developers.openai.com/codex/noninteractive) · [配置参考](https://developers.openai.com/codex/config-reference)

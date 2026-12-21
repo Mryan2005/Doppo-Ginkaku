@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import sys
 import unittest
 from unittest.mock import patch
@@ -11,8 +12,12 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     from design_experience import check_record, neighbors, rank
 
 
-QUERY = {"tags": ["UI"]}
-FEEDBACK = {"id": "a", "tags": ["ui"], "choice": "grid", "outcome": "accepted", "evidence": "用户确认"}
+NOW = datetime.now(timezone.utc)
+CONTEXT = {"screen": "home"}
+SOURCE = {"kind": "user", "ref": "home/R1"}
+QUERY = {"tags": ["UI"], "context": CONTEXT}
+FEEDBACK = {"id": "a", "tags": ["ui"], "choice": "grid", "outcome": "accepted", "evidence": "用户确认",
+            "source": SOURCE, "applies_to": CONTEXT}
 
 
 class RankingTests(unittest.TestCase):
@@ -21,16 +26,17 @@ class RankingTests(unittest.TestCase):
         exact = dict(FEEDBACK, tags=tags)
         third = dict(FEEDBACK, tags=["ui", "desktop"])
         quarter = dict(FEEDBACK, tags=["ui", "desktop", "dark"])
-        self.assertEqual(neighbors([exact, third, quarter], tags), [exact, third])
+        self.assertEqual(neighbors([exact, third, quarter], tags, CONTEXT, NOW), [exact, third])
         ties = [dict(third, id=str(i)) for i in range(9)]
-        self.assertEqual(neighbors([exact, *ties], tags), [exact, *reversed(ties[-7:])])
+        self.assertEqual(neighbors([exact, *ties], tags, CONTEXT, NOW), [exact, *reversed(ties[-7:])])
 
     def test_rank_only_candidates_against_neighborhood_mean(self):
+        run = {"kind": "test", "ref": "home/test_layout"}
         history = [
             FEEDBACK,
             dict(FEEDBACK, id="b", outcome="rejected", evidence="用户否决"),
-            dict(FEEDBACK, id="c", outcome="passed", evidence="验收通过"),
-            dict(FEEDBACK, id="d", choice="list", outcome="failed"),
+            dict(FEEDBACK, id="c", source=run, outcome="passed", evidence="验收通过"),
+            dict(FEEDBACK, id="d", source=run, choice="list", outcome="failed"),
             dict(FEEDBACK, id="e", choice="hidden"),
         ]
         result = rank(history, dict(QUERY, candidates=["list", "new", " Grid ", "GRID"]))
@@ -43,13 +49,13 @@ class RankingTests(unittest.TestCase):
             self.assertAlmostEqual(row["value"], value)
             self.assertAlmostEqual(row["advantage"], value - 1 / 5)
         self.assertEqual(rows[0]["examples"], [
-            {"id": "c", "outcome": "passed", "evidence": "验收通过"},
-            {"id": "b", "outcome": "rejected", "evidence": "用户否决"},
+            {"id": "c", "outcome": "passed", "evidence": "验收通过", "source": run, "applies_to": CONTEXT},
+            {"id": "b", "outcome": "rejected", "evidence": "用户否决", "source": SOURCE, "applies_to": CONTEXT},
         ])
         self.assertEqual(rows[1]["examples"], [])
 
     def test_reject_invalid_queries_and_feedback(self):
-        for query in (None, {}, dict(QUERY, extra=True), {"tags": []}, {"tags": "ui"},
+        for query in (None, {}, dict(QUERY, extra=True), dict(QUERY, tags=[]), dict(QUERY, tags="ui"),
                       dict(QUERY, candidates=[]), dict(QUERY, candidates=["x"] * 13)):
             with self.subTest(query=query), self.assertRaises(ValueError):
                 rank([], query)
@@ -90,10 +96,14 @@ class DesignExperienceTests(ProjectCliTests):
         self.feedback("record", "1", value=second)
         duplicate = dict(FEEDBACK, choice=" GRID ", tags=["ui", "UI"])
         self.assertEqual(self.feedback("record", "2", value=duplicate), {"revision": 2, "count": 2})
-        self.assertEqual(self.feedback("list"), {"revision": 2, "records": [second, FEEDBACK]})
+        self.assertEqual(self.feedback("list"), {
+            "revision": 2, "records": [dict(second, status="active"), dict(FEEDBACK, status="active")],
+        })
         correction = dict(FEEDBACK, outcome="rejected", evidence="用户改选")
         self.assertEqual(self.feedback("record", "2", value=correction), {"revision": 3, "count": 2})
-        self.assertEqual(self.feedback("list"), {"revision": 3, "records": [correction, second]})
+        self.assertEqual(self.feedback("list"), {
+            "revision": 3, "records": [dict(correction, status="active"), dict(second, status="active")],
+        })
         self.assertEqual(self.feedback("rank", value=QUERY)["baseline"], 0)
         self.assertEqual(self.feedback("forget", "3", "b"), {"revision": 4, "count": 1})
         result = self.feedback("rank", value=QUERY)

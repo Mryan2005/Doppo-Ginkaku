@@ -55,8 +55,9 @@ class ProjectThemeTests(ProjectCliTests):
 
     def test_reset_theme_and_clear_theme_feedback_are_independent(self):
         feedback = ("design_experience.py", "--scope", "theme")
-        query = {"tags": ["mobile"]}
-        record = dict(query, id="a", choice="dark", outcome="accepted", evidence="用户确认")
+        query = {"tags": ["mobile"], "context": {"app": "reader"}}
+        record = dict(tags=query["tags"], id="a", choice="dark", outcome="accepted", evidence="用户确认",
+                      source={"kind": "user", "ref": "reader/R2"}, applies_to=query["context"])
         self.theme("set", "0", value=THEME)
         self.invoke_json(*feedback, "record", "0", value=record)
         ranked = self.invoke_json(*feedback, "rank", value=query)

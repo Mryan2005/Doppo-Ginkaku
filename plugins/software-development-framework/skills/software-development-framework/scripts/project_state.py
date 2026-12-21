@@ -1,4 +1,4 @@
-"""Local, revision-checked documents for a project's preferences and design feedback."""
+"""Local, revision-checked documents for a project's preferences and development feedback."""
 
 from contextlib import closing
 import json
@@ -16,6 +16,8 @@ def project_directory(project, area):
 
 
 def state_path(project):
+    if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
+        raise ValueError("isolated reviewers cannot access project preferences or experience")
     if not project.is_dir():
         raise ValueError("--project must name an existing project directory")
     return project_directory(project, "design") / "state.sqlite3"

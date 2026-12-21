@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 逐条核验需求、/eval 对照评估插件准确率、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /dev 指定模式、/wish、/design、/project-map、/verify 逐条核验需求、/eval 对照评估插件准确率、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -8,6 +8,8 @@ description: Software development from natural language or Framework commands. �
 先核对请求、仓库、分支、已有改动和项目指令。可能改错项目或范围时先确认。仅加载当前阶段材料，按授权衔接。显式命令先于自然语言开发分流。状态查询、单独恢复、查看版本及 `no-save` 只读。讨论、许愿和设计本身不授权实现。
 
 `/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
+
+有实际取舍、反复出错或用户纠正时，由协调者或设计者按阶段查询[本项目经验](references/design-experience.md)，依据可追溯结果更新。Quick 默认跳过。评审、隐藏测试、独立开发代理和评估会话不读写经验，只使用本轮材料。
 
 ## 自动开发
 
@@ -28,5 +30,5 @@ description: Software development from natural language or Framework commands. �
 - `/design`、`/design review` 按清单[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
 - `/approve` 只记录明确批准的范围与修订。`/preview` 展示现有行为及限制。
 - `/status`、`/resume`、`/version`（含 `plan`、`goal`）、`/release` 见[进度与版本](references/project.md)。
-- `/project-map`、`$project-map` 见[项目地图](../project-map/SKILL.md)。`/theme`、`$theme-design` 见[主题设计](../theme-design/SKILL.md)。管理或反馈[设计经验](references/design-experience.md)时区分项目和范围。
+- `/project-map`、`$project-map` 见[项目地图](../project-map/SKILL.md)。`/theme`、`$theme-design` 见[主题设计](../theme-design/SKILL.md)。查看、更正、停用或清除[项目经验](references/experience-records.md)时区分项目和类别。
 - 报告SoftwareDevelopmentFramework插件问题或建议时按[反馈说明](references/feedback.md)生成脱敏草稿，交给用户提交。

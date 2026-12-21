@@ -11,8 +11,8 @@ import sys
 from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import ParseError
 
-from review_io import digest, nonempty
-from verify_dev_coverage import acceptance_results, run_tests, unique_keys, validate_mapping
+from review_io import digest, nonempty, unique_keys
+from verify_dev_coverage import acceptance_results, run_tests, validate_mapping
 
 
 PLUGIN = Path(__file__).resolve().parents[3]

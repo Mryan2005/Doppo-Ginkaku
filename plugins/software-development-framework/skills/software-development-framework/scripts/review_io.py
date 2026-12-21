@@ -22,6 +22,53 @@ def has_text_fields(record, *fields):
     return isinstance(record, dict) and all(nonempty(record.get(key)) for key in fields)
 
 
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key in JSON input: {key}")
+        result[key] = value
+    return result
+
+
+def evidence_documents(text):
+    """Look for structured exports pasted directly or in Markdown code blocks."""
+    parts = text.split("```")
+    candidates = [text, *(part.partition("\n")[2] for part in parts[1::2])]
+    for raw in candidates:
+        if raw.lstrip().startswith(("{", "[")):
+            try:
+                yield json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+
+
+def reject_experience(packet):
+    """Reject structured feedback and recall/rank exports before handing off work.
+
+    Source and requirement text stay byte-exact, including software about experience.
+    """
+    pending = [(packet, False)]
+    while pending:
+        item, evidence = pending.pop()
+        if isinstance(item, list):
+            pending.extend((v, evidence) for v in item)
+        elif isinstance(item, dict):
+            keys = item.keys()
+            if ({"id", "tags", "choice", "outcome", "evidence"} <= keys
+                    or {"id", "source", "applies_to", "outcome", "evidence"} <= keys
+                    or {"choice", "samples", "advantage", "examples"} <= keys
+                    or {"matches", "baseline", "results"} <= keys
+                    or {"revisions", "observations"} <= keys
+                    or (item is packet and keys & {"experience", "jitrl"})
+                    or ((item is packet or evidence) and keys & {
+                        "framework_experience", "experience_history", "design_experience"})):
+                raise ValueError("exclude project experience from review and handoff packets")
+            pending.extend((v, evidence or k == "evidence") for k, v in item.items())
+        elif evidence and isinstance(item, str):
+            pending.extend((doc, True) for doc in evidence_documents(item))
+
+
 def emit_verdict(receipt):
     print(json.dumps(receipt, ensure_ascii=False))
     return {"pass": 0, "coverage-only": 0, "fail": 1, "blocked": 2}[receipt["verdict"]]

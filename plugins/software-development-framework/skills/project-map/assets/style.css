@@ -513,6 +513,7 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 #node-menu button:focus{background:#eaf1ff;color:#1f56ca;outline:0}
 .headline [data-transfers]{color:var(--blue);gap:5px;padding:4px 8px}
 #transfer-dialog{border:none;border-radius:17px;box-shadow:0 20px 84px #152e6340,0 0 0 1px #c6d6ec;max-height:92dvh;width:min(1120px,94vw);color:var(--ink);padding:0}
+#transfer-dialog:has(.tx-path>:nth-child(11)){width:min(1290px,96vw)}
 #transfer-dialog::backdrop{background:#182b495c;backdrop-filter:blur(3px)}
 .tx-header{padding:15px 24px;gap:10px;border-bottom:1px solid var(--line)}
 .tx-header>svg{width:23px;height:23px;color:var(--blue)}
@@ -554,11 +555,13 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .tx-label{gap:12px;font-size:14px;margin-bottom:16px}
 .tx-label>span{color:var(--dim);font-size:12px}
 .tx-lanes{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.tx-point{display:flex;flex:1 0 154px;max-width:190px;height:124px;align-items:flex-start;flex-direction:column;background:white;border:1px solid #c8d9f1;box-shadow:0 3px 9px #1736680c;border-radius:12px;padding:14px;gap:5px}
+.tx-point{display:flex;flex:1 0 154px;min-width:0;max-width:190px;min-height:124px;align-items:flex-start;flex-direction:column;background:white;border:1px solid #c8d9f1;box-shadow:0 3px 9px #1736680c;border-radius:12px;padding:14px;gap:5px}
 .tx-point:hover{border-color:#6b9fff;box-shadow:0 0 0 2px #d3e4ff;background:white}
 .tx-point>span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tone);margin-bottom:4px}
 .tx-point>strong,.tx-point>small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.tx-point>strong{font-weight:650;line-height:1.4;white-space:normal;overflow-wrap:anywhere;max-height:2.8em;text-align:left}
+.tx-point>strong{font-weight:650;line-height:1.4;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.tx-path:has(>:nth-child(11)) .tx-point{flex-basis:142px;padding:12px;font-size:13px}
+.tx-path:has(>:nth-child(11)) .tx-arrow{width:58px}
 .tx-point>small{font-size:12px;color:var(--dim)}
 .tx-point.tx-origin{color:white;background:linear-gradient(130deg,#306fe5,#194bc0);border-color:#235ccd;box-shadow:0 5px 12px #1d59ce30}
 .tx-origin>span,.tx-origin>small{color:#e2eeff}

@@ -67,7 +67,7 @@ const path=require("node:path");
     // Exercise the same viewer with a fork, join, cycle, and same-name types with different IDs.
     const payload=await find("#projectData").textContent();
     const report=JSON.parse(payload);
-    const types=["fork","loop","return"].map((id,i)=>({
+    const types=["fork","loop","return","long"].map((id,i)=>({
       id,name:"DTO",file:"models.py",line:i+1,fields:[{name:id,type:"str"}]
     }));
     types[0].table="Favorites";
@@ -77,7 +77,8 @@ const path=require("node:path");
     }));
     Object.assign(report.data,{transferObjects:types,transfers:[
       ...rows("fork",["AB","AC","BD","CD","DE","DE"]),...rows("loop",["AB","BC","CA"]),
-      ...rows("return",["AB","BC","CB","BA"])
+      ...rows("return",["AB","BC","CB","BA"]),
+      ...rows("long",["AB",["B","createFavoriteWithLongName"],["createFavoriteWithLongName","D"],"DE","EF"])
     ]});
     await page.route(url+"/paths",r=>r.fulfill({body:html.replace(payload,()=>JSON.stringify(report)),contentType:"text/html; charset=utf-8"}));
     await page.goto(url+"/paths");
@@ -93,6 +94,12 @@ const path=require("node:path");
     assert.equal(await find(".tx-fields code").first().innerText(),"loop");
     await find('[data-object="2"]').click();
     assert.deepEqual(await segments(),["ABC","CBA"]);
+    await page.setViewportSize({width:1280,height:800});
+    await find('[data-object="3"]').click();
+    assert.equal(await find(".tx-point").count(),6);
+    for(const el of await find(".tx-path,.tx-point strong").all()){
+      assert.ok(await el.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1));
+    }
     await page.keyboard.press("Escape");
     await open('[data-node="table:favorites"]');
     assert.deepEqual(await segments(),["ABD","ACD","DE"]);

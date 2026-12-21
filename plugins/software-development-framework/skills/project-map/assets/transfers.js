@@ -189,9 +189,10 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate}){
     const n=p.node,client=n.room==="前端调用";
     const role=client?"前端":p.fn?"处理函数":kinds[n.kind];
     const glyph=client?"interface":({table:"database",api:"interface",flow:"flow"})[n.kind]||"cube";
+    const name=esc(title(p)).replaceAll("/","<wbr>/");
     return `<button class="tx-point ${origin===n.id?"tx-origin":""}" data-locate="${esc(n.id)}"
       title="${esc(title(p))} · 在地图中定位 ${esc(n.name)}" style="--tone:${tones[n.kind]}">
-      <span>${icon(glyph)}${esc(role)}</span><strong>${esc(title(p))}</strong>
+      <span>${icon(glyph)}${esc(role)}</span><strong>${name}</strong>
       <small>${esc(p.fn?n.name:n.api?.handler?n.api.handler+"()":n.room)}</small></button>`;
   }
   function lane(edges,i){

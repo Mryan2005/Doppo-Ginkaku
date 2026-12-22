@@ -1,0 +1,4 @@
+interface:
+  display_name: "批准需求与设计"
+  short_description: "按任务、修订和设计小节核对用户明确批准的范围及保留条件"
+  default_prompt: "用 Doppo-Ginkaku 的 $approve no-save 列出当前设计可供确认的修订、范围与未决项，不记录批准。"

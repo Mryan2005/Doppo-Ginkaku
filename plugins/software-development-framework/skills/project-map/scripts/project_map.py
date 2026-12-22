@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Static Python architecture maps. Run with -B from the installed skill."""
 import argparse
-from hashlib import sha256
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+from hashlib import sha256
 import re
 import secrets
 import sys
@@ -126,8 +126,9 @@ def allow_release(value):
 
 
 class Snapshot:
-    def __init__(self, root, allowed, notes, *, index=None):
+    def __init__(self, root, allowed, notes, *, index=None, adapter=None):
         self.root, self.allowed, self.notes = root, allowed, notes
+        self.adapter = adapter
         self.revision = 0
         self.cache = {}
         self.fingerprint = None
@@ -142,6 +143,8 @@ class Snapshot:
         if (files, note_text) == self.fingerprint:
             return
         data = graph(self.root, files=files, allowed=self.allowed, cache=self.cache, index=index)
+        if self.adapter:
+            data = self.adapter(data)
         self.annotations = json.loads(note_text) if note_text else self.fixed
         if self.notes:
             annotate(data, self.annotations)
@@ -249,6 +252,11 @@ def add_read_commands(actions):
 
 
 def add_output_commands(actions):
+    text = actions.add_parser("text", help="describe architecture, module responsibilities and contracts in Markdown")
+    text.add_argument("--graph", type=Path, help="curated graph JSON for this source revision")
+    destination = text.add_mutually_exclusive_group()
+    destination.add_argument("--output", type=Path, metavar="DIR", help="directory for the three Markdown files")
+    destination.add_argument("--no-save", action="store_true", help="print Markdown to stdout without saving")
     save = actions.add_parser("html", aliases=["export"], help="create a self-contained offline map and print its path")
     save.add_argument("--output", type=Path, metavar="PATH.html", help="choose the HTML file instead of local Codex storage")
     save.add_argument("--github", type=github_source, metavar="OWNER/REPO@SHA",
@@ -264,7 +272,7 @@ def parse_args():
     cli = argparse.ArgumentParser(description=__doc__,
                                   epilog="Run without arguments to create an offline HTML map of the current directory.")
     cli.add_argument("--project", type=Path, action="append",
-                     help="project root, repeat for a combined map (defaults to current directory for html)")
+                     help="project root, repeat for a combined map (defaults to current directory for html and text)")
     cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
                      help="allow metadata lookup only for this exact public release; repeatable")
     cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
@@ -276,7 +284,7 @@ def parse_args():
     cli.set_defaults(command="html", output=None, github=None, open=False, view="3d")
     args = cli.parse_args()
     if args.project is None:
-        if args.command != "html":
+        if args.command not in ("html", "text"):
             cli.error("--project is required for this command")
         args.project = [Path.cwd()]
     if args.command == "read" and (args.id is not None or args.impact is not None) and args.kind:
@@ -367,6 +375,12 @@ def run(args, roots):
         return analyze(root, args.path, args.start, args.limit)
     if args.command in ("context", "quality"):
         return indexed_report(root, args)
+    if args.command == "text":
+        from pm_text_export import curated, export_text
+        snapshot = Snapshot(root, set(args.pypi), args.notes, adapter=curated(args.graph) if args.graph else None)
+        print(export_text(snapshot, args.output, args.no_save))
+        return None
+
     if len(roots) > 1:
         from pm_multi import MultiSnapshot
         snapshot = MultiSnapshot(roots, set(args.pypi), args.notes)

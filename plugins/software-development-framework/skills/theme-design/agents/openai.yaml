@@ -1,4 +1,4 @@
 interface:
   display_name: "项目主题设计"
   short_description: "设置项目的界面主题、明暗配色和排版，检查文字对比度与组件样式"
-  default_prompt: "用 $theme-design 为当前项目预览一套适合长时间阅读、跟随系统明暗模式的主题。"
+  default_prompt: "用 Doppo-Ginkaku 的 $theme-design 为当前项目预览一套适合长时间阅读、跟随系统明暗模式的主题。"

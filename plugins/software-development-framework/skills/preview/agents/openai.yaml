@@ -1,0 +1,4 @@
+interface:
+  display_name: "预览现有行为"
+  short_description: "按用户视角预览当前页面或功能，区分可见结果和静态推断"
+  default_prompt: "用 Doppo-Ginkaku 的 $preview 展示当前项目的主要操作流程，区分实际观察和静态推断。"

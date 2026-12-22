@@ -150,16 +150,16 @@ class AcceptancePlan:
 
 def read_approval(args, receipt):
     if args.handoff:
-        handoff, design, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
+        handoff, design, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
         task = handoff_task(handoff, args.task)
         receipt["handoff_sha256"] = args.handoff_sha256
         if "mode" in handoff:
             receipt["mode"] = handoff["mode"]
-        return task, design, approved
+        return task, design, approved, handoff.get("design_file")
     if args.design:
         design = args.design.read_bytes()
-        return args.task, design, json.loads(design.decode("utf-8-sig"), object_pairs_hook=unique_keys)
-    return args.task, None, None
+        return args.task, design, json.loads(design.decode("utf-8-sig"), object_pairs_hook=unique_keys), None
+    return args.task, None, None, None
 
 
 def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
@@ -180,10 +180,16 @@ def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
     return mapping, approved_cases
 
 
-def _acceptance_snapshot(args, approved, receipt):
+def _acceptance_snapshot(args, approved, design_file, receipt):
     approved_tests = approved_test_snapshot(approved) if approved is not None else {}
     paths = [*args.snapshot, *approved_tests]
+    # Check the reviewed document again after the test command, even if its path
+    # was not explicitly included in the caller's implementation snapshot.
+    if design_file and design_file not in paths:
+        paths.append(design_file)
     snapshot = snapshot_paths(args.project, paths) if paths else None
+    if design_file and snapshot[design_file] != digest(approved["design"].encode("utf-8")):
+        raise ValueError("saved design changed before testing")
     check_approved_tests(approved_tests, snapshot)
     if args.snapshot:
         receipt["snapshot"] = snapshot
@@ -199,7 +205,7 @@ def prepare_acceptance(args, receipt):
     if not isinstance(mapping, dict):
         raise ValueError("expected a JSON acceptance map")
 
-    task, design, approved = read_approval(args, receipt)
+    task, design, approved, design_file = read_approval(args, receipt)
     if not task and not args.requirement:
         raise ValueError("provide --task or the known --requirement IDs separately from the test map")
     location = task_directory(args.project, task) if task else None
@@ -209,7 +215,7 @@ def prepare_acceptance(args, receipt):
         receipt["intake_revision"] = intake["revision"]
     scope = requirement_scope(intake, set(args.requirement), mapping)
     mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
-    snapshot = _acceptance_snapshot(args, approved, receipt)
+    snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 

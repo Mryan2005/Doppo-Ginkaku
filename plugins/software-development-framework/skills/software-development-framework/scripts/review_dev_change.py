@@ -123,7 +123,7 @@ def check_handoff_evidence(args, packet):
         if acceptance.get("handoff_sha256"):
             raise ValueError("provide the approved handoff when reviewing a handoff acceptance run")
         return
-    handoff, raw, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
+    handoff, raw, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
     if "mode" in handoff and handoff["mode"] != args.mode:
         raise ValueError("sealed handoff mode does not match --mode")
     if (acceptance.get("handoff_sha256") != args.handoff_sha256

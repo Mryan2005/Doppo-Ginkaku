@@ -4,7 +4,7 @@
 
 ## 在当前阶段找线索
 
-`ROOT` 与需求清单使用同一稳定项目根目录。`SCRIPTS` 为本 Skill 的 [scripts](../scripts) 绝对路径。沿用原脚本名。先用一次 `recall 阶段` 跨相关类别查询。仅比较具体方案时直接用单类 `rank` 即可。
+`ROOT` 与需求清单使用同一稳定项目根目录。`SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。沿用原脚本名。先用一次 `recall 阶段` 跨相关类别查询。仅比较具体方案时直接用单类 `rank` 即可。
 
 ```sh
 python3 -B "$SCRIPTS/design_experience.py" --project "$ROOT" recall debug <<'JSON'

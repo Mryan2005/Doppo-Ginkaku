@@ -35,7 +35,7 @@ def _validate_checklist(items):
 def authoritative_items(args, acceptance):
     task, approved = args.task, None
     if args.handoff:
-        handoff, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer)
+        handoff, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
         task = handoff_task(handoff, task)
         if "project_context" in approved and "project_context" not in acceptance:
             raise ValueError("capture the post-edit project context for this mapped handoff")

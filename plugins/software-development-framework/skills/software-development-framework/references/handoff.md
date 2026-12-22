@@ -8,7 +8,7 @@
 
 ## 固定交接版本
 
-使用[审查通过的同一份设计、候审包和回执](syntax-review.md)。`APPROVAL` 指向项目认可的授权依据，包括用户明确授权连续设计和开发的请求。封存只记录已有授权。以下 `SCRIPTS` 指当前 Skill 的脚本目录，在项目根目录运行。
+使用[审查通过的同一份设计、候审包和回执](syntax-review.md)。`APPROVAL` 指向项目认可的授权依据，包括用户明确授权连续设计和开发的请求。封存只记录已有授权。以下 `SCRIPTS` 指[共用脚本目录](../scripts)的绝对路径，在项目根目录运行。
 
 ```sh
 python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" --task "$TASK" \
@@ -24,6 +24,24 @@ python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" --task "$TASK" \
 python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" verify "$HANDOFF" \
   --expected "$HANDOFF_SHA256" --developer "$DEV_SESSION"
 ```
+
+## 快速开发先保存文稿
+
+`/quick-dev` 沿用同一套交接命令。在上方 `seal` 末尾追加 `--save-design`，让协调者先写入审核过的设计，开发者再用 `verify` 复查。以下示例中 `SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。候审文件、回执和交接包放在项目外的私有临时目录，`ROOT` 为目标项目根目录。
+
+```sh
+python3 -B "$SCRIPTS/prepare_dev_handoff.py" --project "$ROOT" --task "$TASK" \
+  seal "$DESIGN" "$PACKET" "$SYNTAX" "$LOGIC" \
+  --mode "$MODE" --designer "$DESIGN_SESSION" --authorization-reference "$APPROVAL" \
+  --save-design > "$HANDOFF"
+```
+
+- `TASK` 取[清单](intake.md)的任务 UUID，`MODE` 取已选档位，`APPROVAL` 指向本次明确要求保存并开发的原始请求或项目要求的批准依据。保存前仍按[独立审查](syntax-review.md)取得并核验回执。独立原型照常提供 `--artifact-receipts`。用完整的设计阶段地图绑定项目版本，不用简略查询代替。
+- 默认路径为 `docs/design/<任务UUID>-r<修订号>.md`。项目已有约定时可用 `--save-design "设计/搜索失败处理-r2.md"` 指定项目内相对路径。只写入通过核验的原始文稿，不覆盖不同内容。同一修订重新设计时另取新文件名。已有同内容可安全重试。
+- 无法生成语义地图时，手查相关源码、未识别文件及契约。候审包缺少 `project_context` 时，脚本在保存前用静态文件清单生成 `pre_edit_context`，开发前再比对。这只核实从保存到开工之间的已识别文件，不能证明更早的设计依据未变化。
+- 只有命令成功且交接包含 `design_file`、`design_revision` 和 `design_sha256` 才交给开发者。交接文件指纹取完整输出字节的 SHA-256，由协调者另行传递。开发者运行上面的 `verify`，确认 `verdict` 为 `ready`、文稿和修订与本次任务一致。被删除、被修改、清单已更新或项目版本不匹配时停止，回到受影响的设计小节重新核实。
+- 实现后的公开测试、变更审查和独立验收继续传同一交接包。用 `--snapshot` 指定实现和测试文件，公开测试自动把已保存的文稿纳入快照并在测试结束后复核。项目代码改动后重新提取验收上下文，保留已审文稿原文。
+- `no-save`、只问用法或尚未授权开发时，跳过上述写入和开发。单独的 `seal` 保持原行为，不创建项目文稿。
 
 ## 开发验收与评审
 

@@ -11,7 +11,7 @@ description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review�
 
 仅问预估时只读，不建档或起草。仅评审时直接进入下方评审步骤，不执行起草、建档或写入。
 
-用户同时要求把设计写入文稿并直接开发时，由[交接流程](../software-development-framework/references/handoff.md)协调。设计者交付候审文稿、清单和证据，协调者核验、保存并交接。仅设计或评审时不自动进入开发。
+用户同时要求把设计写入文稿并直接开发时，由[快速开发](../quick-dev/SKILL.md)协调。设计者交付候审文稿、清单和证据，协调者核验、保存并交接。仅设计或评审时不自动进入开发。
 
 ## 起草
 
@@ -28,4 +28,4 @@ description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review�
 
 按[独立审查](../software-development-framework/references/syntax-review.md)使用[共用脚本](../software-development-framework/scripts)。`no-save` 不落盘，地图用 `--no-save`，仅经标准输入静态检查语法与覆盖，在回复中给出清单和草稿。详细稿使用 `review_design_logic.py --check-coverage --require-behavior --require-tests -`。
 
-保存前由两位独立审查员分别用 `review_design_syntax.py` 和 `review_design_logic.py` 审查同一修订，均通过且 `verify_design_receipts.py` 核验成功才写入并回读。修改后重审，受阻保留旧版并列出缺口。设计通过不代表行为验收通过。仅获实施授权时由协调者按[交接流程](../software-development-framework/references/handoff.md)封存并交给独立开发者。
+保存前由两位独立审查员分别用 `review_design_syntax.py` 和 `review_design_logic.py` 审查同一修订，均通过且 `verify_design_receipts.py` 核验成功才写入并回读。修改后重审，受阻保留旧版并列出缺口。设计通过不代表行为验收通过。仅获实施授权时由协调者按[交接流程](../software-development-framework/references/handoff.md)封存并交给独立[开发者](../dev/SKILL.md)。

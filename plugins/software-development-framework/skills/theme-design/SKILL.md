@@ -1,6 +1,6 @@
 ---
 name: theme-design
-description: Design, preview, set or reset the current software project's UI theme. 支持 /theme、主题配色、明暗模式、字体和组件风格偏好。仅适用于项目界面，不调整 Codex、编辑器或操作系统外观。
+description: "Doppo-Ginkaku · /theme 查看、预览、设置或重置当前项目界面的主题、明暗模式、配色和组件风格，不更改编辑器或系统外观。"
 ---
 
 # 项目主题设计
@@ -12,7 +12,7 @@ description: Design, preview, set or reset the current software project's UI the
 - `/theme show` 或查看主题时只读并说明当前名称、修订、默认模式和主要样式。`theme: null` 表示没有本地偏好，项目自己的样式仍有效。
 - `/theme preview`、咨询、仅限本次的要求或 `no-save` 只展示候选和校验结果。`no-save` 在组合请求的所有阶段生效。
 - `/theme set` 或明确要求设置、修改项目默认主题时保存本地偏好。`/theme reset` 仅清除此偏好。用户要查看、更正、停用或清除历史取舍时按[设计经验](../software-development-framework/references/design-experience.md)操作，使用 `theme` 范围。
-- 要求实际改界面时按 [Framework](../software-development-framework/SKILL.md) 的设计、开发授权继续。设置偏好本身不改项目文件、已批准的设计或运行时配置。
+- 要求设计界面时按[设计](../design/SKILL.md)写明作用范围，要求实际改界面时按[开发](../dev/SKILL.md)执行。设置偏好本身不改项目文件、已批准的设计或运行时配置。
 
 ## 生成与设置
 

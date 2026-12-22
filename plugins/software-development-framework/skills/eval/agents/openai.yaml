@@ -1,0 +1,4 @@
+interface:
+  display_name: "对照评估"
+  short_description: "用两组配对或四组盲测比较需求完成率、回归缺陷和实际用量"
+  default_prompt: "用 Doppo-Ginkaku 的 $eval no-save 核对现有四组盲测结果，比较需求完成率、回归缺陷率和总 Token，用量不全就列出缺口。"

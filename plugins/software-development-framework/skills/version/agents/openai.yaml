@@ -1,0 +1,4 @@
+interface:
+  display_name: "版本规划与查询"
+  short_description: "逐项核对当前版本目标、交付范围、实现状态与实际发布证据"
+  default_prompt: "用 Doppo-Ginkaku 的 $version plan no-save 根据当前工作树整理下一版必需项、可延期项和验收条件。"

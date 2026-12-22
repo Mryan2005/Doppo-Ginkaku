@@ -39,7 +39,7 @@ python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context "$CONTEXT"
 
 ## 何时给出 Token 数值
 
-默认只报告档位。仅协调者在有可核实的同类任务实测时加 `--usage "$USAGE" --project "$ROOT" --model "$MODEL" --workload "$WORKLOAD"`。脚本只读指定的脱敏 JSON 数组，不搜集本机聊天记录。每一项对应一次完整任务。
+用户询问预估时默认只报告档位。仅协调者在有可核实的同类任务实测时加 `--usage "$USAGE" --project "$ROOT" --model "$MODEL" --workload "$WORKLOAD"`。脚本只读指定的脱敏 JSON 数组，不搜集本机聊天记录。每一项对应一次完整任务。
 
 - `source` 为 `usage`，`complete` 为 `true`。`project` 为项目根目录的规范绝对路径，`workload` 为同一任务类别及交付范围，`mode` 为小写开发模式。
 - 主会话与平铺的 `subagents` 数组中每项都要有唯一 `session`、可追溯且不重复的 `evidence`、实际 `model`、`budget`（实际推理强度）和独占 `tokens`。按[评测计数口径](eval.md)计入工具和返工，已复用会话合并计一次。缺测填 `null`，不补零或推测值。

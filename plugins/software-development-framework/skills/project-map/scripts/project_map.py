@@ -214,17 +214,7 @@ def export(snapshot, output, *, github=None, view="3d"):
             path.unlink(missing_ok=True)
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__,
-                                  epilog="Run without arguments to create an offline HTML map of the current directory.")
-    cli.add_argument("--project", type=Path, action="append",
-                     help="project root, repeat for a combined map (defaults to current directory for html)")
-    cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
-                     help="allow metadata lookup only for this exact public release; repeatable")
-    cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
-    actions = cli.add_subparsers(dest="command", help="default: html")
-    add_context(actions)
-    add_quality(actions)
+def add_read_commands(actions):
     review = actions.add_parser("analyze", help="read-only software review leads, no target execution or writes")
     review.add_argument("--path", action="append", default=[], help="restrict to a project file or directory, repeatable")
     review.add_argument("--start", type=int, default=0, help="offset for each category")
@@ -245,6 +235,9 @@ def main():
     explain = actions.add_parser("explain", help="emit compact evidence for Codex to explain")
     explain.add_argument("--start", type=int, default=0)
     explain.add_argument("--limit", type=int, default=20)
+
+
+def add_output_commands(actions):
     save = actions.add_parser("html", aliases=["export"], help="create a self-contained offline map and print its path")
     save.add_argument("--output", type=Path, metavar="PATH.html", help="choose the HTML file instead of local Codex storage")
     save.add_argument("--github", type=github_source, metavar="OWNER/REPO@SHA",
@@ -254,6 +247,21 @@ def main():
     for action in (save, serve):
         action.add_argument("--view", choices=VIEWS, type=str.lower, default="3d", help="initial view (default: 3d)")
         action.add_argument("--open", action="store_true")
+
+
+def parse_args():
+    cli = argparse.ArgumentParser(description=__doc__,
+                                  epilog="Run without arguments to create an offline HTML map of the current directory.")
+    cli.add_argument("--project", type=Path, action="append",
+                     help="project root, repeat for a combined map (defaults to current directory for html)")
+    cli.add_argument("--pypi", action="append", type=allow_release, default=[], metavar="NAME==VERSION",
+                     help="allow metadata lookup only for this exact public release; repeatable")
+    cli.add_argument("--notes", help="JSON descriptions from Codex, file or - for stdin")
+    actions = cli.add_subparsers(dest="command", help="default: html")
+    add_context(actions)
+    add_quality(actions)
+    add_read_commands(actions)
+    add_output_commands(actions)
     cli.set_defaults(command="html", output=None, github=None, open=False, view="3d")
     args = cli.parse_args()
     if args.project is None:
@@ -261,84 +269,110 @@ def main():
             cli.error("--project is required for this command")
         args.project = [Path.cwd()]
     if args.command == "read" and (args.id is not None or args.impact is not None) and args.kind:
-        read.error("--kind filters a list, it cannot be used with --id or --impact")
+        cli.error("--kind filters a list, it cannot be used with --id or --impact")
+    roots = [p.expanduser().resolve() for p in args.project]
+    multi = len(roots) > 1
+    if multi and args.command not in ("html", "export", "serve", "scan", "read", "check", "business", "explain"):
+        cli.error(f"{args.command} requires a single --project")
+    if multi and args.github:
+        cli.error("a single --github revision cannot identify multiple projects")
+    if args.command == "analyze" and (args.notes is not None or args.pypi):
+        cli.error("analyze uses only local project evidence, without --notes or --pypi")
+    return args, roots
+
+
+def indexed_report(root, args):
+    pin, fingerprints = manifest(root, args.file)
+    if getattr(args, "expect", None) is not None and args.expect != pin["revision"]:
+        raise ValueError("project context changed; refresh source evidence before editing")
+    index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
+                        measure=args.command == "quality")
+    snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
+    if args.command == "quality":
+        if manifest(root, args.file)[0] != pin:
+            raise ValueError("project changed during the scan; re-run quality")
+        result = quality_report(root, index.rows, args, pin, fingerprints)
+    else:
+        result = change_context(root, snapshot.data, args, pin, list(fingerprints), index=index)
+    if index.path:
+        index.save()
+        result["index"] = index.stats
+    return result
+
+
+def explain_page(data, start, limit):
+    if start < 0 or limit < 1:
+        raise ValueError("expected a nonnegative start and a positive limit")
+    rows = list(explain_inputs(data))
+    return dict(total=len(rows), items=rows[start:start + limit])
+
+
+def read_report(data, args):
+    if args.command == "scan":
+        return data
+    if args.command == "check":
+        report = coverage(data)
+        if args.summary:
+            return {key: len(value) if isinstance(value, list) else value for key, value in report.items()}
+        return report
+    if args.command == "read":
+        return read_project(data, args.query, args.id, args.start, args.limit, args.kind, trace=args.impact)
+    if args.command == "business":
+        arch = data["architecture"]
+        return dict(architecture=arch["stamp"], symbols=arch["symbols"], targets=[n["id"] for n in data["nodes"]])
+    if args.command == "explain":
+        return explain_page(data, args.start, args.limit)
+    raise ValueError(f"unsupported command: {args.command}")
+
+
+def serve_map(snapshot, args):
+    if not 0 <= args.port <= 65535:
+        raise ValueError("invalid port")
+    server, url = make_server(snapshot, args.port, view=args.view)
+    with server:
+        print(url, flush=True)
+        if args.open:
+            webbrowser.open(url)
+        server.serve_forever()
+
+
+def save_map(snapshot, args, roots):
+    if args.output:
+        output = args.output.expanduser().absolute()
+    else:
+        output = default_output(roots[0], direct=args.command == "html" and not args.notes, roots=roots).absolute()
+        if any(output.resolve().is_relative_to(path) for path in roots):
+            raise ValueError("Codex storage is inside the project; choose an explicit --output PATH.html")
+    export(snapshot, output, github=args.github, view=args.view)
+    print(output)
+    if args.open:
+        webbrowser.open(output.as_uri())
+
+
+def run(args, roots):
+    root = roots[0]
+    if args.command == "analyze":
+        from pm_analysis import analyze
+        return analyze(root, args.path, args.start, args.limit)
+    if args.command in ("context", "quality"):
+        return indexed_report(root, args)
+    if len(roots) > 1:
+        from pm_multi import MultiSnapshot
+        snapshot = MultiSnapshot(roots, set(args.pypi), args.notes)
+    else:
+        snapshot = Snapshot(root, set(args.pypi), args.notes)
+    if args.command == "serve":
+        return serve_map(snapshot, args)
+    if args.command in ("html", "export"):
+        return save_map(snapshot, args, roots)
+    return read_report(snapshot.data, args)
+
+
+def main():
     try:
-        roots = [p.expanduser().resolve() for p in args.project]
-        root = roots[0]
-        multi = len(roots) > 1
-        if multi and args.command not in ("html", "export", "serve", "scan", "read", "check", "business", "explain"):
-            cli.error(f"{args.command} requires a single --project")
-        if multi and args.github:
-            cli.error("a single --github revision cannot identify multiple projects")
-        if args.command == "analyze":
-            if args.notes is not None or args.pypi:
-                cli.error("analyze uses only local project evidence, without --notes or --pypi")
-            from pm_analysis import analyze
-            print(json.dumps(analyze(root, args.path, args.start, args.limit), ensure_ascii=False))
-            return 0
-        index = None
-        if args.command in ("context", "quality"):
-            pin, fingerprints = manifest(root, args.file)
-            if getattr(args, "expect", None) is not None and args.expect != pin["revision"]:
-                raise ValueError("project context changed; refresh source evidence before editing")
-            index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
-                                measure=args.command == "quality")
-        if multi:
-            from pm_multi import MultiSnapshot
-            snapshot = MultiSnapshot(roots, set(args.pypi), args.notes)
-        else:
-            snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
-        if args.command in ("context", "quality"):
-            if args.command == "quality":
-                if manifest(root, args.file)[0] != pin:
-                    raise ValueError("project changed during the scan; re-run quality")
-                result = quality_report(root, index.rows, args, pin, fingerprints)
-            else:
-                result = change_context(root, snapshot.data, args, pin, list(fingerprints), index=index)
-            if index.path:
-                index.save()
-                result["index"] = index.stats
+        result = run(*parse_args())
+        if result is not None:
             print(json.dumps(result, ensure_ascii=False))
-        elif args.command == "scan":
-            print(json.dumps(snapshot.data, ensure_ascii=False))
-        elif args.command == "check":
-            report = coverage(snapshot.data)
-            if args.summary:
-                report = {key: len(value) if isinstance(value, list) else value for key, value in report.items()}
-            print(json.dumps(report, ensure_ascii=False))
-        elif args.command == "read":
-            print(json.dumps(read_project(snapshot.data, args.query, args.id, args.start, args.limit, args.kind, trace=args.impact),
-                             ensure_ascii=False))
-        elif args.command == "business":
-            data = snapshot.data
-            print(json.dumps(dict(architecture=data["architecture"]["stamp"], symbols=data["architecture"]["symbols"],
-                                  targets=[n["id"] for n in data["nodes"]]), ensure_ascii=False))
-        elif args.command == "explain":
-            if args.start < 0 or args.limit < 1:
-                raise ValueError("expected a nonnegative start and a positive limit")
-            rows = list(explain_inputs(snapshot.data))
-            print(json.dumps(dict(total=len(rows), items=rows[args.start:args.start + args.limit]),
-                             ensure_ascii=False))
-        elif args.command == "serve":
-            if not 0 <= args.port <= 65535:
-                raise ValueError("invalid port")
-            server, url = make_server(snapshot, args.port, view=args.view)
-            with server:
-                print(url, flush=True)
-                if args.open:
-                    webbrowser.open(url)
-                server.serve_forever()
-        else:
-            if args.output:
-                output = args.output.expanduser().absolute()
-            else:
-                output = default_output(root, direct=args.command == "html" and not args.notes, roots=roots).absolute()
-                if any(output.resolve().is_relative_to(path) for path in roots):
-                    raise ValueError("Codex storage is inside the project; choose an explicit --output PATH.html")
-            export(snapshot, output, github=args.github, view=args.view)
-            print(output)
-            if args.open:
-                webbrowser.open(output.as_uri())
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError) as exc:

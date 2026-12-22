@@ -94,6 +94,57 @@ def installed(path):
     return msg, set(names)
 
 
+def setup_requirements(path):
+    for node in ast.walk(ast.parse(path.read_bytes())):
+        if not isinstance(node, ast.Call):
+            continue
+        if getattr(node.func, "id", getattr(node.func, "attr", "")) != "setup":
+            continue
+        for kw in node.keywords:
+            if kw.arg == "install_requires":
+                for item in ast.literal_eval(kw.value):
+                    yield item, kw.value.lineno
+
+
+def read_requirements(path, file, declare, warn):
+    for at, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        line = line.split("#")[0].split(" --hash")[0].strip().rstrip("\\")
+        if not line or line.startswith("-"):
+            continue
+        try:
+            declare(line, file, at)
+        except InvalidRequirement:
+            warn(file, at, "无法识别依赖声明")
+
+
+def enrich_catalog(declarations, links, allowed, cache, warn):
+    for name, version in sorted(allowed):
+        entries = [d for d in declarations.get(name, []) if d["version"] == version and not d["url"]]
+        if not entries:
+            warn("PyPI", 0, f"没有匹配的固定版本，已跳过 {name} {version}")
+            continue
+        try:
+            key = (name, version)
+            if key not in cache:
+                cache[key] = public_release(*key)
+            summary, deps = cache[key]
+            for d in entries:
+                d["summary"] = d["summary"] or summary[:220]
+                d["public"] = True
+                links[name].extend((s, "", d["file"], version) for s in deps)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            warn("PyPI", 0, f"{name} {version} 公开元数据不可用")
+
+
+def read_toml(path, file, declare, declarations, links):
+    data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    for raw, kind, deps in toml_entries(data, path.suffix == ".lock"):
+        name = declare(raw, file, kind=kind)
+        version = declarations[name][-1]["version"]
+        for spec, marker in lock_requirements(deps):
+            links[name].append((spec, marker, file, version))
+
+
 def read_catalog(root, paths, allowed, cache, warn):
     declarations = defaultdict(list)
     aliases = defaultdict(set)
@@ -118,48 +169,17 @@ def read_catalog(root, paths, allowed, cache, warn):
                     aliases[item.split(";")[0].strip().split(".")[0]].add(name)
                 links[name].extend((s, "", file, meta["Version"]) for s in meta.get_all("Requires-Dist", []))
             elif path.name == "setup.py":
-                for node in ast.walk(ast.parse(path.read_bytes())):
-                    if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) == "setup":
-                        for kw in node.keywords:
-                            if kw.arg == "install_requires":
-                                for item in ast.literal_eval(kw.value):
-                                    declare(item, file, kw.value.lineno)
+                for item, line in setup_requirements(path):
+                    declare(item, file, line)
             elif path.suffix == ".txt":
-                for at, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-                    line = line.split("#")[0].split(" --hash")[0].strip().rstrip("\\")
-                    if not line or line.startswith("-"):
-                        continue
-                    try:
-                        declare(line, file, at)
-                    except InvalidRequirement:
-                        warn(file, at, "无法识别依赖声明")
+                read_requirements(path, file, declare, warn)
             elif tomllib is None:
                 warn(file, 0, "当前 Python 需要 tomli 才能读取 TOML")
             else:
-                data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-                for raw, kind, deps in toml_entries(data, path.suffix == ".lock"):
-                    name = declare(raw, file, kind=kind)
-                    version = declarations[name][-1]["version"]
-                    for spec, marker in lock_requirements(deps):
-                        links[name].append((spec, marker, file, version))
+                read_toml(path, file, declare, declarations, links)
         except (OSError, ValueError, SyntaxError, TypeError, KeyError, AttributeError, RecursionError):
             warn(file, 0, "部分清单或包信息无法静态解析")
-    for name, version in sorted(allowed):
-        entries = [d for d in declarations.get(name, []) if d["version"] == version and not d["url"]]
-        if not entries:
-            warn("PyPI", 0, f"没有匹配的固定版本，已跳过 {name} {version}")
-            continue
-        try:
-            key = (name, version)
-            if key not in cache:
-                cache[key] = public_release(*key)
-            summary, deps = cache[key]
-            for d in entries:
-                d["summary"] = d["summary"] or summary[:220]
-                d["public"] = True
-                links[name].extend((s, "", d["file"], version) for s in deps)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            warn("PyPI", 0, f"{name} {version} 公开元数据不可用")
+    enrich_catalog(declarations, links, allowed, cache, warn)
     return declarations, aliases, links
 
 

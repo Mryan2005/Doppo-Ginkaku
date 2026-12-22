@@ -83,6 +83,12 @@ class BenchmarkTests(unittest.TestCase):
         self.sessions.write_text(json.dumps(self.jobs))
         return self.invoke("score", "--expected", self.plan["expected"], success=success)
 
+    def test_benchmark_does_not_import_the_cli(self):
+        probe = "import sys, eval_benchmark; print('eval_framework' in sys.modules)"
+        result = subprocess.run([sys.executable, "-B", "-c", probe], cwd=self.tool.parent,
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "False")
+
     def test_public_calibration_snapshots_and_all_eight_metrics(self):
         self.prepare()
         self.assertTrue(self.plan["calibration"])

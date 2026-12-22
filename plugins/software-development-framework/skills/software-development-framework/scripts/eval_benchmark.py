@@ -6,8 +6,8 @@ import re
 import shutil
 import sys
 
-from eval_framework import PLUGIN, conditions, execute, load, paired, prompt_bytes, signature, suite_spec, tree_hash
-from eval_metrics import summarize, validate_sessions
+from eval_metrics import paired, summarize, validate_sessions
+from eval_protocol import PLUGIN, conditions, execute, load, prompt_bytes, signature, suite_spec, tree_hash
 from review_io import nonempty
 
 

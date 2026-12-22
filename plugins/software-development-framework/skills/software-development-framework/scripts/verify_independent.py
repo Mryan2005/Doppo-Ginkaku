@@ -166,6 +166,50 @@ def run_file(args, name, path, report):
     return results
 
 
+def record_assertions(report, results):
+    """Count a requirement only if its selectors and their entire test files passed."""
+    rows = report["requirements"]
+    for key, row in rows.items():
+        if "assertions" not in row:
+            continue
+        for selector, assertion in row["assertions"].items():
+            assertion["result"] = results[assertion["file"]].get(selector, "missing")
+            if assertion["result"] != "passed":
+                report["diagnostics"].append(f"{key}: {selector} {assertion['result']}")
+            if assertion["result"] == "missing":
+                report["test_files"][assertion["file"]]["selector_examples"] = list(results[assertion["file"]])[:8]
+        states = {assertion["result"] for assertion in row["assertions"].values()}
+        if "failed" in states:
+            row["status"] = "failed"
+        elif states == {"passed"} and all(report["test_files"][a["file"]]["status"] == "passed"
+                                           for a in row["assertions"].values()):
+            row["status"] = "passed"
+    report["counts"] = Counter(row["status"] for row in rows.values())
+    if any(run["status"] == "failed" for run in report["test_files"].values()):
+        report["verdict"] = "fail"
+    elif not report["diagnostics"] and report["counts"]["passed"] == report["confirmed"]:
+        report["verdict"] = "pass"
+
+
+def rerun_tests(args, report, packet, items, tests):
+    """Keep the rerun and all post-run integrity checks together."""
+    task = packet["acceptance"].get("task")
+    paths = test_files(args, tests)
+    before = {name: digest(path.read_bytes()) for name, path in paths.items()}
+    results = {name: run_file(args, name, path, report) for name, path in paths.items()}
+    report["rerun"] = all("test_exit_code" in run for run in report["test_files"].values())
+    if evidence_hashes(args) != report["evidence_sha256"]:
+        raise ValueError("verification inputs changed during execution")
+    check_current_evidence(args, packet)
+    if task and read_checkpoint(task_directory(args.project, task))["items"] != items:
+        raise ValueError("the original checklist changed during verification")
+    check_project_context(args.project, report)
+    for name, path in test_files(args, tests).items():
+        if before[name] != report["test_files"][name]["sha256"] or before[name] != digest(path.read_bytes()):
+            raise ValueError(f"test changed during verification: {name}")
+    return results
+
+
 def run_independent(args, report, packet, items, handoff):
     acceptance = packet["acceptance"]
     task = acceptance.get("task")
@@ -194,37 +238,5 @@ def run_independent(args, report, packet, items, handoff):
                                implementation=sources, mapped_tests=tests))
     if sources & tests:
         raise ValueError("use implementation locations separate from the test files")
-    paths = test_files(args, tests)
-    before = {name: digest(path.read_bytes()) for name, path in paths.items()}
-    results = {name: run_file(args, name, path, report) for name, path in paths.items()}
-    report["rerun"] = all("test_exit_code" in run for run in report["test_files"].values())
-    if evidence_hashes(args) != report["evidence_sha256"]:
-        raise ValueError("verification inputs changed during execution")
-    check_current_evidence(args, packet)
-    if task and read_checkpoint(task_directory(args.project, task))["items"] != items:
-        raise ValueError("the original checklist changed during verification")
-    check_project_context(args.project, report)
-    for name, path in test_files(args, tests).items():
-        if before[name] != report["test_files"][name]["sha256"] or before[name] != digest(path.read_bytes()):
-            raise ValueError(f"test changed during verification: {name}")
-
-    for key, row in rows.items():
-        if "assertions" not in row:
-            continue
-        for selector, assertion in row["assertions"].items():
-            assertion["result"] = results[assertion["file"]].get(selector, "missing")
-            if assertion["result"] != "passed":
-                report["diagnostics"].append(f"{key}: {selector} {assertion['result']}")
-            if assertion["result"] == "missing":
-                report["test_files"][assertion["file"]]["selector_examples"] = list(results[assertion["file"]])[:8]
-        states = {assertion["result"] for assertion in row["assertions"].values()}
-        if "failed" in states:
-            row["status"] = "failed"
-        elif states == {"passed"} and all(report["test_files"][a["file"]]["status"] == "passed"
-                                           for a in row["assertions"].values()):
-            row["status"] = "passed"
-    report["counts"] = Counter(row["status"] for row in rows.values())
-    if any(run["status"] == "failed" for run in report["test_files"].values()):
-        report["verdict"] = "fail"
-    elif not report["diagnostics"] and report["counts"]["passed"] == report["confirmed"]:
-        report["verdict"] = "pass"
+    results = rerun_tests(args, report, packet, items, tests)
+    record_assertions(report, results)

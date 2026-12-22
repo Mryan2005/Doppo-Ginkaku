@@ -17,7 +17,7 @@ from review_dev_change import (check_current_evidence, check_requirement_text, o
 from review_io import digest, emit_verdict, has_text_fields, nonempty, unique_keys
 from review_session import validated_verdict
 from verify_dev_coverage import prepare_acceptance, summarize_acceptance
-from verify_independent import evidence_hashes, run_independent
+from verify_independent import evidence_hashes, read_json, run_independent
 
 
 def fingerprint(value):
@@ -41,7 +41,7 @@ def authoritative_items(args, acceptance):
     elif approved:
         items = approved["requirements"]
     elif args.requirements:
-        items = json.loads(args.requirements.read_bytes(), object_pairs_hook=unique_keys)
+        items = read_json(args.requirements)
     else:
         raise ValueError("provide the original --task, --handoff or a separate full --requirements list")
     if acceptance.get("task") and not task:
@@ -78,7 +78,7 @@ def audit_review(args, packet, packet_sha, handoff):
         return {}
     if not args.review or not nonempty(args.developer):
         raise ValueError("independent review receipt and developer session are required")
-    review = json.loads(args.review.read_bytes(), object_pairs_hook=unique_keys)
+    review = read_json(args.review)
     if (review.get("mode") != args.mode or review.get("sha256") != packet_sha
             or review.get("verdict") != "pass" or review.get("diagnostics") != []
             or review.get("developer") != args.developer):
@@ -117,33 +117,31 @@ def audit_review(args, packet, packet_sha, handoff):
     return {role: result["review_thread"] for role, result in review["reviews"].items()}
 
 
-def audit(args, report):
-    raw = args.packet.read_bytes()
-    packet = json.loads(raw, object_pairs_hook=unique_keys)
-    if packet.get("mode") != args.mode:
-        raise ValueError("declare the original delivery mode in the packet and --mode")
-    acceptance = packet["acceptance"]
-    items = authoritative_items(args, acceptance)
-    report["sha256"] = digest(raw)
-    observed = acceptance["requirements"]
-    check_requirement_text(packet["requirements"], items, "complete request")
+def observed_requirement(item, row, design_sha, problems):
+    key, state = item["id"], item["status"]
+    if state == "confirmed":
+        state = row.get("status", "unverified")
+        if state != "failed" and list(observation_errors(key, row, design_sha)):
+            state = "unverified"
+    result = {"status": state, "source": item["source"], "text": item["text"]}
+    if item["status"] == "confirmed":
+        if "tests" in row:
+            result["tests"] = row["tests"]
+        elif state == "passed":
+            if not has_text_fields(row, "action", "expected", "actual", "evidence"):
+                problems.append(f"{key}: record action, expected, actual and observation evidence")
+            result["observation"] = {k: row.get(k) for k in ("action", "expected", "actual", "evidence")}
+    return result
+
+
+def record_observations(report, packet, items):
+    observed = packet["acceptance"]["requirements"]
     rows = report["requirements"]
     problems = report["diagnostics"]
     for item in items:
-        key, state = item["id"], item["status"]
-        row = observed.get(key, {})
-        if state == "confirmed":
-            state = row.get("status", "unverified")
-            if state != "failed" and list(observation_errors(key, row, packet.get("design_sha256"))):
-                state = "unverified"
-        rows[key] = {"status": state, "source": item["source"], "text": item["text"]}
-        if item["status"] == "confirmed":
-            if "tests" in row:
-                rows[key]["tests"] = row["tests"]
-            elif state == "passed":
-                if not has_text_fields(row, "action", "expected", "actual", "evidence"):
-                    problems.append(f"{key}: record action, expected, actual and observation evidence")
-                rows[key]["observation"] = {k: row.get(k) for k in ("action", "expected", "actual", "evidence")}
+        key = item["id"]
+        rows[key] = observed_requirement(item, observed.get(key, {}), packet.get("design_sha256"), problems)
+        state = rows[key]["status"]
         if state in ("unverified", "pending", "failed"):
             problems.append(f"{key}: {state}")
     confirmed = {item["id"] for item in items if item["status"] == "confirmed"}
@@ -156,9 +154,24 @@ def audit(args, report):
         for key, row in rows.items()
     ):
         problems.append("acceptance scope differs from the original checklist")
+    return confirmed
+
+
+def audit(args, report):
+    raw = args.packet.read_bytes()
+    packet = json.loads(raw, object_pairs_hook=unique_keys)
+    if packet.get("mode") != args.mode:
+        raise ValueError("declare the original delivery mode in the packet and --mode")
+    acceptance = packet["acceptance"]
+    items = authoritative_items(args, acceptance)
+    report["sha256"] = digest(raw)
+    observed = acceptance["requirements"]
+    check_requirement_text(packet["requirements"], items, "complete request")
+    problems = report["diagnostics"]
+    confirmed = record_observations(report, packet, items)
     # --base packets may omit the diff, which is reconstructed from the receipt below.
     if "diff" not in packet and args.review:
-        if not json.loads(args.review.read_bytes(), object_pairs_hook=unique_keys).get("base_revision"):
+        if not read_json(args.review).get("base_revision"):
             raise ValueError("missing reviewed diff")
         packet["diff"] = ""
     problems.extend(validate_changes(packet))

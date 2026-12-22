@@ -112,6 +112,18 @@ codex plugin add software-development-framework@mryan2005-framework
 
 没有可比用量记录时只报档位。有至少两次同项目、同类任务的完整实测，才显示包含主会话、子代理和返工的历史最小值至最大值。若宿主无法切换推理强度，会说明限制。详见[预估依据](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估)和[Agent 调度](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent)。
 
+### 敏捷开发
+
+直接说要改什么，或使用 [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md)。Codex 先动手，遇到需要你决定的问题就问，等待时继续不受影响的工作。你答复后它直接接着开发和验证，无需再发 `/dev`。
+
+```text
+/agile 词典搜索失败时保留输入，显示重试按钮，重试成功后更新结果。
+```
+
+例如，重试时用户已经改了搜索词。如果项目没有约定，Codex 会问你重试原词还是搜索新词，同时继续实现输入保留和失败提示。你回答「用新词」后，它会接着实现并补测这个场景。
+
+默认不另写设计稿。改动按风险自动选档，涉及数据库、权限等高风险操作时仍执行严格检查。只想预览改动范围和验证计划可用 `/agile no-save`。
+
 ### 自动选择开发模式
 
 启用 `$software-development-framework` 后，直接说要改什么，也可以用 `/dev <任务>`。Framework 先看相关入口和调用方，根据影响范围、修改风险和项目复杂度选档。只有修改请求进入开发，`/wish`、`/design` 和只读请求保留原来的范围。

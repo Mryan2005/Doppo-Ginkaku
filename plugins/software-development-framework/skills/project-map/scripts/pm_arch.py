@@ -11,30 +11,32 @@ from pm_java import java_models
 from pm_transfers import transfer_data
 
 
-def inspect_architecture(root, files, index, nodes, edges, digests, warn):
-    units = index.units
-    symbols, entities, pending, counts = [], {}, [], {}
-    models = java_models(root, files, warn)
-    native = {}
-    definitions = Definitions([c for n in nodes.values() for c in n.get("classes", [])],
-                              [fn for n in nodes.values() for fn in n.get("functions", [])])
-    for n in nodes.values():
-        n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
+class Architecture:
+    """Collect evidence first, then resolve joins once all table names are known."""
 
-    def item(key, name, kind, level, room, file, line, role):
-        n = nodes.setdefault(key, dict(id=key, name=name, kind=kind, level=level, room=room,
+    def __init__(self, nodes, edges, units):
+        self.nodes = nodes
+        self.edges = edges
+        self.units = units
+        self.entities = {}
+        self.pending = []
+
+    def item(self, key, name, kind, level, room, file, line, role):
+        n = self.nodes.setdefault(key, dict(id=key, name=name, kind=kind, level=level, room=room,
                                         declarations=[], evidence=[], columns=[]))
         n["evidence"].append(dict(file=file, line=line, role=role))
         return n
 
-    def relate(source, target, kind, file, line, label):
-        edges.append(dict(source=source, target=target, kind=kind, file=file, line=line, label=label))
+    def relate(self, source, target, kind, file, line, label):
+        edge = dict(source=source, target=target, kind=kind, file=file, line=line, label=label)
+        self.edges.append(edge)
+        return edge
 
-    def handle(file, entry):
+    def handle(self, file, entry):
         info, line = entry["handle"], entry["line"]
         key = f'handle:{info["mode"]}:{file}:{line}:{entry["name"]}'
         role = "接收消息" if info["mode"] == "window" else "导出操作"
-        n = item(key, entry["name"], "handle", 0, "接口句柄", file, line, role)
+        n = self.item(key, entry["name"], "handle", 0, "接口句柄", file, line, role)
         n["handle"] = info
         for group, label in (("factories", "获取句柄"), ("releases", "释放句柄")):
             for site in info.get(group, []):
@@ -43,11 +45,11 @@ def inspect_architecture(root, files, index, nodes, edges, digests, warn):
                 n["evidence"].append(dict(file=site["file"], line=site["line"],
                                           role=label+" · "+site["function"]+"()"))
         if file.endswith(".py"):
-            relate(key, owner(file), "receiver", file, line, info["handler"]+"()")
+            self.relate(key, self.owner(file), "receiver", file, line, info["handler"]+"()")
 
-    def table(name, op, line, columns, related, ddl=""):
+    def table(self, file, name, op, line, columns, related, ddl=""):
         key = "table:" + name.lower()
-        n = item(key, name, "table", 2, "关系数据", file, line, op)
+        n = self.item(key, name, "table", 2, "关系数据", file, line, op)
         n["columns"] = list(dict.fromkeys(n["columns"] + columns))
         if ddl:
             options = n.setdefault("definitions", [])
@@ -58,14 +60,77 @@ def inspect_architecture(root, files, index, nodes, edges, digests, warn):
                 source += " · 多份定义，请分别核对"
             n.update(ddl="\n\n".join(options), ddlType=source)
         if file.endswith(".py"):
-            relate("local:" + units[file[:-3]], key, "access", file, line, op)
+            self.relate(self.owner(file), key, "access", file, line, op)
         for target, at in related:
-            pending.append((key, target, file, at, "外键", False, False))
+            self.pending.append((key, target, file, at, "外键", False, False))
         return key
 
-    def owner(file):
-        return "local:" + units[file[:-3]]
+    def owner(self, file):
+        return "local:" + self.units[file[:-3]]
 
+    def indexed(self, file, row):
+        for at, api in row["api"]:
+            line, method = api["registered"], api["method"]
+            key = f"api:{file}:{line}:{method}"
+            n = self.item(key, method+" "+api["path"], "api", 0, "API", file, at, "处理函数")
+            n["api"] = api
+            self.relate(key, self.owner(file), "route", file, line, api["handler"]+"()")
+        for entry in row["handles"]:
+            self.handle(file, entry)
+        for record in row["tables"]:
+            self.table(file, *record)
+
+    def entity(self, file, entity):
+        cls, name, line, cols, joins, key_sites = entity
+        key = self.table(file, name, "JPA 映射", line, cols, [])
+        self.entities.setdefault(cls, set()).add(key)
+        self.nodes[key]["evidence"].extend(key_sites)
+        for other, column, at, cascade in joins:
+            self.pending.append((key, other, file, at, column, True, cascade))
+
+    def resolve_joins(self, warn):
+        relations = {}
+        for key, target, file, line, label, jpa, cascade in self.pending:
+            choices = self.entities.get(target, set()) if jpa else {"table:" + target.lower()}
+            dest = next(iter(choices)) if len(choices) == 1 else None
+            if dest not in self.nodes:
+                warn(file, line, "表关系目标未确认：" + target)
+                continue
+            edge = self.relate(key, dest, "relation", file, line, label)
+            if cascade:
+                edge["cascade"] = True
+            relations.setdefault(key, []).append(edge)
+        return relations
+
+
+def foreign_keys(nodes, relations):
+    for edge in relations:
+        parent = nodes[edge["target"]]
+        pk = [c.split()[0] for c in parent["columns"] if "PRIMARY KEY" in c and not c.startswith("PRIMARY KEY")]
+        if len(pk) == 1:
+            action = " ON DELETE CASCADE" if edge.get("cascade") else ""
+            yield f'FOREIGN KEY ({edge["label"]}) REFERENCES {parent["name"]}({pk[0]})' + action
+
+
+def finish_models(nodes, relations):
+    for n in nodes.values():
+        if n.get("classes"):
+            link_bases(n["classes"])
+        n.pop("definitions", None)
+        if n["kind"] != "table" or "ddl" in n:
+            continue
+        java = any(r["role"] == "JPA 映射" for r in n["evidence"])
+        lines = [*n["columns"], *foreign_keys(nodes, relations.get(n["id"], ()))]
+        n["ddl"] = format_ddl("CREATE TABLE " + n["name"], lines)
+        if lines:
+            n["ddlType"] = "按 " + ("JPA" if java else "ORM") + " 映射推导 · 非迁移脚本"
+        else:
+            n["ddlType"] = "结构不完整 · 仅供核对"
+
+
+def collect_sources(root, files, index, model, definitions, digests, warn):
+    counts, symbols, native = {}, [], {}
+    models = java_models(root, files, warn)
     for file in files:
         if not file.endswith(SOURCES):
             continue
@@ -77,16 +142,7 @@ def inspect_architecture(root, files, index, nodes, edges, digests, warn):
             for line, message in row["warnings"]:
                 warn(file, line, message)
             symbols.extend(row["symbols"])
-            for at, api in row["api"]:
-                line, method = api["registered"], api["method"]
-                key = f"api:{file}:{line}:{method}"
-                n = item(key, method+" "+api["path"], "api", 0, "API", file, at, "处理函数")
-                n["api"] = api
-                relate(key, owner(file), "route", file, line, api["handler"]+"()")
-            for entry in row["handles"]:
-                handle(file, entry)
-            for record in row["tables"]:
-                table(*record)
+            model.indexed(file, row)
             continue
         try:
             raw = (root / file).read_bytes()
@@ -95,44 +151,23 @@ def inspect_architecture(root, files, index, nodes, edges, digests, warn):
             if file.endswith(NATIVE):
                 native[file] = raw.decode("utf-8-sig")
             elif entity := models.get(file):
-                cls, name, line, cols, joins, key_sites = entity
-                key = table(name, "JPA 映射", line, cols, [])
-                entities.setdefault(cls, set()).add(key)
-                nodes[key]["evidence"].extend(key_sites)
-                for other, column, at, cascade in joins:
-                    pending.append((key, other, file, at, column, True, cascade))
+                model.entity(file, entity)
         except (OSError, UnicodeError):
             warn(file, 0, "未能读取源码文件")
     for file, entry in native_interfaces(native):
-        handle(file, entry)
-    for key, target, file, line, label, jpa, cascade in pending:
-        choices = entities.get(target, set()) if jpa else {"table:" + target.lower()}
-        if len(choices) == 1 and next(iter(choices)) in nodes:
-            relate(key, next(iter(choices)), "relation", file, line, label)
-            if cascade:
-                edges[-1]["cascade"] = True
-        else:
-            warn(file, line, "表关系目标未确认：" + target)
+        model.handle(file, entry)
+    return counts, symbols
+
+
+def inspect_architecture(root, files, index, nodes, edges, digests, warn):
+    definitions = Definitions([c for n in nodes.values() for c in n.get("classes", [])],
+                              [fn for n in nodes.values() for fn in n.get("functions", [])])
     for n in nodes.values():
-        if n.get("classes"):
-            link_bases(n["classes"])
-        n.pop("definitions", None)
-        if n["kind"] != "table" or "ddl" in n:
-            continue
-        java = any(r["role"] == "JPA 映射" for r in n["evidence"])
-        lines = n["columns"]
-        for e in edges:
-            if e["source"] == n["id"] and e["kind"] == "relation":
-                parent = nodes[e["target"]]
-                pk = [c.split()[0] for c in parent["columns"] if "PRIMARY KEY" in c and not c.startswith("PRIMARY KEY")]
-                if len(pk) == 1:
-                    action = " ON DELETE CASCADE" if e.get("cascade") else ""
-                    lines = lines + [f'FOREIGN KEY ({e["label"]}) REFERENCES {parent["name"]}({pk[0]})' + action]
-        n["ddl"] = format_ddl("CREATE TABLE " + n["name"], lines)
-        if lines:
-            n["ddlType"] = "按 " + ("JPA" if java else "ORM") + " 映射推导 · 非迁移脚本"
-        else:
-            n["ddlType"] = "结构不完整 · 仅供核对"
+        n["room"] = {"local": "项目模块", "stdlib": "标准库", "framework": "应用框架"}.get(n["kind"], "扩展依赖")
+
+    model = Architecture(nodes, edges, index.units)
+    counts, symbols = collect_sources(root, files, index, model, definitions, digests, warn)
+    finish_models(nodes, model.resolve_joins(warn))
     stamp = sha256(json.dumps(["receivers-v1", digests], sort_keys=True).encode()).hexdigest()[:16]
     objects, transfers = transfer_data(index, definitions, nodes)
     return dict(stamp=stamp, symbols=symbols, lines=counts, transferObjects=objects, transfers=transfers)

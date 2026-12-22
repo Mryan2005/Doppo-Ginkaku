@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 预估任务 Token 消耗，按影响筛选开发自测。 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /train wish 用 JitRL 训练细节推断、/train design、/train dev、/analyze 只读分析缺陷与优化设想、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: Software development from natural language or Framework commands. 预估任务 Token 消耗，按影响筛选开发自测。 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /train wish 用 JitRL 训练细节推断、/train design、/train dev、/analyze 只读分析缺陷与优化设想、/agile 敏捷开发、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
 ---
 
 # Software Development Framework
@@ -25,15 +25,7 @@ description: Software development from natural language or Framework commands. �
 
 ## 自动开发
 
-自然语言要求实现或修改等同 `/dev 任务`。先定位入口和调用方，按影响范围、风险和相关模块的复杂度选档。大项目里只改支付页错字也可用 Quick。
-
-- **Rigorous** 改核心业务、权限、数据库读写或结构、并发控制、大规模重构，或高耦合跨系统联动。按[严格流程](references/rigorous.md)完成设计、多代理审查、开发、隐藏测试和独立验收。
-- **Quick** 仅局部、低风险、依赖清晰的文案、小修复或简单调整。定位 → 复用现有实现做最小修改 → 运行能检出原问题的针对性检查，核对差异。只做针对性的独立复核，不建档、不启动设计或源码评审。
-- **Standard** 其余普通功能及影响尚不明确的任务。按[常规流程](references/delivery.md)确认需求、简要设计、开发、独立验收。
-
-`/dev quick`、`/dev standard`、`/dev rigorous` 后接任务，首参数独立匹配，忽略大小写。用户用命令或自然语言指定时优先，仅本任务生效。引用、文件名和示例不切档。简述模式和依据后直接执行。自动模式发现影响扩大时先升档、补齐前置步骤。手动模式不自行换档，风险超出该档时说明差异并针对性验证。保留项目硬性要求、已有[详细设计交接](references/handoff.md)和明确要求的检查。未验证或未通过要明说。
-
-按[角色分配](references/engineering-team.md)隔离开发与最终验收。开发迭代可[按影响筛选自测](references/dev-evidence.md#按影响筛选自测)，保留必测项，列出延后项和原因。每次交付说明[质量变化](references/quality.md)、复用点和回归结果。Quick 纯文案可压缩为一行变更与针对性检查。没有独立证据只报告自测，不得宣称已独立验收。
+自然语言要求实现、`/agile` 和 `/dev` 统一按[开发入口](../dev/SKILL.md)处理。保留用户指定的档位、约束与只读要求。敏捷开发时边做边问，收到答复直接续做。
 
 ## 其他入口
 

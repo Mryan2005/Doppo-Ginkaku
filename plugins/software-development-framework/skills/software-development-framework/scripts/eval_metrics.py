@@ -1,6 +1,22 @@
-"""Complete denominators and exclusive session accounting for the /eval benchmark."""
+"""Paired evaluation metrics and exclusive session accounting for the /eval benchmark."""
+
+from collections import Counter
 
 from review_io import nonempty
+
+
+def paired(pairs):
+    counts = Counter(pairs)
+    total = sum(counts.values())
+    gained, lost = counts[False, True], counts[True, False]
+    both = counts[True, True]
+
+    def score(hits):
+        return dict(passed=hits, percent=round(hits * 100 / total, 2))
+
+    return dict(total=total, baseline=score(both + lost), framework=score(both + gained),
+                change_pp=round(100 * (gained - lost) / total, 2), gained=gained, lost=lost,
+                both_passed=both, both_failed=counts[False, False])
 
 
 def exclusive_tokens(job, row, model, budget, seen, references):

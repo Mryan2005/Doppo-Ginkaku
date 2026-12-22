@@ -24,120 +24,139 @@ KINDS = {"local": "自研包", "framework": "框架", "library": "第三方包",
          "api": "API", "handle": "接口句柄", "flow": "业务流程", "table": "数据表"}
 
 
-def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True):
-    root = Path(root).resolve()
-    files = inventory(root) if files is None else files
-    index = index or SourceIndex(root, files)
-    units = index.units
-    warnings = []
-    nodes, edges = {}, []
-    seen = set()
-
-    def warn(file, line, message):
-        warnings.append(dict(file=file, line=line, message=message))
-
-    manifests = []
+def manifests(files, warn):
     for file in files:
         name = Path(file).name
         if name in OTHER:
-            warn(file, 0, "仅提取 JPA 表映射，未分析 Java 包依赖" if name == "pom.xml" else f"已识别 {OTHER[name]}，未分析非 Python 依赖")
+            message = "仅提取 JPA 表映射，未分析 Java 包依赖" if name == "pom.xml" else f"已识别 {OTHER[name]}，未分析非 Python 依赖"
+            warn(file, 0, message)
         elif (not file.endswith(SOURCES + CLIENTS) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
-            manifests.append(file)
-    catalog, aliases, links = read_catalog(root, manifests, allowed, {} if cache is None else cache, warn)
+            yield file
 
-    def node(key, name, kind, declarations=None):
-        if key not in nodes:
-            nodes[key] = dict(id=key, name=name, kind=kind, declarations=declarations or [])
-        return nodes[key]
 
-    def local(path):
-        return node("local:" + path, path.split("/")[-1], "local")
+class Packages:
+    """Resolve module and distribution identities once per source snapshot."""
 
-    def dist(key, title=None):
-        entries = catalog.get(key, [])
+    def __init__(self, index, catalog, aliases, warn):
+        self.units = index.units
+        self.roots = {p.split("/")[0] for p in self.units}
+        self.catalog = catalog
+        self.aliases = aliases
+        self.warn = warn
+        self.nodes = {}
+        for key, entries in sorted(catalog.items()):
+            if any(d["kind"] != "installed" for d in entries):
+                self.dist(key)
+
+    def node(self, key, name, kind, declarations=None):
+        if key not in self.nodes:
+            self.nodes[key] = dict(id=key, name=name, kind=kind, declarations=declarations or [])
+        return self.nodes[key]
+
+    def local(self, path):
+        return self.node("local:" + path, path.split("/")[-1], "local")
+
+    def dist(self, key, title=None):
+        entries = self.catalog.get(key, [])
         name = entries[0]["name"] if entries else title or key
-        return node("dist:" + key, name, "framework" if key in FRAMEWORKS else "library", entries)
+        return self.node("dist:" + key, name, "framework" if key in FRAMEWORKS else "library", entries)
 
-    for key, entries in sorted(catalog.items()):
-        if any(d["kind"] != "installed" for d in entries):
-            dist(key)
-    local_roots = {p.split("/")[0] for p in units}
-    digests = {}
-    definitions = defaultdict(list)
-    for module, unit in units.items():
-        file = module + ".py"
-        definitions["local:" + unit].append(file)
-        origin = local(unit)
-        classes, functions = index.declarations(file)
-        if functions:
-            origin.setdefault("functions", []).extend(functions)
-        if classes:
-            origin.setdefault("classes", []).extend(classes)
-        for target, depth, member, line in index.rows[file]["imports"]:
-            part = target.split(".")[0]
-            if part == "__future__":
-                continue
-            own = None
-            if member and member != "*":
-                own = resolve(module, ".".join(filter(None, (target, member))), depth, units)
-            own = own or resolve(module, target, depth, units)
-            if own:
-                if own == unit:
+    def resolve_import(self, module, target, depth, member, line):
+        part = target.split(".")[0]
+        if part == "__future__":
+            return None
+        own = None
+        if member and member != "*":
+            own = resolve(module, ".".join(filter(None, (target, member))), depth, self.units)
+        own = own or resolve(module, target, depth, self.units)
+        if own:
+            return self.local(own)
+        if depth or part in self.roots:
+            self.warn(module + ".py", line, f"本地导入路径未确认：{target or member}")
+            return None
+        if part in sys.stdlib_module_names:
+            return self.node("stdlib:" + part, part, "stdlib")
+        choices = self.aliases.get(part, ())
+        if len(choices) > 1:
+            self.warn(module + ".py", line, f"{part} 对应多个发行包")
+            return self.node("unknown:" + part, part, "unknown")
+        key = next(iter(choices), ALIASES.get(part, canon(part)))
+        return self.dist(key, part if key == canon(part) else key)
+
+    def imports(self, index, definitions):
+        seen = set()
+        for module, unit in index.units.items():
+            file = module + ".py"
+            definitions["local:" + unit].append(file)
+            origin = self.local(unit)
+            classes, functions = index.declarations(file)
+            if functions:
+                origin.setdefault("functions", []).extend(functions)
+            if classes:
+                origin.setdefault("classes", []).extend(classes)
+            for target, depth, member, line in index.rows[file]["imports"]:
+                dest = self.resolve_import(module, target, depth, member, line)
+                if dest is None or dest is origin:
                     continue
-                dest = local(own)
-            elif depth or part in local_roots:
-                warn(file, line, f"本地导入路径未确认：{target or member}")
+                identity = (origin["id"], dest["id"], file, line)
+                if identity not in seen:
+                    seen.add(identity)
+                    yield dict(source=origin["id"], target=dest["id"], kind="import",
+                               file=file, line=line, module=target or member)
+
+    def dependency(self, key, raw, condition, file, version):
+        try:
+            req = Requirement(raw)
+        except InvalidRequirement:
+            self.warn(file, 0, "无法解析包的依赖条件")
+            return None
+        # Do not turn every optional test/doc extra into a project dependency.
+        if req.marker and "extra" in str(req.marker):
+            extras = {x for d in self.catalog[key] for x in d["extras"]}
+            if not any(req.marker.evaluate({"extra": x}) for x in extras or {""}):
+                return None
+        dest = self.dist(canon(req.name), req.name)
+        marker = condition or str(req.marker or "")
+        state, conflict = requirement_status(req, dest["declarations"], file, marker)
+        public = any(d.get("public") and d["file"] == file and d["version"] == version
+                     for d in self.catalog[key])
+        edge = dict(source="dist:" + key, target=dest["id"], kind="dependency", file=file,
+                    line=0, spec=str(req.specifier), version=version, marker=marker, state=state,
+                    origin="PyPI" if public else "local")
+        if conflict:
+            edge.update(actual=conflict["version"], line=conflict["line"], file=conflict["file"])
+        return edge
+
+    def dependencies(self, links):
+        queue = deque(k[5:] for k in self.nodes if k.startswith("dist:"))
+        visited, seen = set(), set()
+        while queue:
+            key = queue.popleft()
+            if key in visited:
                 continue
-            elif part in sys.stdlib_module_names:
-                dest = node("stdlib:" + part, part, "stdlib")
-            elif len(aliases.get(part, ())) > 1:
-                dest = node("unknown:" + part, part, "unknown")
-                warn(file, line, f"{part} 对应多个发行包")
-            else:
-                key = next(iter(aliases.get(part, ())), ALIASES.get(part, canon(part)))
-                dest = dist(key, part if key == canon(part) else key)
-            identity = (origin["id"], dest["id"], file, line)
-            if identity not in seen:
-                seen.add(identity)
-                edges.append(dict(source=origin["id"], target=dest["id"], kind="import",
-                                  file=file, line=line, module=target or member))
-    queue = deque(k[5:] for k in nodes if k.startswith("dist:"))
-    visited = set()
-    while queue:
-        key = queue.popleft()
-        if key in visited:
-            continue
-        visited.add(key)
-        for raw, condition, file, version in links.get(key, []):
-            try:
-                req = Requirement(raw)
-            except InvalidRequirement:
-                warn(file, 0, "无法解析包的依赖条件")
-                continue
-            # Do not turn every optional test/doc extra into a project dependency.
-            if req.marker and "extra" in str(req.marker):
-                extras = {x for d in catalog[key] for x in d["extras"]}
-                if not any(req.marker.evaluate({"extra": x}) for x in extras or {""}):
+            visited.add(key)
+            for spec in links.get(key, []):
+                edge = self.dependency(key, *spec)
+                if edge is None:
                     continue
-            dest = dist(canon(req.name), req.name)
-            queue.append(canon(req.name))
-            marker = condition or str(req.marker or "")
-            state, conflict = requirement_status(req, dest["declarations"], file, marker)
-            public = any(d.get("public") and d["file"] == file and d["version"] == version
-                         for d in catalog[key])
-            edge = dict(source="dist:" + key, target=dest["id"], kind="dependency", file=file,
-                        line=0, spec=str(req.specifier), version=version, marker=marker, state=state,
-                        origin="PyPI" if public else "local")
-            if conflict:
-                edge.update(actual=conflict["version"], line=conflict["line"], file=conflict["file"])
-            identity = tuple(edge.values())
-            if identity not in seen:
-                seen.add(identity)
-                edges.append(edge)
-    architecture = inspect_architecture(root, files, index, nodes, edges, digests, warn)
-    if browser:
-        link_clients(root, files, nodes, architecture, definitions, digests, warn)
-    mark_entries(nodes.values())
+                queue.append(edge["target"].removeprefix("dist:"))
+                identity = tuple(edge.values())
+                if identity not in seen:
+                    seen.add(identity)
+                    yield edge
+
+
+def stamp_node(n, refs, outgoing, digests):
+    callers = {site["file"] for c in n.get("classes", []) for m in c["attributes"] + c["methods"]
+               for site in m["uses"]}
+    callers.update(u["file"] for fn in n.get("functions", []) for u in fn["uses"])
+    sources = sorted(callers | set(n.get("files", [])) | {e["file"] for e in refs if e["kind"] == "import"}
+                     | {e["file"] for e in n.get("evidence", [])})
+    brief = [n, refs, outgoing, [(f, digests.get(f)) for f in sources]]
+    n["stamp"] = sha256(json.dumps(brief, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def summarize_nodes(nodes, edges, definitions, digests):
     outgoing = defaultdict(list)
     incoming = defaultdict(list)
     for e in edges:
@@ -150,13 +169,30 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True)
         if key in definitions:
             n["files"] = definitions[key]
         n["summary"] = next((d["summary"] for d in n["declarations"] if d["summary"]), "")
-        callers = {site["file"] for c in n.get("classes", []) for m in c["attributes"] + c["methods"]
-                   for site in m["uses"]}
-        callers.update(u["file"] for fn in n.get("functions", []) for u in fn["uses"])
-        sources = sorted(callers | set(definitions[key]) | {e["file"] for e in refs if e["kind"] == "import"}
-                         | {e["file"] for e in n.get("evidence", [])})
-        brief = [n, refs, outgoing[key], [(f, digests.get(f)) for f in sources]]
-        n["stamp"] = sha256(json.dumps(brief, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+        stamp_node(n, refs, outgoing[key], digests)
+
+
+def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True):
+    root = Path(root).resolve()
+    files = inventory(root) if files is None else files
+    index = index or SourceIndex(root, files)
+    units = index.units
+    warnings = []
+
+    def warn(file, line, message):
+        warnings.append(dict(file=file, line=line, message=message))
+
+    catalog, aliases, links = read_catalog(root, list(manifests(files, warn)), allowed,
+                                           {} if cache is None else cache, warn)
+    packages = Packages(index, catalog, aliases, warn)
+    nodes, definitions, digests = packages.nodes, defaultdict(list), {}
+    edges = list(packages.imports(index, definitions))
+    edges.extend(packages.dependencies(links))
+    architecture = inspect_architecture(root, files, index, nodes, edges, digests, warn)
+    if browser:
+        link_clients(root, files, nodes, architecture, definitions, digests, warn)
+    mark_entries(nodes.values())
+    summarize_nodes(nodes, edges, definitions, digests)
     return dict(project=root.name, layers=LAYERS, kinds=KINDS, nodes=list(nodes.values()), edges=edges,
                 warnings=warnings, files=len(units), nativeFiles=sum(f.endswith(NATIVE) for f in files),
                 architecture=architecture)

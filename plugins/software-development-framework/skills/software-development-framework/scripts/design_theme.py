@@ -49,6 +49,14 @@ def validate_theme(text: str) -> dict:
         line = text.count("\n", 0, offsets.get(path, 0)) + 1
         raise SyntaxError(message, ("", line, 1, ""))
 
+    theme = _decode_theme(text, offsets, fail)
+    modes = _validate_modes(theme, fail)
+    _validate_tokens(theme, fail)
+    _validate_colors(modes, fail)
+    return theme
+
+
+def _decode_theme(text, offsets, fail):
     # JSONDecoder provides positions for parse errors only. Match complete strings
     # in source order to locate keys, including escaped names and repeated roles.
     keys = (m.start() for m in re.finditer(r'"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?', text) if m[1])
@@ -69,12 +77,14 @@ def validate_theme(text: str) -> dict:
 
     try:
         # Preserve object pairs until duplicate checking. Arrays remain lists.
-        theme = unpack(json.loads(text, object_pairs_hook=tuple, parse_constant=_reject_constant))
+        return unpack(json.loads(text, object_pairs_hook=tuple, parse_constant=_reject_constant))
     except json.JSONDecodeError as error:
         raise SyntaxError(f"invalid theme JSON: {error.msg}", ("", error.lineno, error.colno, "")) from error
     except (ValueError, RecursionError) as error:
         raise SyntaxError(f"invalid theme JSON: {error}") from error
 
+
+def _validate_modes(theme, fail):
     if not isinstance(theme, dict):
         fail("theme must be a JSON object")
     for key in theme:
@@ -91,7 +101,10 @@ def validate_theme(text: str) -> dict:
     required = {"light", "dark"} if default == "system" else {default}
     if not required <= modes.keys():
         fail(f"default {default} requires modes: {', '.join(sorted(required))}", "default")
+    return modes
 
+
+def _validate_tokens(theme, fail):
     tokens = theme.get("tokens", {})
     if not isinstance(tokens, dict):
         fail("theme tokens must be an object", "tokens")
@@ -99,6 +112,8 @@ def validate_theme(text: str) -> dict:
         if not KEY.fullmatch(key) or not _plain(value):
             fail(f"invalid token {key!r}, expected a short key and nonblank printable text", "tokens", key)
 
+
+def _validate_colors(modes, fail):
     roles = None
     for mode, colors in modes.items():
         if not isinstance(colors, dict):
@@ -117,4 +132,3 @@ def validate_theme(text: str) -> dict:
             if contrast_ratio(colors[foreground], colors[background]) < 4.5:
                 fail(f"{mode} contrast for {foreground} against {background} must be at least 4.5:1",
                      "modes", mode, foreground)
-    return theme

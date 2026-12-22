@@ -39,6 +39,41 @@ class TrainingTests(ProjectCliTests):
     def recall(self, stage="wish", query=QUERY, **kwargs):
         return self.invoke_json(SCRIPT, "recall", stage, value=query, **kwargs)
 
+    def test_published_case_transfers_without_project_feedback(self):
+        for stage in ("wish", "design", "dev"):
+            value = {"tags": ["文本块", "合并"], "context": {"stage": stage}}
+            result = self.recall(stage, value)
+            case, = result["case_prompts"]
+            self.assertEqual(case["case_id"], "design-4dd50ea8d48b")
+            for phrase in ("自由增加换行", "由程序完成", "复现并修复", "回归测试", "不得要求用户手动定位"):
+                self.assertIn(phrase, case["prompt"])
+            self.assertNotIn("training", result)
+            with self.assertRaisesRegex(ValueError, "exclude project experience"):
+                reject_experience({"payload": [case]})
+            self.assertEqual(self.recall(stage)["case_prompts"][0]["case_id"], stage + "-01")
+        self.assertFalse(self.home.exists())
+
+    def test_case_scope_and_budget(self):
+        def lookup(tags):
+            return self.recall(query={"tags": tags, "context": {"stage": "wish"}})["case_prompts"]
+        self.assertEqual(lookup(["合并", "PR"]), [])
+        self.assertEqual(lookup(["自动合并", "PR"]), [])
+        for term in ("新增换行", "换行符", "插入换行符"):
+            self.assertEqual(lookup([term])[0]["case_id"], "design-4dd50ea8d48b")
+        self.assertEqual(lookup(["文本块自动合并"]), lookup(["换行"]))
+        self.assertEqual(len(lookup(["收藏", "搜索", "导出"])), 2)
+        self.assertEqual(len(lookup(["词典", "收藏"])), 1)
+        self.assertNotIn("case_prompts", self.recall("debug"))
+        self.assertNotIn("case_prompts", self.invoke_json(SCRIPT, "recall", "wish", "--no-cases", value=QUERY))
+
+    def test_quick_uses_packaged_cases_without_local_feedback(self):
+        self.call("record", "0", value=[feedback("local")])
+        compact = self.invoke_json(SCRIPT, "recall", "wish", "--cases-only", value=QUERY)
+        self.assertEqual(compact, {"case_prompts": self.recall()["case_prompts"]})
+        self.assertTrue(compact["case_prompts"])
+        with patch.dict("os.environ", {"SDF_ISOLATED_REVIEW": "1"}):
+            self.invoke_json(SCRIPT, "recall", "wish", "--cases-only", value=QUERY, error="isolated")
+
     def test_try_without_samples_or_project_state_is_read_only(self):
         result = self.rank()
         self.assertEqual(result["matches"], 0)

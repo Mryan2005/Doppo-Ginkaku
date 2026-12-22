@@ -33,6 +33,9 @@ def main():
                 drafts = {args.id: read_draft(args.id)}
             output = select(args, drafts)
         else:
+            # Corrected community prompts have new content IDs. Only redirect published lookups.
+            if args.command in ("show", "notes") and args.id == "design-dd8f0cbd4f19":
+                args.id = "design-4dd50ea8d48b"
             output = select(args, load_cases())
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

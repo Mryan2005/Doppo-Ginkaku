@@ -19,7 +19,7 @@ description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review�
 
 按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)计入用户要求的伪代码、骨架及评审。More Token 按小节展开，汇总时核对共享契约和全部需求。
 
-1. 按[项目地图](../software-development-framework/references/project-context.md)复核愿望版本，用 `context --stage design --task` 定位入口、调用方、状态、副作用和回归测试，允许保存时加 `--index`。回读源码，缺地图时手查。设计者按[本项目提示](../software-development-framework/references/design-experience.md#训练提示)用 `recall design` 查取舍，以本轮契约为准。比较直接复用、提取共同规则和分开实现，注明路径、符号与理由。
+1. 按[项目地图](../software-development-framework/references/project-context.md)复核愿望版本，用 `context --stage design --task` 定位入口、调用方、状态、副作用和回归测试，允许保存时加 `--index`。回读源码，缺地图时手查。每次起草和修订时，设计者按[通用案例与项目提示](../software-development-framework/references/design-experience.md#训练提示)用 `recall design` 查取舍。将相关 `case_prompts` 转为状态、边界和失败路径检查，以本轮契约为准。比较直接复用、提取共同规则和分开实现，注明路径、符号与理由。
 2. 概念讨论或小修可简述。详细设计用唯一小节标识关联确认需求 ID、生产入口和改动位置。写[行为伪代码](../software-development-framework/references/design-pseudocode.md)、目标语言骨架和[验收用例](../software-development-framework/references/design-acceptance.md)，测试骨架沿用用例标识。覆盖成功、拒绝、异常恢复及旧调用方。按需补[界面](../software-development-framework/references/design-ui.md)与[主题](../software-development-framework/references/design-theme.md)、[文本 UML](../software-development-framework/references/design-uml.md)、[SQL](../software-development-framework/references/design-sql.md)或[P/V 与并发](../software-development-framework/references/design-semaphore.md)。项目指定原型目录时在审查通过后写入骨架，否则在设计稿内展示。`no-save` 只在回复中展示两份产物。将地图的 `project_context` 和核实的契约摘录放入候审包。
 
 ## 评审与保存

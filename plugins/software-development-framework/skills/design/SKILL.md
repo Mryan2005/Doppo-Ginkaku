@@ -1,0 +1,31 @@
+---
+name: design
+description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review。从需求分析建立用例、领域对象、交互和状态模型，细化接口、行为、源码骨架和验收。"
+---
+
+# 建模、详细设计与评审
+
+从 [`/wish` 的需求分析](../wish/SKILL.md)和需求 ID 出发，先建立系统边界和模型，再细化实现。按需求选择用例、领域对象及关系、对象生命周期、状态转换、调用顺序与数据流。用文本列清职责、约束和失败后的状态。涉及角色和用例时使用[文本 UML](../software-development-framework/references/design-uml.md)，不强制画图。
+
+`/design`、`$design` 按[设计流程](../software-development-framework/references/planning.md)起草或修订方案。先核对仓库、分支、已有改动和项目指令。每轮沿用[愿望](../wish/SKILL.md)的项目根目录与任务 UUID，读取最新[需求清单](../software-development-framework/references/intake.md)。直接进入设计时从当前请求整理清单。按 ID 修正，新增要求另列，保留全部选择、限制与例外。推断单列，依据不足只暂停受影响的小节。
+
+仅问预估时只读，不建档或起草。仅评审时直接进入下方评审步骤，不执行起草、建档或写入。
+
+用户同时要求把设计写入文稿并直接开发时，由[交接流程](../software-development-framework/references/handoff.md)协调。设计者交付候审文稿、清单和证据，协调者核验、保存并交接。仅设计或评审时不自动进入开发。
+
+## 起草
+
+从 [`/init` 反推设计](../init/references/as-built.md)进入时，在需求分析下继续写同一份设计稿。把实际入口、已存在的类和方法、表与测试映射到模型，按真实分支还原行为伪代码和骨架。已知缺陷写明实际行为与影响，未确认的改进单列，不能把理想行为写成现状。
+
+按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)计入用户要求的伪代码、骨架及评审。More Token 按小节展开，汇总时核对共享契约和全部需求。
+
+1. 按[项目地图](../software-development-framework/references/project-context.md)复核愿望版本，用 `context --stage design --task` 定位入口、调用方、状态、副作用和回归测试，允许保存时加 `--index`。回读源码，缺地图时手查。设计者按[本项目提示](../software-development-framework/references/design-experience.md#训练提示)用 `recall design` 查取舍，以本轮契约为准。比较直接复用、提取共同规则和分开实现，注明路径、符号与理由。
+2. 概念讨论或小修可简述。详细设计用唯一小节标识关联确认需求 ID、生产入口和改动位置。写[行为伪代码](../software-development-framework/references/design-pseudocode.md)、目标语言骨架和[验收用例](../software-development-framework/references/design-acceptance.md)，测试骨架沿用用例标识。覆盖成功、拒绝、异常恢复及旧调用方。按需补[界面](../software-development-framework/references/design-ui.md)与[主题](../software-development-framework/references/design-theme.md)、[文本 UML](../software-development-framework/references/design-uml.md)、[SQL](../software-development-framework/references/design-sql.md)或[P/V 与并发](../software-development-framework/references/design-semaphore.md)。项目指定原型目录时在审查通过后写入骨架，否则在设计稿内展示。`no-save` 只在回复中展示两份产物。将地图的 `project_context` 和核实的契约摘录放入候审包。
+
+## 评审与保存
+
+`/design review` 只看本轮候审材料，不读写经验，不擅改原稿。按最新清单逐项检查覆盖、复用、骨架与断言，沿失败和重试路径找反例，按需求 ID 和语句报告影响。
+
+按[独立审查](../software-development-framework/references/syntax-review.md)使用[共用脚本](../software-development-framework/scripts)。`no-save` 不落盘，地图用 `--no-save`，仅经标准输入静态检查语法与覆盖，在回复中给出清单和草稿。详细稿使用 `review_design_logic.py --check-coverage --require-behavior --require-tests -`。
+
+保存前由两位独立审查员分别用 `review_design_syntax.py` 和 `review_design_logic.py` 审查同一修订，均通过且 `verify_design_receipts.py` 核验成功才写入并回读。修改后重审，受阻保留旧版并列出缺口。设计通过不代表行为验收通过。仅获实施授权时由协调者按[交接流程](../software-development-framework/references/handoff.md)封存并交给独立开发者。

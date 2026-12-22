@@ -39,9 +39,9 @@ description: Software development from natural language or Framework commands. �
 
 - `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按[目标项目的合并规则](../merge/SKILL.md)处理。未接入的项目沿用正常 GitHub 流程。开发者无权签发许可或代点确认。
 - `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[对照评估](references/eval.md)做两组配对或四组盲测，实测需求、回归与全会话 Token。两者不授权修改原项目。
-- `/init` 按[初始化](../init/SKILL.md)核对项目约定和测试入口，在目标项目按需接入个人或团队模式的 Framework Approvals。
-- `/wish` 逐轮维护[需求清单](references/intake.md)，检索本项目适用的推断提示，区分明确目标、推断建议和待确认项，交付愿望初稿。
-- `/design`、`/design review` 按清单[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
+- `/init` 按[初始化](../init/SKILL.md)从已有源码还原缺失的设计稿，核对项目约定和测试入口，在目标项目按需接入个人或团队模式的 Framework Approvals。
+- `/wish` 按[需求分析](../wish/SKILL.md)逐轮维护[需求清单](references/intake.md)，检索本项目适用的推断提示，区分明确目标、推断建议和待确认项，交付需求分析初稿。
+- `/design`、`/design review` 按清单[建模与详细设计](../design/SKILL.md)，[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
 - `/approve` 只记录明确批准的范围与修订。`/preview` 展示现有行为及限制。
 - `/status`、`/resume`、`/version`（含 `plan`、`goal`）、`/release` 见[进度与版本](references/project.md)。
 - `/project-map`、`/project-map html` 和 `$project-map` 默认按[项目地图](../project-map/SKILL.md)直接创建当前项目的单文件离线 HTML，返回可点击的文件链接。`/project-map 2d` 或要求平面图时用 `--view 2d`。仅查询、`no-save` 或其他阶段内部检索时不生成网页。

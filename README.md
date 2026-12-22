@@ -145,6 +145,17 @@ codex plugin add software-development-framework@mryan2005-framework
 - [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 由独立验收者从原始要求和当前源码找反例，重跑对应断言及受影响的回归测试。只读回放旧报告时 `delivery_verified` 为 `false`。单独核验不改实现。
 - [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 保留[两组配对](benchmarks/dictionary)，新增[四组校准套件](benchmarks/calibration)。固定题面、版本、模型与预算，追踪完成率、首次验收、隐藏测试、回归、重复代码、返工、总 Token 和错误完成声明。质量相当时节省 20% Token 是待实测目标。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
 
+### 从已有代码还原设计稿
+
+在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码还原一份 `docs/design/<任务UUID>-r<修订号>.md`。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
+
+| 同一份设计稿 | 以词典收藏为例 |
+| --- | --- |
+| 前半 · [`/wish` 需求分析](plugins/software-development-framework/skills/wish/SKILL.md) | 谁要收藏词条，何时使用，收藏后能看到什么，重复收藏和失败时有哪些限制。 |
+| 后半 · [`/design` 建模与详细设计](plugins/software-development-framework/skills/design/SKILL.md) | 沿用同一需求 ID，描述用户、词条和收藏记录的关系，细化接口、数据写入、异常分支、行为伪代码、源码骨架与验收用例。 |
+
+每节标注源码位置，推测的产品意图和无法证实的行为单列待确认。稿件经独立语法与逻辑审查后才保存。详见[反推流程](plugins/software-development-framework/skills/init/references/as-built.md)。
+
 ### Framework Approvals
 
 在使用插件的项目中运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，选择个人模式、团队模式或暂不接入。可以直接说 `/init 按团队模式接入 Framework Approvals`。初始化只在所选项目补齐审批配置和适配该项目测试的工作流。测试入口待定时只生成配置。加 `no-save` 可预览。
@@ -167,7 +178,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 开始设计
 
-用 `/wish` 形成愿望初稿，明确目标、范围和待确认项。用 `/design` 细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
+用 `/wish` 做需求分析，明确参与者、场景、目标、约束、范围和待确认项。用 `/design` 建立用例、对象关系和交互模型，细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
 
 [项目地图](plugins/software-development-framework/skills/software-development-framework/references/project-context.md)贯穿开发。`/wish` 定位已有能力，`/design` 把入口、复用位置、调用方和回归范围关联到需求，`/dev` 动手前复核源码版本和真实调用链，`/verify` 根据最终差异回查受影响的旧入口。允许保存时在项目外按内容增量索引 Python 与 SQL。Quick 只取摘要。独立验收从当前源码重建。日常开发无需生成 3D 网页。
 

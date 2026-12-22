@@ -10,12 +10,14 @@ import sys
 
 from experience_records import FIELDS, TRAINING, check_record, label, status
 from inference_training import hints, rank_topic
+from knowledge import add_seen_argument, search as search_knowledge
 from jitrl import MAX_RESULTS, neighbors, query, rank, similarity
 from project_state import read_state, replace_state, state_path
 from review_io import digest, unique_keys
 
 
 MAX_RECORDS = 128
+KNOWLEDGE_STAGES = {"wish", "design", "dev", "debug", "test", "performance"}
 STAGES = {
     "wish": ("requirements", "tokens"),
     "design": ("design", "architecture", "requirements", "testing", "tokens"),
@@ -131,14 +133,35 @@ def _list_feedback(history, retired, now):
     return result
 
 
+def recall_stage(args, path, data):
+    if args.brief and not args.cases_only:
+        tags, _ = query(data)
+        result = {}
+        if not args.no_cases and "train-" + args.stage in TRAINING:
+            result["case_prompts"] = packaged_cases(args.stage, tags)
+    else:
+        result = recall(path, args.stage, data, datetime.now(timezone.utc),
+                        cases_only=args.cases_only, no_cases=args.no_cases)
+    if not args.cases_only and args.stage in KNOWLEDGE_STAGES:
+        terms = [*data["tags"], *(v for k, v in data["context"].items() if k.strip() != "stage")]
+        try:
+            matches = search_knowledge(args.project, terms, seen=args.seen)
+        except (OSError, sqlite3.Error, json.JSONDecodeError):
+            # Knowledge is optional. Keep the requested public cases and project observations.
+            result["knowledge_status"] = "unavailable"
+            return result
+        if matches:
+            result["knowledge"] = matches
+    return result
+
+
 def execute(args):
     path = state_path(args.project)
     data = None
     if args.command in ("rank", "recall", "record"):
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if args.command == "recall":
-        return recall(path, args.stage, data, datetime.now(timezone.utc),
-                      cases_only=args.cases_only, no_cases=args.no_cases)
+        return recall_stage(args, path, data)
     revision, history, retired = load_history(path, args.scope)
     now = datetime.now(timezone.utc)
     if args.command == "rank":
@@ -166,7 +189,9 @@ def main():
     commands = cli.add_subparsers(dest="command", required=True)
     lookup = commands.add_parser("recall", help="read tags and context for one stage")
     lookup.add_argument("stage", choices=STAGES)
+    add_seen_argument(lookup)
     flags = lookup.add_mutually_exclusive_group()
+    lookup.add_argument("--brief", action="store_true", help="only case prompts and indexed summaries")
     flags.add_argument("--cases-only", action="store_true", help="skip all project history")
     flags.add_argument("--no-cases", action="store_true", help="omit practice prompts during training")
     commands.add_parser("rank", help="read tags, context and optional eligible candidates from stdin")
@@ -183,6 +208,8 @@ def main():
         cli.error("omit --scope for recall and specify it for all other commands")
     if args.command == "recall" and args.cases_only and "train-" + args.stage not in TRAINING:
         cli.error("--cases-only requires wish, design or dev")
+    if args.command == "recall" and args.brief and args.stage not in KNOWLEDGE_STAGES:
+        cli.error("--brief requires a stage with indexed knowledge")
     try:
         print(json.dumps(execute(args), ensure_ascii=False))
     except (OSError, ValueError, TypeError, sqlite3.Error) as error:

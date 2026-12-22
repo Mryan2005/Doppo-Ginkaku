@@ -23,4 +23,6 @@ description: "Doppo-Ginkaku 的 /wish 需求分析。用户希望梳理问题、
 
 说明谁遇到什么问题、期望结果、范围、排除项和待确认项，给出一两个可观察的成功场景。逐项对照完整清单。已建档时每轮附 UUID、修订和本轮变化。`no-save` 只读，地图用 `--no-save`，跳过建档、更新和经验写入，每轮在回复中给出含 ID、原句、含义、状态和修订的完整清单。
 
+涉及界面时，先区分用户想完成的任务与希望从哪里进入。对照已有页面和本轮其他需求，保留每条需求 ID 和入口，避免将新增入口直接推断为新增页面。
+
 按需附[界面草案](../software-development-framework/references/design-ui.md)、[文本 UML](../software-development-framework/references/design-uml.md)或简短行为草案。涉及界面时只读[主题偏好](../software-development-framework/references/design-theme.md)。明确要求详细设计才携清单转入[设计](../design/SKILL.md)。保存设计片段或骨架也须通过[保存前审查](../software-development-framework/references/syntax-review.md)。

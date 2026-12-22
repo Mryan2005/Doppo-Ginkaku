@@ -1,6 +1,6 @@
 """Local, revision-checked documents for a project's preferences and development feedback."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -35,12 +35,18 @@ def read_state(path, key):
     return (row[0], json.loads(row[1])) if row else (0, None)
 
 
-def replace_state(path, key, revision, value):
-    """Reject stale writes, including two concurrent first writes."""
-    data = json.dumps(value, ensure_ascii=False, allow_nan=False)
+@contextmanager
+def write_transaction(path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        yield db
+
+
+def replace_state(path, key, revision, value):
+    """Reject stale writes, including two concurrent first writes."""
+    data = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    with write_transaction(path) as db:
         db.execute("CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, revision INTEGER, data TEXT)")
         current = db.execute("SELECT revision FROM documents WHERE name = ?", (key,)).fetchone()
         if (current[0] if current else 0) != revision:

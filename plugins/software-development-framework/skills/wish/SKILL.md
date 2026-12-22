@@ -25,4 +25,6 @@ description: "Doppo-Ginkaku 的 /wish 需求分析。用户希望梳理问题、
 
 涉及界面时，先区分用户想完成的任务与希望从哪里进入。对照已有页面和本轮其他需求，保留每条需求 ID 和入口，避免将新增入口直接推断为新增页面。
 
+用户要求借鉴现有 App 时，随需求 ID 记录参考对象、页面、想借鉴的部分和要保留的项目特点。用户只说了应用类型就保留该范围，不擅自指定品牌。只记录参考意图，不搜索或打开浏览器查图。
+
 按需附[界面草案](../software-development-framework/references/design-ui.md)、[文本 UML](../software-development-framework/references/design-uml.md)或简短行为草案。涉及界面时只读[主题偏好](../software-development-framework/references/design-theme.md)。明确要求详细设计才携清单转入[设计](../design/SKILL.md)。保存设计片段或骨架也须通过[保存前审查](../software-development-framework/references/syntax-review.md)。

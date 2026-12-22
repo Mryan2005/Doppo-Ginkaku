@@ -252,6 +252,8 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 项目主题和开发经验
 
+可以直接说「参考现有阅读 App 实现书架和详情页，保留我们的品牌色」。`/wish` 记录参考对象和借鉴范围，`/design` 将它们对应到目标页面。只有 `/dev` 实现界面时才按需搜索 [UI Notes 截图库](https://uinotes.com/pin) 或用浏览器查看截图。`/theme` 不触发检索。
+
 用 [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md) 描述项目界面的配色、字体、间距和明暗模式。Framework 也识别 `/theme show`、`preview`、`set` 和 `reset`。预览只展示方案，设置只修改本地偏好。`/wish` 保留视觉目标，`/design` 将采用的[主题配置](plugins/software-development-framework/skills/software-development-framework/references/design-theme.md)和组件映射写入设计并检查文字对比度。`/dev` 使用已审查的版本。
 
 Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检索与相对收益排序，按项目分别记录**需求、设计、主题、架构、编码、调试、测试、性能和 Token** 九类反馈。`/wish` 可回查曾经漏掉的条件，`/design` 可查找引发重复实现的决策，`/dev` 可用已复现的故障补回归用例。每次按阶段最多返回三条线索，Quick 默认跳过。当前需求和项目证据优先。

@@ -1,0 +1,4 @@
+interface:
+  display_name: "查看项目进度"
+  short_description: "只读核对当前分支、需求进展、有效验证证据和实际阻塞原因"
+  default_prompt: "用 Doppo-Ginkaku 的 $status 查看当前分支已实现和已验证的内容，列出阻塞项。"

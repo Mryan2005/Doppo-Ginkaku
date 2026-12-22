@@ -3,8 +3,13 @@
 import json
 from pathlib import Path
 
+from design_file import check_design_file
+from design_intake import read_checkpoint, task_directory
 from design_receipts import verify_artifact_receipts
 from review_io import digest, reject_experience
+
+
+MODES = ("quick", "standard", "rigorous")
 
 
 def add_handoff_options(cli):
@@ -31,7 +36,18 @@ def handoff_task(handoff, requested):
     return sealed or requested
 
 
-def load_handoff(path, expected, developer):
+def check_saved_design(project, handoff, packet):
+    # The source tree will change during implementation. The approved document must not.
+    if project is None or not handoff.get("task") or handoff.get("mode") not in MODES:
+        raise ValueError("a saved design needs --project, a sealed intake task and development mode")
+    revision = handoff.get("design_revision")
+    current = read_checkpoint(task_directory(project, handoff["task"]))
+    if type(revision) is not int or revision != current["revision"]:
+        raise ValueError("saved design revision does not match the latest checkpoint")
+    check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
+
+
+def load_handoff(path, expected, developer, *, project=None):
     handoff_raw = path.read_bytes()
     handoff = json.loads(handoff_raw.decode("utf-8-sig"))
     if digest(handoff_raw) != expected:
@@ -45,4 +61,6 @@ def load_handoff(path, expected, developer):
     reject_experience(handoff)
     reject_experience(packet)
     verify_artifact_receipts(packet, handoff.get("artifact_receipts"), author=handoff["designer"])
+    if "design_file" in handoff or "design_revision" in handoff:
+        check_saved_design(project, handoff, packet)
     return handoff, raw, packet

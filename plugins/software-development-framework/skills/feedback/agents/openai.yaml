@@ -1,0 +1,4 @@
+interface:
+  display_name: "报告SoftwareDevelopmentFramework插件问题"
+  short_description: "把插件问题或功能建议整理成可公开、可复现的脱敏反馈草稿"
+  default_prompt: "用 Doppo-Ginkaku 的 $feedback 帮我起草 Software Development Framework 插件问题，先列出需要补充的信息。"

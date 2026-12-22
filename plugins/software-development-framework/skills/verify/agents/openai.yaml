@@ -1,0 +1,4 @@
+interface:
+  display_name: "独立验收"
+  short_description: "对照原始需求和最新修订，独立检查反例、回归结果与未验证项"
+  default_prompt: "用 Doppo-Ginkaku 的 $verify 按本次需求独立核验当前改动，在隔离副本中重跑相关测试，列出通过项、失败项和证据缺口。"

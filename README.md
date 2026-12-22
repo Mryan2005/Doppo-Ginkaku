@@ -4,6 +4,20 @@
 
 Framework 按任务提取相关入口、依赖和测试，把每条需求从原句和修订追踪到实现与验收。用独立复测查漏项，用对照评测衡量准确率和完整任务成本。
 
+## 直接说你想做什么
+
+启用插件后，可以用自然语言描述任务。需要指定插件时，在对话中选择 **Software Development Framework** 再说目标。插件按当前请求自动路由，命令和技能卡仍可用。
+
+| 你说 | 插件怎么处理 |
+| --- | --- |
+| 收藏后刷新就没了，查下原因，先别改 | 只读排查，给出证据和修复建议 |
+| 那就修好，别动数据库 | 沿用刚才的问题，检查现有实现，在限制内修复并验证 |
+| 先把收藏流程写进设计稿，再做出来 | 审查、保存并回读设计，再衔接开发和验收 |
+| 按我最初的要求查漏项 | 独立核验，列出缺口，不代为修改 |
+| 这个 PR 现在能合吗 | 只核对合并条件 |
+
+“继续”沿用唯一尚未完成且已获授权的工作。目标不清时会先核对上下文，必要时才向你确认。自动路由在插件被调用后生效，不接管其他插件的会话。
+
 ## 文档导航
 
 | 文档 | 内容 |
@@ -14,7 +28,7 @@ Framework 按任务提取相关入口、依赖和测试，把每条需求从原�
 | [Framework Approvals](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Framework-Approvals) | 在 GitHub PR 的 Checks 查看独立审查、测试、风险和个人或团队审批进度。 |
 | [完成核验与准确率评估](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation) | 用 `/verify` 独立重跑，用 `/eval` 比较原生、pstack 适配版、当前和上一版 Framework。 |
 | [项目开发经验](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Development-Experience) | 复用九类项目经验，追溯实际结果，停用过期记录。 |
-| [项目地图](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | 用 `/project-map` 生成可切换 2D、3D 和依赖表的离线 HTML。 |
+| [项目地图](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Project-Map) | `/project-map text` 用三份 Markdown 描述系统。`/project-map` 生成含 2D、3D 和依赖表的离线 HTML。 |
 | [使用示例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Examples) | 常用命令、界面与验收配对示例、Agent 规则示例。 |
 | [设计语言与验收](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Design-Language) | 自然语言伪代码、中文 HTML、SQL、信号量和测试用例。 |
 | [语句手册](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Statement-Reference) | 按语句查阅写法、示例与检查规则，包括 P/V 操作和 SQL 增删改查。 |
@@ -44,7 +58,25 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### Codex 桌面端
 
-通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。六个 Skill 分别是 `$software-development-framework`、`$theme-design`、`$agent-rules`、`$project-map`、`$analyze` 和 `$train`。
+通过上面的命令注册仓库市场后打开 Codex，进入「插件」，搜索 **Software Development Framework** 并安装。已由 CLI 安装时，在新的项目会话中使用插件即可。
+
+## 按任务选技能
+
+插件提供 22 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+
+| 要做的事 | 可单独使用的技能 |
+| --- | --- |
+| 接入项目、约定 Agent 规则 | [`$init`](plugins/software-development-framework/skills/init/SKILL.md)、[`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
+| 理解代码、查缺陷与优化空间 | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md)、[`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
+| 需求分析、建模与详细设计、批准指定修订 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md)、[`$design`](plugins/software-development-framework/skills/design/SKILL.md)、[`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
+| 一次提出要求，写入设计文稿后直接开发 | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
+| 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
+| 实现需求、独立验收、对照评估 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md)、[`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
+| 查进度、恢复任务、规划版本 | [`$status`](plugins/software-development-framework/skills/status/SKILL.md)、[`$resume`](plugins/software-development-framework/skills/resume/SKILL.md)、[`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
+| 审查 PR、发布指定版本 | [`$merge`](plugins/software-development-framework/skills/merge/SKILL.md)、[`$release`](plugins/software-development-framework/skills/release/SKILL.md) |
+| 练习判断、管理项目经验、报告插件问题 | [`$train`](plugins/software-development-framework/skills/train/SKILL.md)、[`$experience`](plugins/software-development-framework/skills/experience/SKILL.md)、[`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
+
+同名技能并存时，选 **Software Development Framework** 下的卡片，例如 `software-development-framework:wish`。子命令沿用所属技能。`/train wish` 只练习推断，`/design review` 只评审现有设计，`/merge status` 只查 PR。给组合任务加 `no-save` 时，各阶段都只在回复中展示内容。
 
 ### 用 JitRL 训练愿望推断
 
@@ -57,6 +89,8 @@ codex plugin add software-development-framework@mryan2005-framework
 /train case wish-01 variant no-save
 /train case wish-01 exception no-save
 ```
+
+每次梳理需求、设计或开发，Framework 会自动检索已安装题库中最相关的案例，每次最多两条。比如文本块自动合并遇到新增换行时，程序应自行定位差异。开发时要复现并修复定位错误，验证换行得到保留、正文修改落在目标位置。案例只用于查漏，当前需求和项目约定优先。Quick 也会查题库。
 
 试答后可以说「复盘这道题」查看主问题的参考思路。题库和复盘不自动写入训练记录。只在项目明确、允许记忆且你评价了具体判断时，插件才会在本机更新该项目的训练经验。
 
@@ -97,9 +131,35 @@ codex plugin add software-development-framework@mryan2005-framework
 
 项目地图提供[只读扫描命令](tools/project-map/README.md#软件体检)。Python 使用语法树和项目内导入关系，C/C++、Rust、QML 使用针对性文本匹配。其他语言可直接阅读源码。静态命中和未命中都需要结合实际行为核实。
 
+### 敏捷开发
+
+直接说要改什么，或使用 [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md)。Codex 先动手，遇到需要你决定的问题就问，等待时继续不受影响的工作。你答复后它直接接着开发和验证，无需再发 `/dev`。
+
+```text
+/agile 词典搜索失败时保留输入，显示重试按钮，重试成功后更新结果。
+```
+
+例如，重试时用户已经改了搜索词。如果项目没有约定，Codex 会问你重试原词还是搜索新词，同时继续实现输入保留和失败提示。你回答「用新词」后，它会接着实现并补测这个场景。
+
+默认不另写设计稿。改动按风险自动选档，涉及数据库、权限等高风险操作时仍执行严格检查。只想预览改动范围和验证计划可用 `/agile no-save`。希望先保存设计文稿再开发时用 `/quick-dev`。
+
+### 快速开发
+
+直接说「快速开发」并附上要求，也可以用 [`/quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md)。
+
+```text
+/quick-dev 词典搜索失败时保留输入，显示重试按钮，重试成功后更新结果。
+```
+
+1. **提要求**。沿用当前任务的确认项和修正。只有会影响结果的关键条件不明确时才提问。
+2. **写入设计文稿**。把需求、现有代码的复用位置、伪代码、源码骨架和验收用例写成一份 Markdown。通过语法和逻辑审查后，按项目约定保存并回读。默认保存到 `docs/design/<任务UUID>-r<修订号>.md`。
+3. **接着开发**。开发代理核对文稿和修订后直接实现，独立验收者复测。交付文稿链接、代码变更、验证结果与缺口。
+
+无需逐步输入 `/wish`、`/design` 和 `/dev`。项目要求的人工审批仍然生效。文稿没保存成功或发生变化时暂停开发。`/quick-dev no-save` 只在对话中展示草稿。仅需低风险小修且不需要文稿时可用 `/dev quick`。
+
 ### 预估 Token 并安排 Agent
 
-可以直接问「估一下这几项任务各要用多少 Token，怎么分给 Agent，先别开发」。Framework 会只读核对范围，逐项给出档位、依据和分工。开发请求也会在开工前做这一步。
+可以直接问「估一下这几项任务各要用多少 Token，怎么分给 Agent，先别开发」。Framework 会只读核对范围，逐项给出档位、依据和分工。开发时默认在内部估算，无需手动选档。
 
 | 预计消耗 | 推理强度 | 例子与分工 |
 | --- | --- | --- |
@@ -111,18 +171,6 @@ codex plugin add software-development-framework@mryan2005-framework
 两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图可建议先跑和延后哪些 Python 测试文件。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
 
 没有可比用量记录时只报档位。有至少两次同项目、同类任务的完整实测，才显示包含主会话、子代理和返工的历史最小值至最大值。若宿主无法切换推理强度，会说明限制。详见[预估依据](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估)和[Agent 调度](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent)。
-
-### 敏捷开发
-
-直接说要改什么，或使用 [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md)。Codex 先动手，遇到需要你决定的问题就问，等待时继续不受影响的工作。你答复后它直接接着开发和验证，无需再发 `/dev`。
-
-```text
-/agile 词典搜索失败时保留输入，显示重试按钮，重试成功后更新结果。
-```
-
-例如，重试时用户已经改了搜索词。如果项目没有约定，Codex 会问你重试原词还是搜索新词，同时继续实现输入保留和失败提示。你回答「用新词」后，它会接着实现并补测这个场景。
-
-默认不另写设计稿。改动按风险自动选档，涉及数据库、权限等高风险操作时仍执行严格检查。只想预览改动范围和验证计划可用 `/agile no-save`。
 
 ### 自动选择开发模式
 
@@ -211,6 +259,16 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 经验与主题偏好分别保存在本机 Codex 状态目录，独立克隆和工作树互不共享。重置主题会保留经验。`no-save` 不写入。独立评审、隐藏测试和对照评估不读写历史，分数不参与验收或审批。插件不训练模型。
 
 ### 查看已有项目的架构
+
+输入 **`/project-map text`**，也可以直接说「根据现有代码和项目知识建立文本框架」。Codex 对照项目文档、已确认设计和地图中的业务说明，在同一版本上生成三份可分别维护的 Markdown。冲突处并列标明来源与源码现状。未确认的草稿不作为现有能力。
+
+| 文件 | 回答的问题 |
+| --- | --- |
+| `系统架构图.md` | 请求从哪进入，模块如何关联，数据流向哪里？用文字与箭头表示，无需图形工具。 |
+| `模块职责.md` | 各模块负责什么、由谁使用、依赖哪些组件，源码在哪？ |
+| `接口契约.md` | 有哪些入口，接收和返回什么，失败或写入会产生什么结果？ |
+
+默认保存在项目外。`/project-map text --output docs/架构` 可指定目录，遇到不同内容的同名文件会保留原件。`/project-map text no-save` 只在对话里显示。[知识来源、差异核对与覆盖范围](plugins/software-development-framework/skills/project-map/references/text-framework.md)
 
 在项目会话输入 **`/project-map`** 或 **`/project-map html`**，Codex 就会扫描当前项目，直接返回可打开的 `project-map.html` 链接。也可以使用 [`$project-map html`](plugins/software-development-framework/skills/project-map/SKILL.md)。网页内嵌查看器和数据，双击即可离线浏览，无需启动服务。
 

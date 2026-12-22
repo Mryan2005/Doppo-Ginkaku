@@ -32,6 +32,12 @@ class TrainingCasesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_previous_merge_case_id_opens_the_corrected_bug(self):
+        current = self.run_cli("show", "design-4dd50ea8d48b")
+        self.assertEqual(self.run_cli("show", "design-dd8f0cbd4f19"), current)
+        self.assertIn("复现并修复", current["prompt"])
+        self.assertNotIn("design-dd8f0cbd4f19", self.run_cli("list"))
+
     def test_catalog_and_stage_filters_cover_same_scenarios(self):
         catalog = self.run_cli("list")
         core = json.loads((SKILL / "assets/cases.json").read_text(encoding="utf-8"))

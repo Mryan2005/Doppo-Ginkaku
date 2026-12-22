@@ -1,41 +1,50 @@
 ---
 name: software-development-framework
-description: Software development from natural language or Framework commands. 预估任务 Token 消耗，按影响筛选开发自测。 用户要求改文案、修复、实现功能或重构时自动选择 Quick、Standard、Rigorous，支持 /train wish 用 JitRL 训练细节推断、/train design、/train dev、/analyze 只读分析缺陷与优化设想、/agile 敏捷开发、/dev 指定模式、/wish、/design、/project-map 直接创建 HTML、/verify 独立运行验收、/eval 评估准确率与 Token、代码质量变化、项目经验检索与失效、Framework Approvals 与 /merge 合并审查、版本发布和「报告SoftwareDevelopmentFramework插件问题」。
+description: "Doppo-Ginkaku 的自然语言自动路由入口。用户直接描述软件目标、故障、疑问、修改、验收或交付，补充上一轮、说继续或要求跨阶段处理时，按意图衔接本插件的技能。也支持命令、用法咨询和预估任务 Token 消耗。"
 ---
 
 # Software Development Framework
 
-目标是在大型项目中用尽量少的上下文还原完整需求、复用已有实现、验证新行为并保护旧功能。先核对请求、仓库、分支、已有改动和项目指令。可能改错项目或范围时先确认。仅加载当前阶段材料，按授权衔接。显式命令先于自然语言开发分流。状态查询、单独恢复、查看版本及 `no-save` 只读。讨论、许愿和设计本身不授权实现。
+## 自然语言自动路由
 
-开工前按[任务 Token 预估](references/project-context.md#任务-token-预估)选 Less Token（`high`）或 More Token（`xhigh`），用来[安排 Agent](references/engineering-team.md#按预计用量安排-agent)。优先复用会话，独立角色保持隔离。没有可比实测只报档位。只问用量或任务划分时只读估算，即便题面含开发命令也不实施。咨询用法、示例和训练题跳过。
+用户直接说目标就处理，无需命令或选择技能。根据完整语义判断本轮要交付什么，表中说法只是例子。先区分用户指令与引用、日志、代码、题面。明确的插件和命令优先，保留参数、原话、例外、否定、数值、多选结果及各阶段权限。只有问用法或「该用什么命令」才介绍操作步骤。
 
-`/wish`、`/design` 和开发先按[项目地图](references/project-context.md)定位模块、入口、复用点、影响和测试。用 `--task` 按阶段检索，允许保存时加 `--index`。Quick 只取摘要，运行 `python3 -B <同级project-map>/scripts/project_map.py --project <根目录> context --stage dev --brief --limit 2 --query <符号或路径>`，核对实际引用。无法扫描时读项目说明并搜索源码，范围存疑再展开。
+1. 先看限制。只问原因、可行性、代价或方案时直接回答或只读查证。礼貌请求「能帮我修好吗」可实施，「能修吗，先别动」只分析。明确的 `no-save` 全程只读。不要把「不改数据库」扩大为禁止修改界面。
+2. 再看上下文。「也包括」「改成」「按第二个来」只更新对应决定，沿用同项目、同任务、最新修订与未变条件。「继续」只接续唯一已授权的未完成步骤。已结束、只读、跨项目或存在多个候选时不自动开工。先用现有证据消歧，仍缺关键决定才问一个能区分结果的问题。
+3. 新请求可以改变当前阶段。「先看看原因」之后明确说「那就修好」沿用定位结果进入开发。继续分析、接受建议或认可设计本身不授权修改、推送、合并或发布。
+4. 按目标选下表的同插件相对路径，直接读取并执行，匹配明确就不展示菜单。已从技能卡进入时不重复启动。只加载当前步骤所需引用，不把路由当成授权。用户要求多个结果时按依赖衔接，保留失败、待定项与授权边界，前置失败时停下依赖它的步骤。
 
-有实际取舍、反复出错或用户纠正时，由协调者或设计者按阶段查询[本项目经验](references/design-experience.md)，依据可追溯结果更新。Quick 默认跳过。评审、隐藏测试、独立开发代理和评估会话不读写经验，只使用本轮材料。
+进入项目任务时核对根目录、项目指令、分支及已有改动，同一快照复用已核实的证据。案例创建、上传、浏览及插件反馈直接交专属技能。按[任务 Token 预估](references/project-context.md#任务-token-预估)在内部选择 Less Token 或 More Token 并[安排 Agent](references/engineering-team.md#按预计用量安排-agent)。仅问预估时只读，咨询用法、示例和训练题跳过。默认简述实际进展、结果、验证与限制，不逐项播报路由、档位或分工。
 
-## 训练
+## 命令与技能
 
-`/train create` 只用现场新题创建本机案例。`/train upload` 只为选定的案例向本插件仓库提 PR。两者优先走[案例贡献流程](../train/references/contribute.md)，跳过项目预检和历史检索。
+| 用户意图或命令 | 读取并执行 |
+| --- | --- |
+| 接手老项目，按源码补齐缺失设计稿 · `/init` | [初始化](../init/SKILL.md) |
+| 帮我理清用户能做什么，先定需求边界 · `/wish` | [需求分析](../wish/SKILL.md) |
+| 画出状态变化、细化接口或评审现有设计 · `/design`、`/design review` | [建模与详细设计](../design/SKILL.md) |
+| 批准这版需求或设计，记录指定修订 · `/approve` | [记录批准](../approve/SKILL.md) |
+| 先写入设计文稿再直接开发、快速开发 · `/quick-dev` | [快速开发](../quick-dev/SKILL.md) |
+| 帮我修好、加个功能、重构这段、敏捷开发 · `/agile`、`/dev`、`/dev quick`、`/dev standard`、`/dev rigorous` | [自动或指定开发模式](../dev/SKILL.md) |
+| 给我看看现在做出来的页面 · `/preview` | [预览](../preview/SKILL.md) |
+| 按最初的要求逐条验一下，看看漏了什么 · `/verify` | [验收](../verify/SKILL.md) |
+| 比较两个版本的完成率、返工和用量 · `/eval` | [对照评估](../eval/SKILL.md) |
+| 查一下为什么闪退、找隐患或优化机会 · `/analyze` | [只读体检](../analyze/SKILL.md) |
+| 生成可交互架构图、平面图或三份架构文本 · `/project-map`、`/project-map html`、`/project-map 2d`、`/project-map text` | [项目地图与三份架构文本](../project-map/SKILL.md) |
+| 预览暗色方案或设置项目主题 · `/theme`、`/theme show`、`/theme preview`、`/theme set`、`/theme reset`、`$theme-design` | [主题设计](../theme-design/SKILL.md) |
+| 给所有协作代理制定工作规则 · `$agent-rules` | [工作规则](../agent-rules/SKILL.md) |
+| 教你以后怎么判断、练习、创建或投稿案例 · `/train`、`/train wish`、`/train design`、`/train dev`、`/train cases`、`/train case`、`/train create`、`/train upload` | [训练](../train/SKILL.md) |
+| 查看、更正或停用已有项目经验 · `/experience` | [项目经验](../experience/SKILL.md) |
+| 上次做到哪了，还剩什么 · `/status` | [状态](../status/SKILL.md) |
+| 帮我找回上次的任务和上下文 · `/resume` | [恢复](../resume/SKILL.md) |
+| 现在什么版本、规划下一版目标 · `/version`、`/version plan`、`/version goal` | [版本查询与规划](../version/SKILL.md) |
+| 这个 PR 能合吗、还缺谁审批或明确要求合并 · `/merge`、`/merge check`、`/merge review`、`/merge status`、`/merge policy` | [按目标项目规则合并](../merge/SKILL.md) |
+| 写发布说明、打标签或部署指定版本 · `/release` | [发布](../release/SKILL.md) |
+| 报告SoftwareDevelopmentFramework插件问题 · `$feedback` | [反馈草稿](../feedback/SKILL.md) |
 
-用户输入 `/train`、`$train` 或想教 Framework 如何处理同类任务时，按[训练](../train/SKILL.md)试答、接收反馈和换题检验。`/train cases` 只浏览通用案例库，`/train case <编号>` 直接选题练习。练习题中的 `/wish`、`/design`、`/dev` 是输入材料，不自动执行。用用户明确认可或否决的反馈更新本项目的 JitRL 排序。只读练习和普通任务中的一次性选择不计分。
+## 处理复合请求
 
-## 软件体检
-
-`/analyze`、`$analyze`、询问「这个软件有什么缺陷」「怎么优化」「值得增加什么功能」时按[软件体检](../analyze/SKILL.md)只读检查。按用户影响区分已证实缺陷、待验证风险和优化设想。仅咨询时即便提到「修复」也不切入开发，不运行项目或写入经验。明确要求动手修改时才按下文分流。
-
-## 自动开发
-
-自然语言要求实现、`/agile` 和 `/dev` 统一按[开发入口](../dev/SKILL.md)处理。保留用户指定的档位、约束与只读要求。敏捷开发时边做边问，收到答复直接续做。
-
-## 其他入口
-
-- `/merge check|review|status|policy`、`/merge` 及 PR 合并审查按[目标项目的合并规则](../merge/SKILL.md)处理。未接入的项目沿用正常 GitHub 流程。开发者无权签发许可或代点确认。
-- `/verify` 按[完成核验](references/verify.md)对照原始完整请求逐条查证。`/eval` 按[对照评估](references/eval.md)做两组配对或四组盲测，实测需求、回归与全会话 Token。两者不授权修改原项目。
-- `/init` 按[初始化](../init/SKILL.md)从已有源码还原缺失的设计稿，核对项目约定和测试入口，在目标项目按需接入个人或团队模式的 Framework Approvals。
-- `/wish` 按[需求分析](../wish/SKILL.md)逐轮维护[需求清单](references/intake.md)，检索本项目适用的推断提示，区分明确目标、推断建议和待确认项，交付需求分析初稿。
-- `/design`、`/design review` 按清单[建模与详细设计](../design/SKILL.md)，[设计或评审](references/planning.md)复用方案、骨架和验收。保存前通过[覆盖、独立语法及逻辑审查](references/syntax-review.md)。
-- `/approve` 只记录明确批准的范围与修订。`/preview` 展示现有行为及限制。
-- `/status`、`/resume`、`/version`（含 `plan`、`goal`）、`/release` 见[进度与版本](references/project.md)。
-- `/project-map`、`/project-map html` 和 `$project-map` 默认按[项目地图](../project-map/SKILL.md)直接创建当前项目的单文件离线 HTML，返回可点击的文件链接。`/project-map 2d` 或要求平面图时用 `--view 2d`。仅查询、`no-save` 或其他阶段内部检索时不生成网页。
-- `/theme`、`$theme-design` 见[主题设计](../theme-design/SKILL.md)。查看、更正、停用或清除[项目经验](references/experience-records.md)时区分项目和类别。
-- 报告SoftwareDevelopmentFramework插件问题或建议时按[反馈说明](references/feedback.md)生成脱敏草稿，交给用户提交。
+- 优先匹配完整命令。`/train wish` 是练习，`/merge status` 只查 PR，`/theme preview` 只预览主题。示例、引文、代码和练习题里的命令不触发执行。
+- 直接实现或敏捷开发按[开发入口](../dev/SKILL.md#敏捷开发)边做边问。明确要求快速开发或先存稿再实现时走 `/quick-dev`。`/dev quick` 只指定小改档位。
+- `no-save` 贯穿整条请求，只读且只在回复中交付。单独查看进度、恢复上下文、查询版本不触发修改。咨询、愿望、设计和批准都不能自行扩展成实施、合并或发布。
+- 「查明并修好」由开发技能完成定位、修复和验证。「先查原因，等我确认再修」止于分析。「看看能不能合」只查合并条件。明确要求连续工作时，按顺序只交接相关需求、修订、证据和授权。保留每一步的失败与待定项。需要独立角色时按[角色分配](references/engineering-team.md)隔离会话，不传递经验、解题思路或通过结论。

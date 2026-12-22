@@ -8,7 +8,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$WEB" --project "$API" scan
 python3 -B "$MAP/scripts/project_map.py" --project "$WEB" --project "$API" html
 ```
 
-- `html`、`export`、`serve`、`scan`、`read`、`business`、`explain`、`check` 支持多根目录。首选离线 HTML，初始视图可选 `--view 2d`。单一 `--github` 修订无法代表多仓库，保留各项目的相对源码位置。开发上下文、质量检查和软件体检仍逐个项目生成。Android 专用地图按原标准另外处理。
+- `html`、`export`、`serve`、`scan`、`read`、`business`、`explain`、`check` 支持多根目录。首选离线 HTML，初始视图可选 `--view 2d`。单一 `--github` 修订无法代表多仓库，保留各项目的相对源码位置。文本框架、开发上下文、质量检查和软件体检仍逐个项目生成。Android 专用地图按原标准另外处理。
 - `projects` 给出显示名和编号。底层对象、类、符号、数据对象及其引用按项目隔离。用合图返回的完整 ID 和带项目前缀的源码位置。默认输出按项目组合单独保存。
 - JS / TS 中的 `fetch` 和 `axios` 使用静态站内路径且方法和路径唯一匹配时，从调用文件连到 API。请求体与响应体另按对象契约核对。匹配只代表源码中的静态关系，需核对实际代理、路由前缀和部署配置。
 - Python 导入需要项目根目录 `pyproject.toml` 的 uv 或 Poetry 本地路径指向另一个选中项目，并能在其根目录或 `src` 定位唯一模块。相同包名、类名、表名、相似路径、共享第三方依赖都不能单独证明有调用关系。

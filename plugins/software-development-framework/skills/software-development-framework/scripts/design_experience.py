@@ -40,10 +40,22 @@ def load_history(path, scope):
     return revision, history, retired
 
 
-def recall(path, stage, request, now):
+def packaged_cases(stage, tags):
+    skills = str(Path(__file__).resolve().parents[2])
+    sys.path.insert(0, skills)
+    try:
+        from train.scripts.case_library import related_cases
+        return related_cases(stage, tags)
+    finally:
+        sys.path.remove(skills)
+
+
+def recall(path, stage, request, now, *, cases_only=False, no_cases=False):
     """Return ordinary observations and separately scored, stage-specific decisions."""
     scope_key = "train-" + stage
     tags, context = query(request)
+    if cases_only:
+        return {"case_prompts": packaged_cases(stage, tags)}
     revisions, best = {}, []
     for scope in STAGES[stage]:
         revisions[scope], history, _ = load_history(path, scope)
@@ -53,6 +65,8 @@ def recall(path, stage, request, now):
     best.sort(key=lambda item: -similarity(set(tags), item))
     result = {"revisions": revisions, "observations": best[:MAX_RESULTS]}
     if scope_key in TRAINING:
+        if not no_cases:
+            result["case_prompts"] = packaged_cases(stage, tags)
         revision, records, _ = load_history(path, scope_key)
         if revision:
             result["training"] = hints(records, stage, tags, context, now)
@@ -123,7 +137,8 @@ def execute(args):
     if args.command in ("rank", "recall", "record"):
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if args.command == "recall":
-        return recall(path, args.stage, data, datetime.now(timezone.utc))
+        return recall(path, args.stage, data, datetime.now(timezone.utc),
+                      cases_only=args.cases_only, no_cases=args.no_cases)
     revision, history, retired = load_history(path, args.scope)
     now = datetime.now(timezone.utc)
     if args.command == "rank":
@@ -149,7 +164,11 @@ def main():
     cli.add_argument("--project", type=Path, required=True)
     cli.add_argument("--scope", choices=tuple(FIELDS), help="required except for stage recall")
     commands = cli.add_subparsers(dest="command", required=True)
-    commands.add_parser("recall", help="read tags and context for one stage").add_argument("stage", choices=STAGES)
+    lookup = commands.add_parser("recall", help="read tags and context for one stage")
+    lookup.add_argument("stage", choices=STAGES)
+    flags = lookup.add_mutually_exclusive_group()
+    flags.add_argument("--cases-only", action="store_true", help="skip all project history")
+    flags.add_argument("--no-cases", action="store_true", help="omit practice prompts during training")
     commands.add_parser("rank", help="read tags, context and optional eligible candidates from stdin")
     commands.add_parser("list", help="inspect feedback and eligibility in one scope, newest first")
     for name in ("record", "invalidate", "forget", "clear"):
@@ -162,6 +181,8 @@ def main():
     args = cli.parse_args()
     if (args.command == "recall") != (args.scope is None):
         cli.error("omit --scope for recall and specify it for all other commands")
+    if args.command == "recall" and args.cases_only and "train-" + args.stage not in TRAINING:
+        cli.error("--cases-only requires wish, design or dev")
     try:
         print(json.dumps(execute(args), ensure_ascii=False))
     except (OSError, ValueError, TypeError, sqlite3.Error) as error:

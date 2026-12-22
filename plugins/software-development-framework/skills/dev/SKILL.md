@@ -7,18 +7,22 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 `/dev`、`$dev` 和自然语言修改请求沿用用户的最新原话、修正、范围与验收条件。咨询、许愿、设计或训练示例不授权实现。`no-save` 只读，给出定位、拟改内容和检查计划，不修改或建档。
 
+用户说「快速开发」、`/quick-dev` 或要求先写设计文稿再实现时，按[快速开发](../quick-dev/SKILL.md)先保存设计。收到该流程已核验的交接后，直接按封存模式实施，不重复建档或起草。下文 Quick 的免建档规则仅针对单独的小改请求。
+
+仅报告症状或问原因时转到[只读分析](../analyze/SKILL.md)。明确要求查明并修好时直接定位、修复和验证。仅在同一已授权任务内续办，短答不扩大权限。
+
 ## 敏捷开发
 
 `/agile <需求>`、「敏捷开发，……」和明确要求直接实现时，沿用当前项目与最新有效需求。仅说命令时，已有唯一明确的待办就继续，否则只问要实现什么。用法咨询、引用、示例和 `/agile no-save` 均只读。
 
-- 需求清楚就直接开发。按下文选档，默认不另写设计稿。高风险改动仍走 Rigorous。要求先保存设计再开发时，按[详细设计](../design/SKILL.md)完成审查和交接。
+- 需求清楚就直接开发。按下文选档，默认不另写设计稿。高风险改动仍走 Rigorous。要求先保存设计再开发时按快速开发处理。
 - 先查源码、契约和已有答复。技术问题自行解决。涉及用户决策的行为、权限、数据去留或范围冲突，在发现时立即提问，说明具体影响和可选做法。优先异步提问，合并已知疑点。
 - 等待答复期间继续独立的实现和测试。沉默和预选项不代表同意。全部受阻时保留进度，说明阻塞点。
 - 收到答复后沿用原需求和未变条件，调整已有代码与测试，直接续做，无需用户再发 `/dev`。新问题同样处理。风险或已批契约变化时补齐检查。按最新需求和全部答复进行独立验收，未决项不得报为完成。
 
 ## 确定本次模式
 
-核对项目指令、仓库、分支、基线和已有改动。用 [project_map.py](../project-map/scripts/project_map.py) 定位入口与调用方，核实源码、复用点和测试，扫描失败则手查。按影响、风险和相关模块复杂度选开发模式，另按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)确定推理强度和[Agent 分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)。开工时一起简述模式、预估、依据和分工。仅问预估时只读。
+核对项目指令、仓库、分支、基线和已有改动。用 [project_map.py](../project-map/scripts/project_map.py) 定位入口与调用方，核实源码、复用点和测试，扫描失败则手查。按影响、风险和相关模块复杂度选开发模式，另按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)确定推理强度和[Agent 分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)。默认在内部完成选档与分工，用户问起时再解释。仅问预估时只读。
 
 - **Quick** 仅限局部、低风险、依赖清楚的文案、小修复或简单调整。用 `context --stage dev --brief --limit 2 --query <符号或路径>` 取摘要。做最小修改，运行能检出原问题的检查并核对差异。另由验收者针对性独立复核，不建档、不启动设计或源码评审。
 - **[Standard](../software-development-framework/references/delivery.md)** 用于其余普通功能及影响尚不明确的任务。确认需求，简述入口、复用、失败行为和用例。开发、独立需求审查、最终验收各用不同会话。
@@ -28,6 +32,6 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 ## 实施与核验
 
-按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。协调者按[本项目经验](../software-development-framework/references/design-experience.md)用 `recall dev` 查复用与易错点，Quick 默认跳过。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
+按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。每次开发与续办时，协调者按[通用案例与项目经验](../software-development-framework/references/design-experience.md)用 `recall dev` 查复用与易错点，Quick 默认用 `recall dev --cases-only`。结合 `case_prompts` 核实当前实现和回归边界，只将本项目证据支持的公开用例交给开发者。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
 
-对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。Less Token 和 More Token 均可[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，失败或影响扩大时追加回归。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../software-development-framework/references/verify.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
+对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。Less Token 和 More Token 均可[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，失败或影响扩大时追加回归。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。

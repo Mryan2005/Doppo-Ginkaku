@@ -1,0 +1,4 @@
+interface:
+  display_name: "恢复开发上下文"
+  short_description: "按项目和任务找回有效修订、用户修正、验收进度与下一步"
+  default_prompt: "用 Doppo-Ginkaku 的 $resume 还原当前任务的最新范围、验收状态与下一步，先不继续改动。"

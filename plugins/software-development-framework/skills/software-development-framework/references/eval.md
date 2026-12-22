@@ -20,7 +20,7 @@
 
 [公开校准套件](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/tree/main/benchmarks/calibration) 包含词典收藏、离线采集重试与平台承重三道原创小题。其 `calibration: true` 表示仅用于检查流程。公开的隐藏标签只验证统计口径，不能充当真实保密题或大型项目实测。以下使用它的标准库入口。真实评估换成预先封存的套件和适配器。
 
-`SCRIPTS` 指本 Skill 脚本目录，`SUITE` 用绝对路径，`RUN` 为项目外尚不存在的专用目录。核实 `PSTACK` 是固定的 pstack 适配版，`PREVIOUS` 是上一个正式发布版本的插件目录，包含 `plugin.json`。保留两者的来源与提交号。脚本固定两份目录及当前插件的内容指纹，检查上版名称和较早的三段版本号。是否紧邻上一发行版由协调者核实。
+`SCRIPTS` 指[共用脚本目录](../scripts)的绝对路径，`SUITE` 用绝对路径，`RUN` 为项目外尚不存在的专用目录。核实 `PSTACK` 是固定的 pstack 适配版，`PREVIOUS` 是上一个正式发布版本的插件目录，包含 `plugin.json`。保留两者的来源与提交号。脚本固定两份目录及当前插件的内容指纹，检查上版名称和较早的三段版本号。是否紧邻上一发行版由协调者核实。
 
 ```sh
 python3 -B "$SCRIPTS/eval_framework.py" prepare --benchmark \

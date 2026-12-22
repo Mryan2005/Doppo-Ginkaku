@@ -1,6 +1,6 @@
 # 独立审查与保存
 
-从项目根目录调用 Python 3.10+。`SCRIPTS` 为当前 Skill 的 `scripts/` 绝对路径。SQL 检查另需 `python3 -m pip install -r "$SCRIPTS/requirements-sql.txt"`。独立审查需要可用的 Codex CLI 和文件登录或已有的 `OPENAI_API_KEY`。
+从项目根目录调用 Python 3.10+。`SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。SQL 检查另需 `python3 -m pip install -r "$SCRIPTS/requirements-sql.txt"`。独立审查需要可用的 Codex CLI 和文件登录或已有的 `OPENAI_API_KEY`。
 
 ## 独立逻辑审查与需求覆盖
 

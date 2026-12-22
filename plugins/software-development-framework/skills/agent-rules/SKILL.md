@@ -1,11 +1,11 @@
 ---
 name: agent-rules
-description: Create or review AGENTS.md rules and role profiles for coding agents. 用于给所有 Agent 立规矩、限定规则适用范围或审查规则冲突。
+description: "Doppo-Ginkaku · 用 $agent-rules 创建或审查 AGENTS.md、目录覆盖和角色规则，明确哪些 Agent 需要遵守。"
 ---
 
 # Agent 工作规则
 
-先核对仓库、当前目录和实际加载的规则链。默认只处理当前项目，跨项目或帐号级规则需用户明确指定。
+`$agent-rules` 先核对仓库、当前目录和实际加载的规则链。默认只处理当前项目，跨项目或帐号级规则需用户明确指定。
 
 | 适用对象 | 维护位置 |
 | --- | --- |

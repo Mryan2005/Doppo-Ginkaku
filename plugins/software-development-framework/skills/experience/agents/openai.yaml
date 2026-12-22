@@ -1,0 +1,4 @@
+interface:
+  display_name: "管理项目经验"
+  short_description: "查阅、更正或停用项目经验，保留证据、适用范围和有效期"
+  default_prompt: "用 Doppo-Ginkaku 的 $experience 只读查看本项目近期有哪些调试经验，标明来源及是否仍适用。"

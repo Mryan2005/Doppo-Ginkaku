@@ -1,0 +1,25 @@
+---
+name: verify
+description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原始请求复查交付、重跑验收与关联回归或核对现有回执时使用。单独调用不改原项目。"
+---
+
+# 独立核验
+
+`/verify`、`$verify` 按[完成核验](../software-development-framework/references/verify.md)逐项查证，止于报告，不改源码、断言或真实数据，不自动修复。`no-save` 只读已有材料，不重跑，列明无法新验的部分。
+
+## 还原范围
+
+单独核验时按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)考虑实际回归范围。验收者自行取证，分批读取不裁剪应跑的用例。仅询问预估时不启动验收。
+
+1. 协调者按[角色分配](../software-development-framework/references/engineering-team.md)另开独立验收会话，核实宿主会话 ID，与设计、开发、隐藏测试和各评审隔离。不继承对话、记忆、评语、开发者结论或隐藏用例，不读写项目经验。缺少独立会话须报告未完成。
+2. 核对仓库、分支、改动和项目指令。依据原句、修正、全部选择、最新 `--task` 与获批交接恢复完整[清单](../software-development-framework/references/intake.md)。无任务和交接时用 `--requirements`，保留未决、延期和排除项。核对本轮[验收证据](../software-development-framework/references/dev-evidence.md)。Quick 查针对性证据，Standard 加独立需求评审，Rigorous 核对隐藏测试及需求、源码双评审。
+
+## 独立取证
+
+用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage verify --no-save` 查变更后的入口、共享依赖和越界差异。回读实际调用与断言，为每条确认项独立映射实现位置、输入、预期和测试文件。覆盖成功、失败、边界与禁止副作用，主动构造反例。
+
+在隔离数据和权限的可丢弃副本中，按[重跑步骤](../software-development-framework/references/verify.md#独立重跑)用 [verify_delivery.py](../software-development-framework/scripts/verify_delivery.py) 核对原始快照和回执，传 `--independent`、`--independent-map`，逐文件运行映射及完整回归计划的并集。补查静态分析缺口。无法生成 JUnit 时记录手工动作、预期、实际、证据和快照，单列未自动复跑范围。
+
+## 判定
+
+自动核验须同时满足 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。回放 `replay` 通过只说明回执一致。逐项列来源、修订、实现位置、输入预期和断言结果，汇总回归文件、通过数和缺口。实际失败记 `fail`，缺证、跳过、未收集、歧义或证据失效记 `blocked`，说明还需怎样验证。

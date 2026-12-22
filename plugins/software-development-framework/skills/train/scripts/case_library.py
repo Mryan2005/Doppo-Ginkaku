@@ -135,3 +135,36 @@ def create_draft(raw, save):
             if read_draft(identifier) != case:
                 raise ValueError("draft ID already exists")
     return {"id": identifier, "saved": save, "case": data}
+
+
+def _case_score(tags, case):
+    """Prefer specific shared concepts. Never search free-form prompt bodies."""
+    concepts = {normalized(tag) for tag in case["tags"]}
+    title = normalized(case["title"])
+    hits = {key for key in concepts if len(key) >= 2 and any(key in tag for tag in tags)}
+    clues = {tag for tag in tags if len(tag) >= 2 and tag in title}
+    # A generic operation alone cannot distinguish text merging from PR merging.
+    if not ((hits | clues) - {"合并", "自动合并", "修改", "更新", "任务", "设计", "开发"}):
+        return 0
+    return 2 * len(hits) + len(clues)
+
+
+def related_cases(stage, tags):
+    """Read only the shipped deck, never local drafts, notes or project history."""
+    keys = {normalized(tag) for tag in tags}
+    # Preserve the original term while allowing operation-prefixed nouns in titles.
+    keys.update(re.sub(r"^(?:新增|增加|插入|删除|移除|修改|添加)", "", tag).removesuffix("符")
+                for tag in tuple(keys))
+    best = {}
+    for identifier, case in load_cases().items():
+        score = _case_score(keys, case)
+        if not score:
+            continue
+        origin = identifier.split("-")[0]
+        priority = (score, origin == stage)
+        topic = (case["title"], tuple(sorted(case["tags"])))
+        if topic not in best or priority > best[topic][0]:
+            best[topic] = (priority, {"case_id": identifier, "source_stage": origin,
+                                      "title": case["title"], "prompt": case["prompt"]})
+    ranked = sorted(best.values(), key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in ranked[:2]]

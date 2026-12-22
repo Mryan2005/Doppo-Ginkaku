@@ -13,6 +13,9 @@ from project_state import state_path, write_transaction
 from review_io import unique_keys
 
 
+ID_PATTERN = re.compile(r"[\w][\w.-]{0,79}")
+
+
 def database(project):
     return state_path(project).with_name("knowledge.sqlite3")
 
@@ -22,7 +25,7 @@ def validate(project, data):
     if not isinstance(data, dict) or data.keys() != fields:
         raise ValueError("expected id, summary, details, source, evidence, tags and files")
     key = label(data["id"], "id", fold=True)
-    if not re.fullmatch(r"[\w][\w.-]*", key):
+    if not ID_PATTERN.fullmatch(key):
         raise ValueError("use a stable identifier without spaces")
     tags = labels(data["tags"], "tags")
     files = data["files"]
@@ -90,14 +93,28 @@ def invalidate(project, key, expected):
     return dict(knowledge_id=key, revision=expected + 1, status="inactive")
 
 
+def decode_pins(raw):
+    if not isinstance(raw, str):
+        raise sqlite3.DatabaseError("missing knowledge fingerprints")
+    try:
+        pins = json.loads(raw, object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError) as error:
+        raise sqlite3.DatabaseError("invalid knowledge fingerprints") from error
+    if not isinstance(pins, dict) or not 1 <= len(pins) <= 6:
+        raise sqlite3.DatabaseError("invalid knowledge fingerprint count")
+    return pins
+
+
 def current(project, pins, cache):
+    if not isinstance(pins, dict) or not 1 <= len(pins) <= 6:
+        return False
     for name, expected in pins.items():
         if name not in cache:
             try:
                 cache[name] = snapshot_paths(project, [name])[name]
             except (ValueError, OSError, RuntimeError):
-                return False
-        if cache[name] != expected:
+                cache[name] = None
+        if not cache[name] or cache[name] != expected:
             return False
     return True
 
@@ -127,7 +144,7 @@ def seen_versions(values):
     versions = set()
     for value in values:
         key, sep, revision = value.rpartition("@")
-        if not sep or not key or not re.fullmatch(r"[1-9][0-9]{0,17}", revision):
+        if not sep or not ID_PATTERN.fullmatch(key.casefold()) or not re.fullmatch(r"[1-9][0-9]{0,17}", revision):
             raise ValueError("expected --seen ID@REV, for example merge.align@1")
         versions.add((key.casefold(), int(revision)))
     return versions
@@ -146,7 +163,7 @@ def candidate_query(terms, known):
     sql = f"""SELECT e.id,e.revision,e.summary,e.pins
               FROM terms t JOIN entries e ON e.id=t.id
               WHERE t.term IN ({slots}) AND e.active=1 {exclude}
-              GROUP BY e.id ORDER BY count(*) DESC,e.rowid DESC LIMIT 12"""
+              GROUP BY e.id ORDER BY max(e.id=t.term) DESC,count(*) DESC,e.rowid DESC"""
     return sql, keys
 
 
@@ -161,8 +178,9 @@ def search(project, terms, *, seen=()):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if not initialized(db):
             return []
+        # Stream until two current entries survive. Stale entries never consume a slot.
         for key, revision, summary, pins in db.execute(sql, keys):
-            if current(project, json.loads(pins), cache):
+            if current(project, decode_pins(pins), cache):
                 results.append(dict(knowledge_id=key, revision=revision, summary=summary))
                 if len(results) == 2:
                     break

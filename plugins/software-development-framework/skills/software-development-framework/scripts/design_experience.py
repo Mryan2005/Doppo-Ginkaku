@@ -134,17 +134,22 @@ def _list_feedback(history, retired, now):
 
 
 def recall_stage(args, path, data):
-    if args.brief:
+    if args.brief and not args.cases_only:
         tags, _ = query(data)
         result = {}
-        if "train-" + args.stage in TRAINING:
+        if not args.no_cases and "train-" + args.stage in TRAINING:
             result["case_prompts"] = packaged_cases(args.stage, tags)
     else:
         result = recall(path, args.stage, data, datetime.now(timezone.utc),
                         cases_only=args.cases_only, no_cases=args.no_cases)
     if not args.cases_only and args.stage in KNOWLEDGE_STAGES:
-        terms = [*data["tags"], *data["context"].values()]
-        matches = search_knowledge(args.project, terms, seen=args.seen)
+        terms = [*data["tags"], *(v for k, v in data["context"].items() if k.strip() != "stage")]
+        try:
+            matches = search_knowledge(args.project, terms, seen=args.seen)
+        except (OSError, sqlite3.Error, json.JSONDecodeError):
+            # Knowledge is optional. Keep the requested public cases and project observations.
+            result["knowledge_status"] = "unavailable"
+            return result
         if matches:
             result["knowledge"] = matches
     return result
@@ -186,7 +191,7 @@ def main():
     lookup.add_argument("stage", choices=STAGES)
     add_seen_argument(lookup)
     flags = lookup.add_mutually_exclusive_group()
-    flags.add_argument("--brief", action="store_true", help="only case prompts and indexed summaries")
+    lookup.add_argument("--brief", action="store_true", help="only case prompts and indexed summaries")
     flags.add_argument("--cases-only", action="store_true", help="skip all project history")
     flags.add_argument("--no-cases", action="store_true", help="omit practice prompts during training")
     commands.add_parser("rank", help="read tags, context and optional eligible candidates from stdin")

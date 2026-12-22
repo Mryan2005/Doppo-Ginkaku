@@ -133,6 +133,62 @@ class KnowledgeTests(unittest.TestCase):
         self.assertNotIn("knowledge", self.read("recall", "theme", **options))
         self.assertIn("isolated", self.cli("recall", "test", "--brief", isolated=True, **options).stderr)
 
+    def test_stale_candidates_do_not_hide_valid_older_matches(self):
+        self.read("record", data=self.note)
+        transient = self.project / "temporary.py"
+        transient.write_text("old")
+        for i in range(12):
+            self.read("record", data=dict(self.note, id=f"temp.{i}", files=["temporary.py"]))
+        transient.write_text("changed")
+        self.assertEqual(self.read("search", "align"), self.read("search", "merge.align"))
+
+    def test_explicit_id_beats_newer_tag_matches(self):
+        self.read("record", data=self.note)
+        for i in range(2):
+            self.read("record", data=dict(self.note, id=f"other.{i}", tags=["merge.align"]))
+        self.assertEqual(self.read("search", "MERGE.ALIGN")[0]["knowledge_id"], "merge.align")
+
+    def test_quick_can_disable_cases_or_skip_all_history(self):
+        self.read("record", data=self.note)
+        options = dict(script="design_experience.py", data={"tags": ["换行"], "context": {"stage": "dev"}})
+        indexed = self.read("recall", "dev", "--brief", "--no-cases", **options)
+        self.assertEqual(indexed, {"knowledge": self.read("search", "换行")})
+        public = self.read("recall", "dev", "--brief", "--cases-only", **options)
+        self.assertEqual(set(public), {"case_prompts"})
+        self.assertTrue(public["case_prompts"])
+
+    def test_stage_is_not_a_search_term(self):
+        self.read("record", data=dict(self.note, tags=["dev"]))
+        result = self.read("recall", "dev", "--brief", script="design_experience.py",
+                           data={"tags": ["unrelated"], "context": {"stage": "dev"}})
+        self.assertNotIn("knowledge", result)
+
+    def test_unavailable_index_preserves_public_cases(self):
+        self.read("record", data=self.note)
+        next(self.home.rglob("knowledge.sqlite3")).write_bytes(b"broken index")
+        result = self.read("recall", "dev", "--brief", script="design_experience.py",
+                           data={"tags": ["文本块"], "context": {"file": "merge.py"}})
+        self.assertTrue(result["case_prompts"])
+        self.assertNotIn("knowledge", result)
+        self.assertEqual(result["knowledge_status"], "unavailable")
+
+    def test_damaged_index_row_does_not_discard_cases(self):
+        self.read("record", data=self.note)
+        path = next(self.home.rglob("knowledge.sqlite3"))
+        for bad in (None, "{}", "{", "null", b"\xff", "[" * 2000 + "]" * 2000):
+            with self.subTest(pins=bad), sqlite3.connect(path) as db:
+                db.execute("UPDATE entries SET pins=?", (bad,))
+                db.commit()
+                result = self.read("recall", "dev", "--brief", script="design_experience.py",
+                                   data={"tags": ["换行"], "context": {"stage": "dev"}})
+                self.assertTrue(result["case_prompts"])
+                self.assertNotIn("knowledge", result)
+                self.assertEqual(result["knowledge_status"], "unavailable")
+
+    def test_malformed_seen_is_rejected(self):
+        for invalid in ("merge.align@1@2", " @1", "merge.align@0"):
+            self.assertIn("ID@REV", self.cli("search", "align", "--seen", invalid).stderr)
+
     def test_seen_filtered_before_candidate_budget(self):
         self.read("record", data=self.note)
         args = ["search", "align"]

@@ -85,6 +85,21 @@ class SkillRoutingTests(unittest.TestCase):
                        "不授权修改、推送、合并或发布", "只查合并条件"):
             self.assertIn(clause, router)
 
+    def test_conversational_design_preserves_stage_and_handoff(self):
+        def skill(name):
+            return (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+
+        route = "../design/SKILL.md#边聊边设计"
+        for name in (ROUTER, "wish", "dev"):
+            with self.subTest(name=name):
+                self.assertIn(route, skill(name))
+        self.assertIn("单独 @Software Development Framework", skill(ROUTER))
+        self.assertIn("默认改草案", skill(ROUTER))
+        dialogue = skill("design").split("## 边聊边设计")[1].split("## 起草")[0]
+        for rule in ("不建档、不写文件、不改代码", "沿用需求 ID", "未选中的方案不并入草案",
+                     "不视为批准或实施授权", "双审和回读", "最新需求和未决项", "仍只读"):
+            self.assertIn(rule, dialogue)
+
     def test_relative_skill_links_are_packaged(self):
         for path in SKILLS.glob("*/SKILL.md"):
             for link in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):

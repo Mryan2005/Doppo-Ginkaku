@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.8.18",
+  "version": "0.8.19",
   "description": "Choose focused skills for requirements, software design, implementation, independent verification, project maps and delivery. Preserve user decisions across stages.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     "com.openai": {
       "interface": {
         "displayName": "Software Development Framework",
-        "shortDescription": "直接说需求，自动衔接设计、开发和验收",
+        "shortDescription": "直接说想法，边聊边设计，按需开发和验收",
         "longDescription": "Describe your goal in natural language. The framework routes questions, changes and follow-ups to the relevant skills without requiring commands. Use /agile to implement a request directly and verify the result. Use /quick-dev to give requirements once, save a reviewed design and proceed directly to implementation and verification. Analyze requirements with /wish, model the system and detail its behavior with /design, then implement with /dev. In an existing project, /init reconstructs a missing design document from source. Use /verify for independent acceptance or /eval for matched comparisons. Inspect code with /analyze, create an offline HTML map with /project-map or generate three Markdown architecture documents with /project-map text. Dedicated skills cover project setup, agent rules, UI themes, previews, project-local experience and /train exercises, progress, approvals, /merge checks and releases.",
         "developerName": "Mryan2005",
         "category": "Productivity",

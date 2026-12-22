@@ -14,6 +14,14 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _scoped_ids(key, item, identifier):
+    if key == "apiIds":
+        return [identifier(k) for k in item]
+    if key == "baseIds":
+        return {k: identifier(v) for k, v in item.items()}
+    return identifier(item)
+
+
 def scoped(value, project):
     """Qualify graph references, not text, API field names, SQL or type names."""
     def identifier(key):
@@ -22,6 +30,8 @@ def scoped(value, project):
     def filename(file):
         return project["name"] + "/" + file
 
+    id_fields = {"id", "source", "target", "callerId", "functionId", "objectId", "flowId", "apiIds", "baseIds"}
+
     def convert(obj):
         if isinstance(obj, (list, tuple)):
             return [convert(item) for item in obj]
@@ -29,16 +39,12 @@ def scoped(value, project):
             return obj
         row = {}
         for key, item in obj.items():
-            if key in ("id", "source", "target", "callerId", "functionId", "objectId", "flowId"):
-                row[key] = identifier(item)
+            if key in id_fields:
+                row[key] = _scoped_ids(key, item, identifier)
             elif key == "file":
                 row[key] = filename(item)
             elif key == "files":
                 row[key] = [filename(f) for f in item]
-            elif key == "apiIds":
-                row[key] = [identifier(k) for k in item]
-            elif key == "baseIds":
-                row[key] = {k: identifier(v) for k, v in item.items()}
             elif key == "api":
                 row[key] = item
             else:
@@ -81,6 +87,20 @@ def merge_parts(parts, labels):
     return result
 
 
+def _http_evidence(calls, key, file, path, edges, warn):
+    evidence = []
+    for choices, line in calls:
+        evidence.append(dict(file=path, line=line, role="HTTP 请求"))
+        if len(choices) != 1:
+            if choices:
+                warn(file, line, "请求匹配多个接口，未自动连线。请核对路由和服务配置。")
+            continue
+        target = choices[0]
+        edges.append(dict(source=key, target=target, kind="http", file=path, line=line,
+                          label="HTTP 调用 · 按方法和路径匹配"))
+    return evidence
+
+
 def browser_links(data, roots, inventories):
     """Match a request to one route across the entire selection, then check DTOs separately."""
     arch = data["architecture"]
@@ -106,16 +126,7 @@ def browser_links(data, roots, inventories):
             if not calls:
                 continue
             arch["lines"][path] = len(raw.splitlines())
-            evidence = []
-            for choices, line in calls:
-                evidence.append(dict(file=path, line=line, role="HTTP 请求"))
-                if len(choices) != 1:
-                    if choices:
-                        warn(file, line, "请求匹配多个接口，未自动连线。请核对路由和服务配置。")
-                    continue
-                target = choices[0]
-                data["edges"].append(dict(source=key, target=target, kind="http", file=path, line=line,
-                                          label="HTTP 调用 · 按方法和路径匹配"))
+            evidence = _http_evidence(calls, key, file, path, data["edges"], warn)
             for api, obj, kind, name, line in sites:
                 arch["transfers"].append(browser_edge(key, api, obj, kind, name, path, line, nodes[api]["name"]))
             data["nodes"].append(dict(id=key, localId=local, name=Path(file).name, kind="local",
@@ -124,14 +135,10 @@ def browser_links(data, roots, inventories):
                                       stamp=digest([path, sha256(raw).hexdigest(), calls])))
 
 
-def local_packages(data, roots, inventories):
-    """Require a local path binding to a selected root AND an import of its module."""
-    if not tomllib:
-        return
-    by_root = dict(zip(roots, data["projects"]))
-    nodes = {n["id"]: n for n in data["nodes"]}
+def _package_bindings(labels, roots, inventories):
+    by_root = dict(zip(roots, labels))
     bindings = {}
-    for root, files, project in zip(roots, inventories, data["projects"]):
+    for root, files, project in zip(roots, inventories, labels):
         if "pyproject.toml" not in files:
             continue
         try:
@@ -147,6 +154,15 @@ def local_packages(data, roots, inventories):
                         bindings.setdefault((project["id"], "dist:" + canon(name)), set()).add(other["id"])
         except (AttributeError, ValueError, RuntimeError, OSError):
             continue
+    return bindings
+
+
+def local_packages(data, roots, inventories):
+    """Require a local path binding to a selected root AND an import of its module."""
+    if not tomllib:
+        return
+    nodes = {n["id"]: n for n in data["nodes"]}
+    bindings = _package_bindings(data["projects"], roots, inventories)
     for edge in list(data["edges"]):
         if edge["kind"] != "import":
             continue
@@ -160,6 +176,26 @@ def local_packages(data, roots, inventories):
         if len(choices) == 1:
             data["edges"].append(dict(source=edge["source"], target=choices[0], kind="package-link",
                                       file=edge["file"], line=edge["line"], label="本地包导入 · pyproject.toml"))
+
+
+def _cross_links(data, notes, nodes, owner):
+    arch = data["architecture"]
+    links = notes.get("links", []) if isinstance(notes, dict) else []
+    if not isinstance(links, list):
+        raise ValueError("links must be an array")
+    if links and notes.get("architecture") != arch["stamp"]:
+        data["warnings"].append(dict(file="AI", line=0, message="项目快照已变，已停用旧的跨项目连线"))
+        links = []
+    for item in links:
+        if not isinstance(item, dict) or set(item) != {"source", "target", "file", "line", "label"}:
+            raise ValueError("each cross-project link needs source, target, file, line and label")
+        source, target, file, line, label = (item[k] for k in ("source", "target", "file", "line", "label"))
+        if (not all(isinstance(s, str) for s in (source, target, file, label)) or
+                source not in nodes or target not in nodes or not label.strip() or len(label) > 160 or
+                nodes[source]["projectId"] == nodes[target]["projectId"] or type(line) is not int or
+                not 0 < line <= arch["lines"].get(file, 0) or owner(item) != nodes[source]["projectId"]):
+            raise ValueError("invalid cross-project endpoints, label or source location")
+        data["edges"].append(dict(item, kind="cross"))
 
 
 def finish(data, notes):
@@ -181,22 +217,7 @@ def finish(data, notes):
         node["projectName"] = labels[node["projectId"]]
         node["roomName"] = node["room"]
         node["room"] = node["projectName"] + " · " + node["roomName"]
-    links = notes.get("links", []) if isinstance(notes, dict) else []
-    if not isinstance(links, list):
-        raise ValueError("links must be an array")
-    if links and notes.get("architecture") != arch["stamp"]:
-        data["warnings"].append(dict(file="AI", line=0, message="项目快照已变，已停用旧的跨项目连线"))
-        links = []
-    for item in links:
-        if not isinstance(item, dict) or set(item) != {"source", "target", "file", "line", "label"}:
-            raise ValueError("each cross-project link needs source, target, file, line and label")
-        source, target, file, line, label = (item[k] for k in ("source", "target", "file", "line", "label"))
-        if (not all(isinstance(s, str) for s in (source, target, file, label)) or
-                source not in nodes or target not in nodes or not label.strip() or len(label) > 160 or
-                nodes[source]["projectId"] == nodes[target]["projectId"] or type(line) is not int or
-                not 0 < line <= arch["lines"].get(file, 0) or owner(item) != nodes[source]["projectId"]):
-            raise ValueError("invalid cross-project endpoints, label or source location")
-        data["edges"].append(dict(item, kind="cross"))
+    _cross_links(data, notes, nodes, owner)
     for edge in data["edges"]:
         if nodes[edge["source"]]["projectId"] != nodes[edge["target"]]["projectId"]:
             edge["crossProject"] = True
@@ -213,6 +234,15 @@ class MultiSnapshot:
         self.fingerprint = None
         self.refresh()
 
+    def _scan_parts(self, inventories):
+        parts = {}
+        for root, files in zip(self.roots, inventories):
+            if root in self.parts and self.parts[root][0] == files:
+                parts[root] = self.parts[root]
+            else:
+                parts[root] = files, graph(root, files=files, allowed=self.allowed, cache=self.cache, browser=False)
+        return parts
+
     def refresh(self):
         if any(not root.is_dir() for root in self.roots):
             raise ValueError("project directory is unavailable")
@@ -221,12 +251,7 @@ class MultiSnapshot:
         note_text = Path(self.notes).read_text(encoding="utf-8") if self.notes and self.notes != "-" else ""
         if (inventories, note_text) == self.fingerprint:
             return
-        parts = {}
-        for root, files in zip(self.roots, inventories):
-            if root in self.parts and self.parts[root][0] == files:
-                parts[root] = self.parts[root]
-            else:
-                parts[root] = files, graph(root, files=files, allowed=self.allowed, cache=self.cache, browser=False)
+        parts = self._scan_parts(inventories)
         labels = list(projects(self.roots))
         graphs = [part for _, part in parts.values()]
         data = merge_parts(graphs, labels)

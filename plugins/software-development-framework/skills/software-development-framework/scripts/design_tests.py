@@ -66,16 +66,34 @@ def flow_marker(node, name):
     return None
 
 
-def constant_truth(expression):
-    """Return the truth of simple expressions that need no project state."""
-    if isinstance(expression, ast.Constant):
-        return bool(expression.value)
+def _collection_truth(expression):
+    """An unpacking alone may contribute zero elements."""
     if isinstance(expression, (ast.Tuple, ast.List, ast.Set)):
         if not expression.elts or any(not isinstance(item, ast.Starred) for item in expression.elts):
             return bool(expression.elts)
     if isinstance(expression, ast.Dict):
         if not expression.keys or any(key is not None for key in expression.keys):
             return bool(expression.keys)
+    return None
+
+
+def _comparison_truth(expression):
+    operands = [expression.left, *expression.comparators]
+    if all(isinstance(operand, ast.Constant) for operand in operands):
+        try:
+            return all(LITERAL_COMPARISONS[type(op)](left.value, right.value)
+                       for op, left, right in zip(expression.ops, operands, operands[1:]))
+        except (KeyError, TypeError):
+            pass
+    return None
+
+
+def constant_truth(expression):
+    """Return the truth of simple expressions that need no project state."""
+    if isinstance(expression, ast.Constant):
+        return bool(expression.value)
+    if isinstance(expression, (ast.Tuple, ast.List, ast.Set, ast.Dict)):
+        return _collection_truth(expression)
     if isinstance(expression, ast.UnaryOp) and isinstance(expression.op, ast.Not):
         operand = constant_truth(expression.operand)
         return None if operand is None else not operand
@@ -87,13 +105,7 @@ def constant_truth(expression):
         if None not in values:
             return not decisive
     if isinstance(expression, ast.Compare):
-        operands = [expression.left, *expression.comparators]
-        if all(isinstance(operand, ast.Constant) for operand in operands):
-            try:
-                return all(LITERAL_COMPARISONS[type(op)](left.value, right.value)
-                           for op, left, right in zip(expression.ops, operands, operands[1:]))
-            except (KeyError, TypeError):
-                pass
+        return _comparison_truth(expression)
     return None
 
 
@@ -144,6 +156,16 @@ def block_exits(statements, exits):
     return False
 
 
+def statement_blocks(node):
+    """Keep sibling suites distinct, including individual except and case bodies."""
+    for field, children in ast.iter_fields(node):
+        if isinstance(children, list) and children and isinstance(children[0], ast.stmt):
+            yield (node, field), children
+        elif field in {"handlers", "cases"}:
+            for branch in children:
+                yield from statement_blocks(branch)
+
+
 def phase_statements(statements, *, guarded=False):
     for statement in sequential_statements(statements):
         yield statement, guarded
@@ -154,13 +176,10 @@ def phase_statements(statements, *, guarded=False):
             if known is not True:
                 yield from phase_statements(statement.orelse, guarded=guarded or known is None)
         elif not isinstance(statement, DEFINITIONS):
-            for field, children in ast.iter_fields(statement):
-                if isinstance(children, list) and children and isinstance(children[0], ast.stmt):
-                    loop = isinstance(statement, (ast.For, ast.AsyncFor))
-                    yield from phase_statements(children, guarded=guarded or loop or field == "orelse")
-                if field in {"handlers", "cases"}:
-                    for branch in children:
-                        yield from phase_statements(branch.body, guarded=True)
+            loop = isinstance(statement, (ast.For, ast.AsyncFor))
+            for (parent, field), children in statement_blocks(statement):
+                conditional = parent is not statement or loop or field == "orelse"
+                yield from phase_statements(children, guarded=guarded or conditional)
         if block_exits([statement], BLOCK_EXITS):
             break
 
@@ -184,6 +203,21 @@ def concrete_action(statement):
     ))
 
 
+def _validate_phases(node):
+    phases = [phase_name(phase) for phase in node.body]
+    if phases not in (["when", "then"], ["given", "when", "then"]):
+        raise syntax_error("test phases must be given (optional), when, then", node.lineno)
+    if any(phase.orelse for phase in node.body):
+        raise syntax_error("test phases cannot have an else branch", node.lineno)
+    action, checks = node.body[-2:]
+    if block_exits(action.body, (ast.Return, ast.Raise)):
+        raise syntax_error("when exits before then can run", action.lineno)
+    if not any(concrete_action(statement) for statement, _ in phase_statements(action.body)):
+        raise syntax_error("when needs an action beyond placeholders", action.lineno)
+    if not any(concrete_assertion(statement, guarded) for statement, guarded in phase_statements(checks.body)):
+        raise syntax_error("then needs at least one reachable, nontrivial assert or 验证 statement", checks.lineno)
+
+
 def validate_test_cases(tree):
     cases = {}
     allowed_phases = set()
@@ -195,20 +229,8 @@ def validate_test_cases(tree):
             raise syntax_error("test must be at the top level of a pseudocode block", node.lineno)
         if name in cases:
             raise syntax_error(f"duplicate test {name}", node.lineno)
-        phases = [phase_name(phase) for phase in node.body]
-        if phases not in (["when", "then"], ["given", "when", "then"]):
-            raise syntax_error("test phases must be given (optional), when, then", node.lineno)
-        if any(phase.orelse for phase in node.body):
-            raise syntax_error("test phases cannot have an else branch", node.lineno)
-        for phase in node.body:
-            allowed_phases.add(phase)
-        action, checks = node.body[-2:]
-        if block_exits(action.body, (ast.Return, ast.Raise)):
-            raise syntax_error("when exits before then can run", action.lineno)
-        if not any(concrete_action(statement) for statement, _ in phase_statements(action.body)):
-            raise syntax_error("when needs an action beyond placeholders", action.lineno)
-        if not any(concrete_assertion(statement, guarded) for statement, guarded in phase_statements(checks.body)):
-            raise syntax_error("then needs at least one reachable, nontrivial assert or 验证 statement", checks.lineno)
+        _validate_phases(node)
+        allowed_phases.update(node.body)
         cases[name] = node.lineno
 
     for node in ast.walk(tree):

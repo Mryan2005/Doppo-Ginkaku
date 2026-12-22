@@ -34,6 +34,46 @@ def embedded_keys(files):
     return result
 
 
+def _join_type(attrs, name, typ, columns, mapped):
+    mapped_key = re.search(rf'@MapsId\s*\(\s*"({ID})"', attrs)
+    if mapped_key:
+        mapped[mapped_key[1]] = name
+    elif "@MapsId" in attrs:
+        previous = re.sub(r'_([a-z])', lambda m: m[1].upper(), name)
+        typ = columns.pop(previous, "").split(" ")[0] or None
+    return typ
+
+
+def _column_type(attrs, typ):
+    kind = typ or "/* 类型未确认 */"
+    if "GenerationType.IDENTITY" in attrs:
+        kind += " IDENTITY(1,1)"
+    if re.search(r"nullable\s*=\s*false", attrs):
+        kind += " NOT NULL"
+    if re.search(r"unique\s*=\s*true", attrs):
+        kind += " UNIQUE"
+    if re.search(r"@Id\b", attrs) or ("@MapsId" in attrs and "@OneToOne" in attrs):
+        kind += " PRIMARY KEY"
+    return kind
+
+
+def _composite_columns(columns, composite, mapped, unresolved):
+    pk = []
+    for member, key, typ in composite:
+        column = mapped.get(member, key)
+        if column not in columns:
+            columns[column] = typ or "/* 类型未确认 */"
+        elif typ:
+            columns[column] = columns[column].replace("/* 类型未确认 */", typ)
+        pk.append(column)
+    result = [k + " " + v for k, v in columns.items()]
+    if pk:
+        result.append("PRIMARY KEY (" + ", ".join(pk) + ")")
+    if unresolved:
+        result.append("/* 未找到唯一的嵌入式主键定义 */")
+    return result
+
+
 def jpa_entity(text, embedded):
     table = re.search(rf'@Table\s*\([^)]*?\bname\s*=\s*"({NAME})"', text)
     cls = re.search(rf"\bclass\s+({ID})", text)
@@ -57,37 +97,11 @@ def jpa_entity(text, embedded):
                 unresolved = True
             continue
         if "@JoinColumn" in attrs:
-            mapped_key = re.search(rf'@MapsId\s*\(\s*"({ID})"', attrs)
-            if mapped_key:
-                mapped[mapped_key[1]] = name
-            elif "@MapsId" in attrs:
-                previous = re.sub(r'_([a-z])', lambda m: m[1].upper(), name)
-                typ = columns.pop(previous, "").split(" ")[0] or None
+            typ = _join_type(attrs, name, typ, columns, mapped)
             cascade = bool(re.search(r"@OnDelete\s*\(\s*action\s*=\s*OnDeleteAction\.CASCADE\b", attrs))
             joins.append((match[1], name, text.count("\n", 0, match.start()) + 1, cascade))
-        kind = typ or "/* 类型未确认 */"
-        if "GenerationType.IDENTITY" in attrs:
-            kind += " IDENTITY(1,1)"
-        if re.search(r"nullable\s*=\s*false", attrs):
-            kind += " NOT NULL"
-        if re.search(r"unique\s*=\s*true", attrs):
-            kind += " UNIQUE"
-        if re.search(r"@Id\b", attrs) or ("@MapsId" in attrs and "@OneToOne" in attrs):
-            kind += " PRIMARY KEY"
-        columns[name] = kind
-    pk = []
-    for member, key, typ in composite:
-        column = mapped.get(member, key)
-        if column not in columns:
-            columns[column] = typ or "/* 类型未确认 */"
-        elif typ:
-            columns[column] = columns[column].replace("/* 类型未确认 */", typ)
-        pk.append(column)
-    result = [k + " " + v for k, v in columns.items()]
-    if pk:
-        result.append("PRIMARY KEY (" + ", ".join(pk) + ")")
-    if unresolved:
-        result.append("/* 未找到唯一的嵌入式主键定义 */")
+        columns[name] = _column_type(attrs, typ)
+    result = _composite_columns(columns, composite, mapped, unresolved)
     return cls[1], table_name, text.count("\n", 0, table.start()) + 1, result, joins, key_sites
 
 

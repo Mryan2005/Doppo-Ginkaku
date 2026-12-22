@@ -98,15 +98,27 @@ class TaskScope:
                     reasons=reasons[:3] or ["范围局部，候选和影响较少"])
 
 
-def requirement_signals(path, task, limit, *, scope=None):
-    """Flag only exact repetitions and opposed wording over the same terms."""
+def requirement_terms(item):
+    negative = re.compile(r"不允许|不能|不得|禁止|不可|不应|无需|\b(?:must not|never|cannot)\b")
+    positive = re.compile(r"允许|可以|必须|需要|应当|\b(?:must|can|allow)\b")
+    text = normalize(item["text"]).strip("。.!！ ")
+    polarity = -1 if negative.search(text) else (1 if positive.search(text) else 0)
+    subject = re.sub(r"\s+", "", positive.sub("", negative.sub("", text)))
+    return text, polarity, subject
+
+
+def read_requirements(path):
     payload = json.loads(path.read_bytes())
     rows = payload.get("items") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise ValueError("provide an intake checkpoint or requirement list")
+    return rows
+
+
+def requirement_signals(path, task, limit, *, scope=None):
+    """Flag only exact repetitions and opposed wording over the same terms."""
+    rows = read_requirements(path)
     phrases, signs, findings = {}, {}, []
-    negative = re.compile(r"不允许|不能|不得|禁止|不可|不应|无需|\b(?:must not|never|cannot)\b")
-    positive = re.compile(r"允许|可以|必须|需要|应当|\b(?:must|can|allow)\b")
     seen = set()
     for item in rows + ([dict(id="@task", text=task)] if task else []):
         if (not isinstance(item, dict) or not isinstance(item.get("text"), str)
@@ -115,9 +127,7 @@ def requirement_signals(path, task, limit, *, scope=None):
             raise ValueError("requirements need unique IDs and nonempty text")
         key = item["id"]
         seen.add(key)
-        text = normalize(item["text"]).strip("。.!！ ")
-        polarity = -1 if negative.search(text) else (1 if positive.search(text) else 0)
-        subject = re.sub(r"\s+", "", positive.sub("", negative.sub("", text)))
+        text, polarity, subject = requirement_terms(item)
         if not subject:
             continue
         status = item.get("status", "confirmed")
@@ -162,11 +172,8 @@ def candidate_impacts(scope, objects, handlers, visible=()):
             for k in visible if targets[k] in summaries}
 
 
-def task_page(data, args, *, scope=None):
-    scope = scope or TaskScope()
-    words = keywords(args.task, args.term)
+def task_groups(objects, words, args, scope):
     groups = defaultdict(list)
-    objects, handlers = task_catalog(data)
     for obj in objects.values():
         if obj["kind"] not in CATEGORIES:
             continue
@@ -186,13 +193,16 @@ def task_page(data, args, *, scope=None):
             continue
         groups[group].append((-(primary * 4 + supporting), obj["id"]))
         scope.match(obj)
-    scope.groups = len(groups)
-    priority = {name: pos for pos, name in enumerate(ORDER[args.stage])}
-    candidates = sorted((i, priority[group], group, key)
+    return groups
+
+
+def rank_candidates(groups, stage):
+    priority = {name: pos for pos, name in enumerate(ORDER[stage])}
+    return sorted((i, priority[group], group, key)
                         for group, rows in groups.items() for i, (_, key) in enumerate(sorted(rows)))
-    current = candidates[args.start:args.start + args.limit]
-    visible = [] if args.brief else [row[-1] for row in current]
-    details = candidate_impacts(scope, objects, handlers, visible) if args.stage != "wish" else {}
+
+
+def task_items(current, objects, details):
     items = []
     for _, _, group, key in current:
         obj = objects[key]
@@ -202,6 +212,20 @@ def task_page(data, args, *, scope=None):
             item["upstream"] = dict(apis=info["apis"], tests=info["testCandidates"],
                                     examples=[r["id"] for r in info["items"]])
         items.append(item)
+    return items
+
+
+def task_page(data, args, *, scope=None):
+    scope = scope or TaskScope()
+    words = keywords(args.task, args.term)
+    objects, handlers = task_catalog(data)
+    groups = task_groups(objects, words, args, scope)
+    scope.groups = len(groups)
+    candidates = rank_candidates(groups, args.stage)
+    current = candidates[args.start:args.start + args.limit]
+    visible = [] if args.brief else [row[-1] for row in current]
+    details = candidate_impacts(scope, objects, handlers, visible) if args.stage != "wish" else {}
+    items = task_items(current, objects, details)
     page = dict(total=len(candidates), counts=dict(Counter(group for _, _, group, _ in candidates)),
                 start=args.start, items=items, warnings=len(data["warnings"]))
     if not items and not candidates:

@@ -105,7 +105,9 @@ class Definitions:
             owner = self.parent.get(owner)
 
 
-class References(ast.NodeVisitor):
+class SymbolScope(ast.NodeVisitor):
+    """Track lexical bindings and resolve calls without running project code."""
+
     def __init__(self, file, units, definitions, sites=None):
         self.sites = sites
         self.file, self.units, self.defs = file, units, definitions
@@ -114,6 +116,71 @@ class References(ast.NodeVisitor):
         self.module_paths = defaultdict(set)
         self.scope, self.owner, self.caller = "", None, None
         self.seen = set()
+
+    def resolve_attribute(self, expr):
+        path = dotted(expr)
+        if path in self.env:
+            return self.env[path]
+        parent = self.resolve(expr.value)
+        if not parent:
+            return None
+        kind, key = parent
+        if kind == "module":
+            return self.defs.named(key, expr.attr)
+        if kind in ("class", "instance"):
+            member = self.defs.member(key, expr.attr)
+            if member and "signature" in member:
+                return ("method", member["id"])
+            return self.fields.get((key, expr.attr))
+
+    def bind_parameters(self, args):
+        positional = args.posonlyargs + args.args
+        for arg in positional + args.kwonlyargs + [args.vararg, args.kwarg]:
+            if arg:
+                annotation = self.argument_bindings.get(arg) or self.annotated(arg.annotation)
+                self.shadow(arg.arg)
+                self.env[arg.arg] = annotation
+        if self.caller and positional and self.caller["kind"] not in ("static", "function"):
+            kind = "class" if self.caller["kind"] == "class" else "instance"
+            self.env[positional[0].arg] = (kind, self.owner)
+
+    def bind_caller(self, node, module_function):
+        if self.owner and not self.caller:
+            member = self.defs.member(self.owner, node.name)
+            self.caller = member if member and node.lineno in (member["line"], member.get("setterLine")) else None
+        else:
+            self.caller = self.defs.by_id.get(f"function:{self.file}:{node.lineno}") if module_function else None
+        if self.caller and self.caller["kind"] == "property":
+            self.scope = self.scope[:-2] + (".setter" if self.caller.get("setterLine") == node.lineno else ".getter")
+
+    def shadow(self, name):
+        self.env.pop(name, None)
+        for path in self.module_paths.get(name, ()):
+            self.env.pop(path, None)
+
+    def resolve(self, expr):
+        if isinstance(expr, ast.Name):
+            return self.env.get(expr.id)
+        if isinstance(expr, ast.Attribute):
+            return self.resolve_attribute(expr)
+        if isinstance(expr, ast.Call):
+            if isinstance(expr.func, ast.Name) and expr.func.id == "super" and not expr.args:
+                base = self.defs.parent.get(self.owner)
+                return ("instance", base) if base else None
+            binding = self.resolve(expr.func)
+            if binding and binding[0] == "class":
+                return ("instance", binding[1])
+
+    def annotated(self, annotation):
+        if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+            target = self.env.get(annotation.value)
+        else:
+            target = self.resolve(annotation)
+        return ("instance", target[1]) if target and target[0] == "class" else None
+
+
+class References(SymbolScope):
+    """Visit expressions and record their source locations in the active scope."""
 
     def record(self, member, node, kind):
         if not member:
@@ -156,44 +223,6 @@ class References(ast.NodeVisitor):
                 self.module_paths[name.split(".")[0]].add(name)
             self.env[name] = ("module", source+".py") if source else None
 
-    def shadow(self, name):
-        self.env.pop(name, None)
-        for path in self.module_paths.get(name, ()):
-            self.env.pop(path, None)
-
-    def resolve(self, expr):
-        if isinstance(expr, ast.Name):
-            return self.env.get(expr.id)
-        if isinstance(expr, ast.Attribute):
-            path = dotted(expr)
-            if path in self.env:
-                return self.env[path]
-            parent = self.resolve(expr.value)
-            if not parent:
-                return None
-            kind, key = parent
-            if kind == "module":
-                return self.defs.named(key, expr.attr)
-            if kind in ("class", "instance"):
-                member = self.defs.member(key, expr.attr)
-                if member and "signature" in member:
-                    return ("method", member["id"])
-                return self.fields.get((key, expr.attr))
-        if isinstance(expr, ast.Call):
-            if isinstance(expr.func, ast.Name) and expr.func.id == "super" and not expr.args:
-                base = self.defs.parent.get(self.owner)
-                return ("instance", base) if base else None
-            binding = self.resolve(expr.func)
-            if binding and binding[0] == "class":
-                return ("instance", binding[1])
-
-    def annotated(self, annotation):
-        if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-            target = self.env.get(annotation.value)
-        else:
-            target = self.resolve(annotation)
-        return ("instance", target[1]) if target and target[0] == "class" else None
-
     def visit_ClassDef(self, node):
         key = f"{self.file}:{node.lineno}"
         if key not in self.defs.classes:
@@ -222,23 +251,8 @@ class References(ast.NodeVisitor):
         for name in Bindings(node.body).counts:
             self.shadow(name)
         self.scope = (self.scope+"." if self.scope else "")+node.name+"()"
-        if self.owner and not self.caller:
-            member = self.defs.member(self.owner, node.name)
-            self.caller = member if member and node.lineno in (member["line"], member.get("setterLine")) else None
-        else:
-            self.caller = self.defs.by_id.get(f"function:{self.file}:{node.lineno}") if module_function else None
-        if self.caller and self.caller["kind"] == "property":
-            self.scope = self.scope[:-2] + (".setter" if self.caller.get("setterLine") == node.lineno else ".getter")
-        args = node.args
-        positional = args.posonlyargs + args.args
-        for arg in positional + args.kwonlyargs + [args.vararg, args.kwarg]:
-            if arg:
-                annotation = self.argument_bindings.get(arg) or self.annotated(arg.annotation)
-                self.shadow(arg.arg)
-                self.env[arg.arg] = annotation
-        if self.caller and positional and self.caller["kind"] not in ("static", "function"):
-            kind = "class" if self.caller["kind"] == "class" else "instance"
-            self.env[positional[0].arg] = (kind, self.owner)
+        self.bind_caller(node, module_function)
+        self.bind_parameters(node.args)
         for stmt in node.body:
             self.visit(stmt)
         self.env, self.scope, self.owner, self.caller = old

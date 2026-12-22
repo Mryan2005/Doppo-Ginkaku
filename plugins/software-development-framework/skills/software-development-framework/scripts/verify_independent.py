@@ -46,6 +46,19 @@ def regular_file(root, name):
     return path
 
 
+def _implementation_files(root, key, locations, snapshot):
+    if not isinstance(locations, list) or not locations or not all(map(nonempty, locations)):
+        raise ValueError(f"{key}: identify the current implementation with file:line references")
+    for location in locations:
+        name, _, number = location.rpartition(":")
+        if not number.isdecimal() or not snapshot.get(name):
+            raise ValueError(f"{key}: expected an implementation line in the reviewed snapshot: {location}")
+        lines = regular_file(root, name).read_text(encoding="utf-8-sig").splitlines()
+        if not 1 <= int(number) <= len(lines) or not lines[int(number) - 1].strip():
+            raise ValueError(f"{key}: invalid or blank implementation line: {location}")
+        yield name
+
+
 def check_mapping(root, mapping, rows, snapshot):
     confirmed = {key for key, row in rows.items() if row["status"] == "unverified"}
     if not isinstance(mapping, dict) or set(mapping) != confirmed:
@@ -54,16 +67,7 @@ def check_mapping(root, mapping, rows, snapshot):
     for key, entry in mapping.items():
         locations = entry.get("implementation")
         assertions = entry.get("assertions")
-        if not isinstance(locations, list) or not locations or not all(map(nonempty, locations)):
-            raise ValueError(f"{key}: identify the current implementation with file:line references")
-        for location in locations:
-            name, _, number = location.rpartition(":")
-            if not number.isdecimal() or not snapshot.get(name):
-                raise ValueError(f"{key}: expected an implementation line in the reviewed snapshot: {location}")
-            lines = regular_file(root, name).read_text(encoding="utf-8-sig").splitlines()
-            if not 1 <= int(number) <= len(lines) or not lines[int(number) - 1].strip():
-                raise ValueError(f"{key}: invalid or blank implementation line: {location}")
-            sources.add(name)
+        sources.update(_implementation_files(root, key, locations, snapshot))
         if not isinstance(assertions, dict) or not assertions:
             raise ValueError(f"{key}: supply independent assertions")
         for selector, assertion in assertions.items():
@@ -75,6 +79,29 @@ def check_mapping(root, mapping, rows, snapshot):
             for selector, assertion in assertions.items()
         })
     return sources, tests
+
+
+def _read_regression_plan(root, path):
+    page = read_json(path)
+    if page.get("stage") != "verify" or "project_context" not in page:
+        raise ValueError("use a project-map context --stage verify regression plan")
+    check_project_context(root, page)
+    plan = page["regression"]
+    tests, changed = plan["tests"], plan["changed"]
+    if (not isinstance(tests, list) or not isinstance(changed, list) or not changed
+            or not all(map(nonempty, tests + changed)) or type(plan["total"]) is not int
+            or plan["truncated"] is not False or plan["total"] != len(tests)):
+        raise ValueError("incomplete or truncated regression plan; export all affected tests")
+    return page, plan
+
+
+def _record_regression(report, plan, snapshot):
+    missing = set(plan["changed"]) - snapshot
+    if missing:
+        raise ValueError("reviewed snapshot omits changed files: " + ", ".join(sorted(missing)))
+    report["regression"] = plan
+    if plan["gapCount"]:
+        report["warnings"] = ["Static analysis has gaps; manually check the affected behaviors and tests."]
 
 
 def project_scope(args, report, acceptance, base, *, implementation=(), mapped_tests=()):
@@ -91,16 +118,8 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
     actual = set(git_changes(root, base)) if base else set()
     snapshot = set(acceptance["snapshot"])
     if args.regression_plan:
-        page = read_json(args.regression_plan)
-        if page.get("stage") != "verify" or "project_context" not in page:
-            raise ValueError("use a project-map context --stage verify regression plan")
-        check_project_context(root, page)
-        plan = page["regression"]
+        page, plan = _read_regression_plan(root, args.regression_plan)
         tests, changed = plan["tests"], plan["changed"]
-        if (not isinstance(tests, list) or not isinstance(changed, list) or not changed
-                or not all(map(nonempty, tests + changed)) or type(plan["total"]) is not int
-                or plan["truncated"] is not False or plan["total"] != len(tests)):
-            raise ValueError("incomplete or truncated regression plan; export all affected tests")
         index = SourceIndex(root, sources(root))
         if plan != regression_plan(root, changed, max(1, len(tests)), index=index):
             raise ValueError("regression plan differs from current affected tests")
@@ -121,12 +140,7 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
         report["project_context"] = acceptance.get("project_context") or workspace(root)[0]
         report["regression_basis"] = "git" if actual else "snapshot"
         plan = regression_plan(root, sorted(actual or snapshot), sys.maxsize)
-    missing = set(plan["changed"]) - snapshot
-    if missing:
-        raise ValueError("reviewed snapshot omits changed files: " + ", ".join(sorted(missing)))
-    report["regression"] = plan
-    if plan["gapCount"]:
-        report["warnings"] = ["Static analysis has gaps; manually check the affected behaviors and tests."]
+    _record_regression(report, plan, snapshot)
     return set(plan["tests"])
 
 
@@ -166,24 +180,28 @@ def run_file(args, name, path, report):
     return results
 
 
+def _record_requirement(report, results, key, row):
+    for selector, assertion in row["assertions"].items():
+        assertion["result"] = results[assertion["file"]].get(selector, "missing")
+        if assertion["result"] != "passed":
+            report["diagnostics"].append(f"{key}: {selector} {assertion['result']}")
+        if assertion["result"] == "missing":
+            report["test_files"][assertion["file"]]["selector_examples"] = list(results[assertion["file"]])[:8]
+    states = {assertion["result"] for assertion in row["assertions"].values()}
+    if "failed" in states:
+        row["status"] = "failed"
+    elif states == {"passed"} and all(report["test_files"][a["file"]]["status"] == "passed"
+                                       for a in row["assertions"].values()):
+        row["status"] = "passed"
+
+
 def record_assertions(report, results):
     """Count a requirement only if its selectors and their entire test files passed."""
     rows = report["requirements"]
     for key, row in rows.items():
         if "assertions" not in row:
             continue
-        for selector, assertion in row["assertions"].items():
-            assertion["result"] = results[assertion["file"]].get(selector, "missing")
-            if assertion["result"] != "passed":
-                report["diagnostics"].append(f"{key}: {selector} {assertion['result']}")
-            if assertion["result"] == "missing":
-                report["test_files"][assertion["file"]]["selector_examples"] = list(results[assertion["file"]])[:8]
-        states = {assertion["result"] for assertion in row["assertions"].values()}
-        if "failed" in states:
-            row["status"] = "failed"
-        elif states == {"passed"} and all(report["test_files"][a["file"]]["status"] == "passed"
-                                           for a in row["assertions"].values()):
-            row["status"] = "passed"
+        _record_requirement(report, results, key, row)
     report["counts"] = Counter(row["status"] for row in rows.values())
     if any(run["status"] == "failed" for run in report["test_files"].values()):
         report["verdict"] = "fail"
@@ -210,8 +228,7 @@ def rerun_tests(args, report, packet, items, tests):
     return results
 
 
-def run_independent(args, report, packet, items, handoff):
-    acceptance = packet["acceptance"]
+def _independent_requirements(args, report, acceptance, items):
     task = acceptance.get("task")
     revision = acceptance["intake_revision"] if task else report["evidence_sha256"].get("requirements", args.handoff_sha256)
     rows = report["requirements"] = {
@@ -222,6 +239,12 @@ def run_independent(args, report, packet, items, handoff):
     report.update(verifier=args.independent, developer=args.developer, test_files={}, task=task,
                   snapshot=acceptance["snapshot"],
                   counts=Counter(row["status"] for row in rows.values()))
+    return rows
+
+
+def run_independent(args, report, packet, items, handoff):
+    acceptance = packet["acceptance"]
+    rows = _independent_requirements(args, report, acceptance, items)
     review = read_json(args.review) if args.review else {}
     check_sessions(args, handoff, review)
     if handoff:

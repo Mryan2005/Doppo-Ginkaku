@@ -32,6 +32,16 @@ def workflow(suite):
     return template.replace("          # PROJECT_TEST_SUITE", indent(suite, " " * 10)).encode()
 
 
+def _create_files(root, contents):
+    for name, data in contents.items():
+        path = destination(root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as output:
+            output.write(data)
+        if path.read_bytes() != data:
+            raise ValueError(f"回读不一致 {path}")
+
+
 def initialize(project, mode, *, suite=None, no_save=False):
     root = project.resolve(strict=True)
     if not root.is_dir():
@@ -60,13 +70,7 @@ def initialize(project, mode, *, suite=None, no_save=False):
         contents[WORKFLOW] = workflow(suite)
 
     if not no_save:
-        for name, data in contents.items():
-            path = destination(root, name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("xb") as output:
-                output.write(data)
-            if path.read_bytes() != data:
-                raise ValueError(f"回读不一致 {path}")
+        _create_files(root, contents)
 
     return {"project": str(root), "mode": mode, "preview" if no_save else "created": list(contents),
             "preserved": kept, "needs_test_suite": WORKFLOW not in kept and WORKFLOW not in contents,

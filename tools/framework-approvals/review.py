@@ -53,6 +53,13 @@ def one_role(role, packet, keys):
     return thread, {r["id"]: result("passed" if r["passed"] else "failed", r["detail"]) for r in rows}
 
 
+def requirement_result(ids, req):
+    missed = [key for key in ids if req[key]["state"] != "passed"]
+    return result("failed" if missed else "passed",
+        f"{len(ids)-len(missed)}/{len(ids)} " + "、".join(missed) +
+        (" " + req[missed[0]]["message"] if missed else "条需求已核对"))
+
+
 def inspect_reviews(change, spec, tests):
     checks = static_checks(change)
     if change["automated_only"]:
@@ -70,10 +77,7 @@ def inspect_reviews(change, spec, tests):
     if first == second:
         raise ValueError("需求与源码审查必须使用不同会话")
     checks["design"] = req.pop("design")
-    missed = [key for key in ids if req[key]["state"] != "passed"]
-    checks["requirements"] = result("failed" if missed else "passed",
-        f"{len(ids)-len(missed)}/{len(ids)} " + "、".join(missed) +
-        (" " + req[missed[0]]["message"] if missed else "条需求已核对"))
+    checks["requirements"] = requirement_result(ids, req)
     for key, item in src.items():
         if key not in checks or checks[key]["state"] == "passed":
             checks[key] = item

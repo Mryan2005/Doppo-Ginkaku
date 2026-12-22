@@ -198,8 +198,7 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True)
                 architecture=architecture)
 
 
-def explain_inputs(data):
-    """Expose short, bounded facts, without code bodies, private URLs or absolute paths."""
+def explanation_links(data):
     labels = {n["id"]: n["name"] for n in data["nodes"]}
     uses = defaultdict(list)
     deps = defaultdict(set)
@@ -209,6 +208,12 @@ def explain_inputs(data):
             ref += f' · {edge["file"]}:{edge["line"]}'
         uses[edge["target"]].append(ref)
         deps[edge["source"]].add(labels[edge["target"]])
+    return uses, deps
+
+
+def explain_inputs(data):
+    """Expose short, bounded facts, without code bodies, private URLs or absolute paths."""
+    uses, deps = explanation_links(data)
     for n in data["nodes"]:
         key = n["id"]
         if n["kind"] == "flow":
@@ -225,6 +230,17 @@ def explain_inputs(data):
                    declarations=sorted({d["file"] for d in n["declarations"]})[:4])
 
 
+def note_key(item, used):
+    if not isinstance(item, dict) or not all(isinstance(item.get(k), str) and item[k].strip()
+                                            for k in ("id", "stamp", "what", "role")):
+        raise ValueError("each note requires id, stamp, what and role")
+    key = item["id"]
+    if key in used or max(len(item["what"]), len(item["role"])) > 400:
+        raise ValueError("duplicate note or description longer than 400 characters")
+    used.add(key)
+    return key
+
+
 def annotate(data, notes):
     if isinstance(notes, dict):
         from pm_arch import add_business
@@ -238,13 +254,7 @@ def annotate(data, notes):
     nodes = {n["id"]: n for n in data["nodes"]}
     used = set()
     for item in notes:
-        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) and item[k].strip()
-                                                for k in ("id", "stamp", "what", "role")):
-            raise ValueError("each note requires id, stamp, what and role")
-        key = item["id"]
-        if key in used or max(len(item["what"]), len(item["role"])) > 400:
-            raise ValueError("duplicate note or description longer than 400 characters")
-        used.add(key)
+        key = note_key(item, used)
         if key in nodes and item["stamp"] == nodes[key].get("stamp"):
             describe_symbols(nodes[key], item.get("classes", {}), item.get("members", {}), item.get("functions", {}))
             nodes[key]["ai"] = {k: item[k].strip() for k in ("what", "role")}

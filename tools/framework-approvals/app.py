@@ -58,6 +58,38 @@ def open_db():
     return db
 
 
+def check_request(data, action):
+    check = data["check_run"]
+    if (check["app"]["id"] != int(os.environ["FRAMEWORK_APP_ID"]) or check["name"] != GATE
+            or action not in ("requested_action", "rerequested")):
+        return
+    match = re.fullmatch(r"fa:1:([1-9]\d*):[0-9a-f]{40}:([0-9a-f]{40}):[0-9a-f]{64}", check["external_id"])
+    if not match or match[2] != check["head_sha"]:
+        return
+    if action == "requested_action" and data["requested_action"]["identifier"] != "confirm-version":
+        return
+    return dict(kind="confirm" if action == "requested_action" else "rerun",
+                number=int(match[1]), sha=match[2], binding=match[0], check_id=check["id"])
+
+
+def review_request(kind, data, action):
+    if kind == "issue_comment":
+        match = re.fullmatch(r"/framework review ([0-9a-f]{40})", data["comment"]["body"].strip())
+        if action != "created" or "pull_request" not in data["issue"] or not match:
+            return
+        return dict(kind="comment", number=data["issue"]["number"], sha=match[1])
+    if kind == "check_run":
+        return check_request(data, action)
+    if kind == "pull_request" and action not in {
+        "opened", "reopened", "synchronize", "edited", "ready_for_review", "converted_to_draft", "closed"
+    }:
+        return
+    result = dict(number=data["pull_request"]["number"])
+    if action == "reopened":
+        result["kind"] = "reopen"
+    return result
+
+
 def job(kind, data, delivery):
     if kind not in {"pull_request", "pull_request_review", "check_run", "issue_comment", "push"}:
         return
@@ -71,31 +103,10 @@ def job(kind, data, delivery):
         if not data["ref"].startswith("refs/heads/") or ref not in allowed()[repo]:
             return
         return dict(record, kind="push", branch=ref)
-    if kind == "issue_comment":
-        match = re.fullmatch(r"/framework review ([0-9a-f]{40})", data["comment"]["body"].strip())
-        if action != "created" or "pull_request" not in data["issue"] or not match:
-            return
-        record.update(kind="comment", number=data["issue"]["number"], sha=match[1])
-    elif kind == "check_run":
-        check = data["check_run"]
-        if (check["app"]["id"] != int(os.environ["FRAMEWORK_APP_ID"]) or check["name"] != GATE
-                or action not in ("requested_action", "rerequested")):
-            return
-        match = re.fullmatch(r"fa:1:([1-9]\d*):[0-9a-f]{40}:([0-9a-f]{40}):[0-9a-f]{64}", check["external_id"])
-        if not match or match[2] != check["head_sha"]:
-            return
-        if action == "requested_action" and data["requested_action"]["identifier"] != "confirm-version":
-            return
-        record.update(kind="confirm" if action == "requested_action" else "rerun",
-                      number=int(match[1]), sha=match[2], binding=match[0], check_id=check["id"])
-    else:
-        if kind == "pull_request" and action not in {
-            "opened", "reopened", "synchronize", "edited", "ready_for_review", "converted_to_draft", "closed"
-        }:
-            return
-        record.update(number=data["pull_request"]["number"])
-        if action == "reopened":
-            record.update(kind="reopen")
+    request = review_request(kind, data, action)
+    if not request:
+        return
+    record.update(request)
     if record["kind"] in ("comment", "confirm"):
         record["sender"] = {key: data["sender"][key] for key in ("id", "login", "type")}
     return record

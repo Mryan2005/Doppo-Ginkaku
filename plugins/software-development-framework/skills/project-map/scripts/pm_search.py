@@ -35,6 +35,17 @@ def normalize(value):
     return unicodedata.normalize("NFKC", value).casefold().strip().removesuffix("()")
 
 
+def search_text(obj, names):
+    kind = "package" if obj["kind"] in GROUPS["package"] else obj["kind"]
+    fields = [*names, obj["id"], obj.get("file"), obj.get("room"), obj.get("purpose"),
+              obj.get("summary"), *obj.get("ai", {}).values(), *obj.get("files", [])]
+    for key in FIELDS.get(kind, ()):
+        fields.extend(values(obj.get("record", obj), key.split(".")))
+    for site in obj.get("evidence", []):
+        fields.extend(site.get(key) for key in ("file", "title", "role"))
+    return normalize("\n".join(filter(None, fields)))
+
+
 def match_rank(obj, term):
     """Return a smaller rank for exact IDs, names and handlers than for supporting evidence."""
     if term == normalize(obj["id"]):
@@ -47,14 +58,7 @@ def match_rank(obj, term):
         return 1
     if any(term in name for name in names):
         return 2
-    kind = "package" if obj["kind"] in GROUPS["package"] else obj["kind"]
-    fields = [*names, obj["id"], obj.get("file"), obj.get("room"), obj.get("purpose"),
-              obj.get("summary"), *obj.get("ai", {}).values(), *obj.get("files", [])]
-    for key in FIELDS.get(kind, ()):
-        fields.extend(values(obj.get("record", obj), key.split(".")))
-    for site in obj.get("evidence", []):
-        fields.extend(site.get(key) for key in ("file", "title", "role"))
-    haystack = normalize("\n".join(filter(None, fields)))
+    haystack = search_text(obj, names)
     if all(word in haystack for word in term.split()):
         return 3
     return None

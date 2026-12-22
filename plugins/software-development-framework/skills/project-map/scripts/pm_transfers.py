@@ -259,6 +259,28 @@ def path_inputs(file, paths, routes, handlers, endpoints, nodes, structured):
                 yield obj, api, handler
 
 
+class Transfers:
+    """Collect each directed, source-backed transfer once."""
+
+    def __init__(self, objects):
+        self.objects = objects
+        self.rows, self.used, self.seen = [], {}, set()
+
+    def add(self, key, start, end, kind, file, line, param=""):
+        if key not in self.objects or not start or not end or start == end:
+            return
+        identity = key, start, end, kind, file, line, param
+        if identity in self.seen:
+            return
+        self.seen.add(identity)
+        obj = self.used[key] = self.objects[key]
+        label = KINDS[kind]
+        detail = label + " " + obj["name"] + (" · " + param if param else "")
+        self.rows.append(dict(objectId=obj["id"], source=start[0], target=end[0],
+                         fromFunction=start[1], toFunction=end[1], kind=kind, label=label,
+                         detail=detail[:120], file=file, line=line))
+
+
 def transfer_data(index, definitions, nodes):
     objects = schemas(index, definitions)
     if not objects and not any(row.get("objects", {}).get("paths") for row in index.rows.values()):
@@ -267,31 +289,16 @@ def transfer_data(index, definitions, nodes):
     facts = [(file, row["objects"]) for file, row in index.rows.items() if "objects" in row]
     results = returned_objects(facts, objects)
 
-    rows, used, seen = [], {}, set()
-
-    def add(key, start, end, kind, file, line, param=""):
-        if key not in objects or not start or not end or start == end:
-            return
-        identity = key, start, end, kind, file, line, param
-        if identity in seen:
-            return
-        seen.add(identity)
-        obj = used[key] = objects[key]
-        label = KINDS[kind]
-        detail = label + " " + obj["name"] + (" · " + param if param else "")
-        rows.append(dict(objectId=obj["id"], source=start[0], target=end[0],
-                         fromFunction=start[1], toFunction=end[1], kind=kind, label=label,
-                         detail=detail[:120], file=file, line=line))
-
+    transfers = Transfers(objects)
     for file, row in facts:
         structured = set()
         for key, a, b, kind, at, param in route_transfers(file, row, endpoints, results, functions, handlers, routes):
-            add(key, a, b, kind, file, at, param)
+            transfers.add(key, a, b, kind, file, at, param)
             if key in objects and a and b:
                 structured.add(a[0] if kind == "request" else b[0])
         for obj, api, handler in path_inputs(file, row["paths"], routes, handlers, endpoints, nodes, structured):
             objects[obj["id"]] = obj
-            add(obj["id"], (api, ""), handler, "request", file, obj["line"])
+            transfers.add(obj["id"], (api, ""), handler, "request", file, obj["line"])
         for key, a, b, kind, at in call_transfers(row, endpoints, results):
-            add(key, a, b, kind, file, at)
-    return list(used.values()), rows
+            transfers.add(key, a, b, kind, file, at)
+    return list(transfers.used.values()), transfers.rows

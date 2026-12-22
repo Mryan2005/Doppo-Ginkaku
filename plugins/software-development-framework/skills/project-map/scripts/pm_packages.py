@@ -35,6 +35,14 @@ def public_release(name, version):
     return info.get("summary") or "", info.get("requires_dist") or []
 
 
+def optional_entries(project, data):
+    for groups in (project.get("optional-dependencies", {}), data.get("dependency-groups", {})):
+        for group, items in groups.items():
+            for value in items:
+                if isinstance(value, str):
+                    yield value, "optional:" + group, []
+
+
 def toml_entries(data, locked):
     if locked:
         for item in data.get("package", []):
@@ -45,11 +53,7 @@ def toml_entries(data, locked):
     project = data.get("project", {})
     for value in project.get("dependencies", []):
         yield value, "declared", []
-    for groups in (project.get("optional-dependencies", {}), data.get("dependency-groups", {})):
-        for group, items in groups.items():
-            for value in items:
-                if isinstance(value, str):
-                    yield value, "optional:" + group, []
+    yield from optional_entries(project, data)
     for name, value in data.get("tool", {}).get("poetry", {}).get("dependencies", {}).items():
         if name != "python":
             spec = value if isinstance(value, str) else value.get("version", "")

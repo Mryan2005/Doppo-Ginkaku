@@ -64,34 +64,22 @@ def id_digest(identifier):
     return digest(identifier.encode("utf-8"))
 
 
-def update(history, retired, args, now, data):
-    if args.command == "clear":
-        return [], set()
-    if args.command in ("forget", "invalidate"):
-        updated = list(history)
-        for index, event in enumerate(history):
-            if event["id"] == args.id:
-                if args.command == "forget":
-                    del updated[index]
-                else:
-                    updated[index] = {**event, "invalidated": label(args.reason, "invalidation reason", 160)}
-                return updated, retired
-        if args.command == "forget" and id_digest(args.id) in retired:
-            return history, retired - {id_digest(args.id)}
-        raise ValueError("unknown feedback ID")
+def _remove_feedback(history, retired, args):
+    updated = list(history)
+    for index, event in enumerate(history):
+        if event["id"] != args.id:
+            continue
+        if args.command == "forget":
+            del updated[index]
+        else:
+            updated[index] = {**event, "invalidated": label(args.reason, "invalidation reason", 160)}
+        return updated, retired
+    if args.command == "forget" and id_digest(args.id) in retired:
+        return history, retired - {id_digest(args.id)}
+    raise ValueError("unknown feedback ID")
 
-    # Accept one correction covering several decisions as a single revision.
-    if args.scope in TRAINING and isinstance(data, list):
-        if not 1 <= len(data) <= 12:
-            raise ValueError("provide 1 to 12 training observations")
-        records = [check_record(item, args.scope) for item in data]
-        if len({r["id"] for r in records}) != len(records):
-            raise ValueError("duplicate training ID")
-        for record in records:
-            history, retired = update(history, retired, args, now, record)
-        return history, retired
 
-    record = check_record(data, args.scope)
+def _store_record(history, retired, record, now):
     if record in history:
         return history, retired
     identifier = record["id"]
@@ -102,6 +90,31 @@ def update(history, retired, args, now, data):
     updated = [event for event in history if event["id"] != identifier] + [record]
     evicted = {id_digest(item["id"]) for item in updated[:-MAX_RECORDS] if status(item, now) in inactive}
     return updated[-MAX_RECORDS:], retired | evicted
+
+
+def update(history, retired, args, now, data):
+    if args.command == "clear":
+        return [], set()
+    if args.command in ("forget", "invalidate"):
+        return _remove_feedback(history, retired, args)
+    if args.scope in TRAINING and isinstance(data, list):
+        # Validate the entire correction before changing the history.
+        if not 1 <= len(data) <= 12:
+            raise ValueError("provide 1 to 12 training observations")
+        records = [check_record(item, args.scope) for item in data]
+        if len({r["id"] for r in records}) != len(records):
+            raise ValueError("duplicate training ID")
+        for record in records:
+            history, retired = _store_record(history, retired, record, now)
+        return history, retired
+    return _store_record(history, retired, check_record(data, args.scope), now)
+
+
+def _list_feedback(history, retired, now):
+    result = {"records": [{**item, "status": status(item, now)} for item in reversed(history)]}
+    if retired:
+        result["retired_count"] = len(retired)
+    return result
 
 
 def execute(args):
@@ -119,9 +132,7 @@ def execute(args):
         else:
             result = rank(history, data, now=now)
     elif args.command == "list":
-        result = {"records": [{**item, "status": status(item, now)} for item in reversed(history)]}
-        if retired:
-            result["retired_count"] = len(retired)
+        result = _list_feedback(history, retired, now)
     else:
         if revision != args.revision:
             raise ValueError("stale revision: read the latest revision before updating feedback")

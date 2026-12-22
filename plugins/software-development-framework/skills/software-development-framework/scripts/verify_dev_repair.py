@@ -21,14 +21,7 @@ def read_receipt(path):
     return receipt, digest(raw)
 
 
-def verify(before, after, test_files, witnesses):
-    for key in ("command_sha256", "mapping_sha256", "task", "intake_revision", "design_sha256", "handoff_sha256", "scope"):
-        if before.get(key) != after.get(key):
-            raise ValueError(f"acceptance runs differ in {key}")
-    if not before.get("scope") or before["status"] != "incomplete" or after["status"] != "passed":
-        raise ValueError("expected a failing baseline and a complete passing repair")
-    if before["junit_sha256"] == after["junit_sha256"]:
-        raise ValueError("baseline and repair must use different test reports")
+def _check_repair_snapshot(before, after, test_files):
     old, new = before.get("snapshot"), after.get("snapshot")
     if not isinstance(old, dict) or not isinstance(new, dict) or old.keys() != new.keys():
         raise ValueError("use the same snapshot paths for both runs")
@@ -37,6 +30,17 @@ def verify(before, after, test_files, witnesses):
             raise ValueError(f"acceptance test or fixture changed or was not captured: {path}")
     if not any(old[path] != new[path] for path in old.keys() - set(test_files)):
         raise ValueError("repair snapshot must include a changed implementation or behavior file")
+
+
+def verify(before, after, test_files, witnesses):
+    for key in ("command_sha256", "mapping_sha256", "task", "intake_revision", "design_sha256", "handoff_sha256", "scope"):
+        if before.get(key) != after.get(key):
+            raise ValueError(f"acceptance runs differ in {key}")
+    if not before.get("scope") or before["status"] != "incomplete" or after["status"] != "passed":
+        raise ValueError("expected a failing baseline and a complete passing repair")
+    if before["junit_sha256"] == after["junit_sha256"]:
+        raise ValueError("baseline and repair must use different test reports")
+    _check_repair_snapshot(before, after, test_files)
 
     assertions = before.get("assertion_failures", [])
     for identifier, selector in witnesses:

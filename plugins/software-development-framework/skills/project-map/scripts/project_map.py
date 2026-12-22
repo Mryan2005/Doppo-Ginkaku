@@ -2,6 +2,7 @@
 """Static Python architecture maps. Run with -B from the installed skill."""
 import argparse
 from hashlib import sha256
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
@@ -44,20 +45,30 @@ def report_data(data):
     return report
 
 
-def coverage(data):
-    nodes = data["nodes"]
-    missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
-    functions = [fn for n in nodes for fn in n.get("functions", [])]
+def missing_purposes(entries):
+    return [entry["id"] for entry in entries if not entry.get("purpose")]
+
+
+def class_symbols(nodes):
     classes = [cls for n in nodes for cls in n.get("classes", [])]
     members = [m for cls in classes for m in cls["attributes"] + cls["methods"]]
+    return classes, members
+
+
+def coverage(data):
+    nodes = data["nodes"]
+    kinds = Counter(n["kind"] for n in nodes)
+    missing = [n["id"] for n in nodes if n["kind"] != "flow" and not n.get("ai")]
+    functions = [fn for n in nodes for fn in n.get("functions", [])]
+    classes, members = class_symbols(nodes)
     return dict(objects=len(nodes), packages=sum(n["layers"] == [3] for n in nodes),
-                functions=len(functions), missingFunctions=[fn["id"] for fn in functions if not fn.get("purpose")],
-                classes=len(classes), missingClasses=[cls["id"] for cls in classes if not cls.get("purpose")],
-                members=len(members), missingMembers=[m["id"] for m in members if not m.get("purpose")],
-                flows=sum(n["kind"] == "flow" for n in nodes),
+                functions=len(functions), missingFunctions=missing_purposes(functions),
+                classes=len(classes), missingClasses=missing_purposes(classes),
+                members=len(members), missingMembers=missing_purposes(members),
+                flows=kinds["flow"],
                 readingPaths=len(data.get("guide", {}).get("paths", [])),
-                handles=sum(n["kind"] == "handle" for n in nodes),
-                tables=sum(n["kind"] == "table" for n in nodes),
+                handles=kinds["handle"],
+                tables=kinds["table"],
                 edges=len(data["edges"]), missing=missing, warnings=data["warnings"],
                 conflicts=[e for e in data["edges"] if e.get("state") == "conflict"])
 

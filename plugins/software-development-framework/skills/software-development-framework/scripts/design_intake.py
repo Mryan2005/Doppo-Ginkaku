@@ -15,6 +15,7 @@ from review_io import has_text_fields
 
 
 STATUSES = {"confirmed", "pending", "excluded", "deferred"}
+ITEM_FIELDS = {"source", "text", "status"}
 
 
 def task_directory(project, task):
@@ -58,6 +59,16 @@ def write_checkpoint(directory, checkpoint):
         raise ValueError("checkpoint could not be verified after writing")
 
 
+def _validate_change(change):
+    if (not isinstance(change, dict) or not ITEM_FIELDS <= change.keys()
+            or change.keys() - ITEM_FIELDS - {"id"}):
+        raise ValueError("each item needs source, text and status, and may specify an existing id")
+    if not has_text_fields(change, *ITEM_FIELDS):
+        raise ValueError("source, text and status must be nonempty strings")
+    if change["status"] not in STATUSES:
+        raise ValueError("unknown requirement status")
+
+
 def apply_changes(checkpoint, changes):
     if not isinstance(changes, list) or not changes:
         raise ValueError("provide a nonempty JSON list of changed items")
@@ -65,19 +76,13 @@ def apply_changes(checkpoint, changes):
     existing = {item["id"]: index for index, item in enumerate(items)}
     changed = set()
     for change in changes:
-        fields = {"source", "text", "status"}
-        if not isinstance(change, dict) or not fields <= change.keys() or change.keys() - fields - {"id"}:
-            raise ValueError("each item needs source, text and status, and may specify an existing id")
-        if not has_text_fields(change, *fields):
-            raise ValueError("source, text and status must be nonempty strings")
-        if change["status"] not in STATUSES:
-            raise ValueError("unknown requirement status")
+        _validate_change(change)
         if "id" in change:
             identifier = change["id"]
             if not isinstance(identifier, str) or identifier not in existing or identifier in changed:
                 raise ValueError("each updated id must exist and occur once per change list")
             old = items[existing[identifier]]
-            if all(old[key] == change[key] for key in fields):
+            if all(old[key] == change[key] for key in ITEM_FIELDS):
                 continue
             items[existing[identifier]] = change
             changed.add(identifier)

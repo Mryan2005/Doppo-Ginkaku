@@ -37,6 +37,27 @@ class StrictLoader(yaml.SafeLoader):
         return data
 
 
+def merge_policy(defaults, obj):
+    if not isinstance(obj, dict) or obj.keys() - defaults.keys():
+        raise ValueError("审批配置含未知或类型错误的字段")
+    out = {}
+    for key, default in defaults.items():
+        item = obj.get(key, default)
+        if type(item) is not type(default):
+            raise ValueError(f"审批配置字段类型错误 {key}")
+        out[key] = merge_policy(default, item) if isinstance(default, dict) and default else item
+    return out
+
+
+def validate_paths(cfg):
+    if any(not isinstance(k, str) or k not in LEVEL for k in cfg["personal_confirm"]):
+        raise ValueError("未知的个人确认类别")
+    for k, patterns in cfg["paths"].items():
+        if (k not in CONFIRM or not isinstance(patterns, list)
+                or any(not isinstance(s, str) or not s.strip() for s in patterns)):
+            raise ValueError("paths 需要风险类别和路径模式数组")
+
+
 def policy(raw):
     if not raw or len(raw) > 65536:
         raise ValueError("缺少有效的目标分支审批配置")
@@ -45,18 +66,7 @@ def policy(raw):
     except (yaml.YAMLError, RecursionError) as exc:
         raise ValueError("无法解析审批配置") from exc
 
-    def merge(defaults, obj):
-        if not isinstance(obj, dict) or obj.keys() - defaults.keys():
-            raise ValueError("审批配置含未知或类型错误的字段")
-        out = {}
-        for key, default in defaults.items():
-            item = obj.get(key, default)
-            if type(item) is not type(default):
-                raise ValueError(f"审批配置字段类型错误 {key}")
-            out[key] = merge(default, item) if isinstance(default, dict) and default else item
-        return out
-
-    cfg = merge(DEFAULTS, value)
+    cfg = merge_policy(DEFAULTS, value)
     if value.get("version") != 1 or value.get("mode") not in ("personal", "team"):
         raise ValueError("需要 version 1 和 personal 或 team 模式")
     if (cfg["auto_merge"] or cfg["on_check_failure"] != "block" or cfg["on_timeout"] != "block"
@@ -67,13 +77,27 @@ def policy(raw):
     counts = [row["approvals"] for row in cfg["risk"].values()]
     if not 0 <= counts[0] <= counts[1] <= counts[2] <= 100:
         raise ValueError("各风险级别人数必须在 0 到 100 之间，且不得随风险降低")
-    if any(not isinstance(k, str) or k not in LEVEL for k in cfg["personal_confirm"]):
-        raise ValueError("未知的个人确认类别")
-    for k, patterns in cfg["paths"].items():
-        if (k not in CONFIRM or not isinstance(patterns, list)
-                or any(not isinstance(s, str) or not s.strip() for s in patterns)):
-            raise ValueError("paths 需要风险类别和路径模式数组")
+    validate_paths(cfg)
     return cfg
+
+
+def source_tags(name, file, changed_lines, tags):
+    tokens = set(re.findall(r"[a-z0-9]+", name))
+    if tokens & {"migrate", "migrations", "migration", "schema", "alembic", "flyway"} or file.suffix == ".sql":
+        tags.add("database")
+    if tokens & {"auth", "authz", "authn", "authentication", "authorization", "permissions", "permission",
+                 "acl", "rbac", "oauth", "login", "security", "identity", "jwt", "iam", "roles"}:
+        tags.add("auth")
+    if tokens & {"core", "architecture", "bootstrap", "kernel", "infrastructure"}:
+        tags.add("architecture")
+    if (tokens & {"api", "openapi", "swagger", "proto", "graphql", "routes", "public", "interfaces"}
+            or re.search(r"(?m)^\s*(?:@[\w.]+\.(?:get|post|delete|put|patch|route)\(|export\s|public\s|pub\s|func\s+(?:\([^)]+\)\s+)?[A-Z]|"
+                         r"(?:async )?def [^_\s]\w*\(|class [^_\s]\w*)", changed_lines)):
+        tags.add("api")
+    if re.search(r"(?i)\b(?:alter|create|drop)\s+(?:table|schema|index)\b", changed_lines):
+        tags.add("database")
+    if re.search(r"(?i)\b(?:authorize|authenticate|login_required|(?:check|has|requires?)_?permissions?|is_admin|has_role)\b", changed_lines):
+        tags.add("auth")
 
 
 def categories(path, changed_lines, comment, cfg):
@@ -94,22 +118,7 @@ def categories(path, changed_lines, comment, cfg):
     if (set(file.parts) & {"test", "tests", "__tests__"} or file.name.startswith("test_")
             or file.name.endswith(("_test.py", "_test.go", ".spec.ts", ".test.js"))):
         return tags or {"feature"}
-    tokens = set(re.findall(r"[a-z0-9]+", name))
-    if tokens & {"migrate", "migrations", "migration", "schema", "alembic", "flyway"} or file.suffix == ".sql":
-        tags.add("database")
-    if tokens & {"auth", "authz", "authn", "authentication", "authorization", "permissions", "permission",
-                 "acl", "rbac", "oauth", "login", "security", "identity", "jwt", "iam", "roles"}:
-        tags.add("auth")
-    if tokens & {"core", "architecture", "bootstrap", "kernel", "infrastructure"}:
-        tags.add("architecture")
-    if (tokens & {"api", "openapi", "swagger", "proto", "graphql", "routes", "public", "interfaces"}
-            or re.search(r"(?m)^\s*(?:@[\w.]+\.(?:get|post|delete|put|patch|route)\(|export\s|public\s|pub\s|func\s+(?:\([^)]+\)\s+)?[A-Z]|"
-                         r"(?:async )?def [^_\s]\w*\(|class [^_\s]\w*)", changed_lines)):
-        tags.add("api")
-    if re.search(r"(?i)\b(?:alter|create|drop)\s+(?:table|schema|index)\b", changed_lines):
-        tags.add("database")
-    if re.search(r"(?i)\b(?:authorize|authenticate|login_required|(?:check|has|requires?)_?permissions?|is_admin|has_role)\b", changed_lines):
-        tags.add("auth")
+    source_tags(name, file, changed_lines, tags)
     return tags or {"feature"}
 
 

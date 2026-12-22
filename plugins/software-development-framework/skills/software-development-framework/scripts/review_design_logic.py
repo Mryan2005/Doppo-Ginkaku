@@ -50,6 +50,28 @@ def validate_candidate(candidate, *, require_tests=False, require_behavior=False
     return errors
 
 
+def _section_errors(identifier, section, sections):
+    matches = [lines for title, lines in sections if contains_identifier(title, section)]
+    if len(matches) != 1:
+        yield f"{identifier}: expected one design heading for {section}"
+    elif not any(contains_identifier(line, identifier) for line in matches[0]):
+        yield f"{identifier}: requirement is missing from section {section}"
+
+
+def _acceptance_errors(identifier, links, known_tests, candidate, require_tests):
+    cases = links.get("tests")
+    if not isinstance(cases, list) or any(not nonempty(case) for case in cases):
+        yield f"{identifier}: acceptance map must list case IDs"
+    elif cases:
+        for case in cases:
+            if case not in known_tests:
+                yield f"{identifier}: acceptance case {case} is missing from the candidate"
+    elif require_tests:
+        yield f"{identifier}: detailed design requires an acceptance case"
+    elif not nonempty(links.get("verification")) or links["verification"] not in candidate["design"]:
+        yield f"{identifier}: missing acceptance case or explicit review criterion"
+
+
 def coverage_errors(candidate, parts, require_tests):
     sections, known_tests = design_index(parts)
     coverage = candidate["coverage"]
@@ -72,23 +94,8 @@ def coverage_errors(candidate, parts, require_tests):
         if not isinstance(links, dict) or not nonempty(links.get("section")):
             errors.append(f"{identifier}: missing design section")
             continue
-        section = links["section"]
-        matches = [lines for title, lines in sections if contains_identifier(title, section)]
-        if len(matches) != 1:
-            errors.append(f"{identifier}: expected one design heading for {section}")
-        elif not any(contains_identifier(line, identifier) for line in matches[0]):
-            errors.append(f"{identifier}: requirement is missing from section {section}")
-        cases = links.get("tests")
-        if not isinstance(cases, list) or any(not nonempty(case) for case in cases):
-            errors.append(f"{identifier}: acceptance map must list case IDs")
-        elif cases:
-            for case in cases:
-                if case not in known_tests:
-                    errors.append(f"{identifier}: acceptance case {case} is missing from the candidate")
-        elif require_tests:
-            errors.append(f"{identifier}: detailed design requires an acceptance case")
-        elif not nonempty(links.get("verification")) or links["verification"] not in candidate["design"]:
-            errors.append(f"{identifier}: missing acceptance case or explicit review criterion")
+        errors.extend(_section_errors(identifier, links["section"], sections))
+        errors.extend(_acceptance_errors(identifier, links, known_tests, candidate, require_tests))
     for identifier in coverage.keys() - seen:
         errors.append(f"{identifier}: coverage refers to an unknown requirement")
     return errors

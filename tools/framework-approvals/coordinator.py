@@ -51,6 +51,10 @@ def test_status(api, run_id, base):
         raise ValueError("Actions 的运行、工作流或目标分支版本不符")
     if run["status"] != "completed":
         return result("waiting", f"Actions 运行 {run_id}")
+    return completed_test_status(api, run_id, run)
+
+
+def completed_test_status(api, run_id, run):
     jobs = list(api.pages(f"actions/runs/{run_id}/jobs", "jobs", filter="latest"))
     reports = [m.groups() for job in jobs if (m := re.fullmatch(r"Framework result (\d+)/(\d+)", job["name"]))]
     if len(reports) != 1 or not any(job["name"] == "Framework tests" for job in jobs):
@@ -105,13 +109,19 @@ def check_event(event, state, api, pr):
     return True
 
 
-def process(api, number, event, state, targets, save):
-    """The sole worker serializes events. Old jobs never retarget a decision onto another SHA."""
+def current_pull_request(api, number):
     pr = api.call(f"pulls/{number}")
     base, head = pr["base"], pr["head"]
     if (base["repo"]["full_name"].lower() != api.repo.lower() or pr["number"] != number
             or not all(re.fullmatch("[a-f0-9]{40}", x["sha"]) for x in (base, head))):
         raise ValueError("PR 来源不符")
+    return pr
+
+
+def process(api, number, event, state, targets, save):
+    """The sole worker serializes events. Old jobs never retarget a decision onto another SHA."""
+    pr = current_pull_request(api, number)
+    base, head = pr["base"], pr["head"]
     if base["ref"] not in targets or pr["state"] != "open":
         if state.get("id") and state.get("conclusion") == "success":
             block(api, state, "PR 已关闭或目标已更改")
@@ -147,10 +157,8 @@ def process(api, number, event, state, targets, save):
         raise
 
 
-def evaluate(api, pr, event, state, save):
+def collect_evidence(api, pr, state, save):
     base, head, number = pr["base"], pr["head"], pr["number"]
-    if "error" in state:
-        return
     if "workflow" not in state:
         with fetch(api, pr) as root:
             cfg, change = inspect_change(root, base["sha"], head["sha"])
@@ -171,6 +179,33 @@ def evaluate(api, pr, event, state, save):
         state["reviews"], state["threads"] = inspect_reviews(full, spec, tests)
         save(state)
     checks = {**state.get("reviews", static_checks(change)), "tests": tests}
+    return checks, deadline, finished
+
+
+def confirm_snapshot(api, pr, state, tests, save):
+    base, head, number = pr["base"], pr["head"], pr["number"]
+    # A required GitHub check belongs to a commit, not exclusively to one pull request.
+    if any(p["number"] != number and p["head"]["sha"] == head["sha"]
+           for p in api.pages("pulls", state="open")):
+        block(api, state, "同一提交关联多个开放 PR，请分别使用独立提交")
+        state["due"] = time.time()+120
+        save(state)
+        return False
+    if test_status(api, state["workflow"], base) != tests:
+        raise ValueError("测试证据发生变化")
+    final = api.call(f"pulls/{number}")
+    if (identity(final) != state["key"] or final["state"] != "open" or final["draft"]
+            or final["base"]["ref"] != base["ref"]):
+        raise ValueError("提交或目标版本已变动")
+    return True
+
+
+def evaluate(api, pr, event, state, save):
+    base, head, number = pr["base"], pr["head"], pr["number"]
+    if "error" in state:
+        return
+    checks, deadline, finished = collect_evidence(api, pr, state, save)
+    cfg, change = state["cfg"], state["change"]
     if "expired" not in state and time.time() >= deadline:
         state["expired"] = True
     if finished and "reviews" in state and time.time() < deadline:
@@ -190,19 +225,8 @@ def evaluate(api, pr, event, state, save):
     approved, objections = human_status(api, latest, cfg, state, event)
     payload = gate(cfg, change, checks, approved, objections, draft=latest["draft"])
     if payload.get("conclusion") == "success":
-        # A required GitHub check belongs to a commit, not exclusively to one pull request.
-        if any(p["number"] != number and p["head"]["sha"] == head["sha"]
-               for p in api.pages("pulls", state="open")):
-            block(api, state, "同一提交关联多个开放 PR，请分别使用独立提交")
-            state["due"] = time.time()+120
-            save(state)
+        if not confirm_snapshot(api, pr, state, checks["tests"], save):
             return
-        if test_status(api, state["workflow"], base) != tests:
-            raise ValueError("测试证据发生变化")
-        final = api.call(f"pulls/{number}")
-        if (identity(final) != state["key"] or final["state"] != "open" or final["draft"]
-                or final["base"]["ref"] != base["ref"]):
-            raise ValueError("提交或目标版本已变动")
     payload["details_url"] = f"https://github.com/{api.repo}/actions/runs/{state['workflow']}"
     update(api, state, payload)
     state["due"] = time.time() + (180 if finished else 20)

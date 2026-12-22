@@ -34,7 +34,7 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。用户直接描�
 | 预览暗色方案或设置项目主题 · `/theme`、`/theme show`、`/theme preview`、`/theme set`、`/theme reset`、`$theme-design` | [主题设计](../theme-design/SKILL.md) |
 | 给所有协作代理制定工作规则 · `$agent-rules` | [工作规则](../agent-rules/SKILL.md) |
 | 教你以后怎么判断、练习、创建或投稿案例 · `/train`、`/train wish`、`/train design`、`/train dev`、`/train cases`、`/train case`、`/train create`、`/train upload` | [训练](../train/SKILL.md) |
-| 查看、更正或停用已有项目经验 · `/experience` | [项目经验](../experience/SKILL.md) |
+| 查询开发结论索引、查看、更正或停用已有项目经验 · `/experience` | [项目经验](../experience/SKILL.md) |
 | 上次做到哪了，还剩什么 · `/status` | [状态](../status/SKILL.md) |
 | 帮我找回上次的任务和上下文 · `/resume` | [恢复](../resume/SKILL.md) |
 | 现在什么版本、规划下一版目标 · `/version`、`/version plan`、`/version goal` | [版本查询与规划](../version/SKILL.md) |

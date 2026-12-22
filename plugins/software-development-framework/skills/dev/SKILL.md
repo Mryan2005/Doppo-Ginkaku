@@ -32,6 +32,12 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 ## 实施与核验
 
-按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。每次开发与续办时，协调者按[通用案例与项目经验](../software-development-framework/references/design-experience.md)用 `recall dev` 查复用与易错点，Quick 默认用 `recall dev --cases-only`。结合 `case_prompts` 核实当前实现和回归边界，只将本项目证据支持的公开用例交给开发者。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
+按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。每次开发与续办时，协调者按[通用案例与项目经验](../software-development-framework/references/design-experience.md)用 `recall dev` 查复用与易错点，Quick 默认用 `recall dev --brief`，`no-save` 或禁止读取历史时用 `--cases-only`。需要依据时用 `knowledge` 里的编号核对结论。结合 `case_prompts` 核实当前实现和回归边界，只将本项目证据支持的公开用例交给开发者。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
+
+涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，从新旧入口验证状态一致。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
 
 对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。Less Token 和 More Token 均可[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，失败或影响扩大时追加回归。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
+
+## 开发收尾
+
+每次开发验证结束后，协调者按[项目知识库](../software-development-framework/references/knowledge.md)逐条索引重要且已核实的结论，复用已有编号。所有档位和自然语言续办都适用，不等提交。只读、`no-save`、禁用记忆或无新证据时跳过。

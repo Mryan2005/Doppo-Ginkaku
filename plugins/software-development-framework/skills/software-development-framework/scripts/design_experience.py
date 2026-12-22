@@ -10,6 +10,7 @@ import sys
 
 from experience_records import FIELDS, TRAINING, check_record, label, status
 from inference_training import hints, rank_topic
+from knowledge import search as search_knowledge
 from jitrl import MAX_RESULTS, neighbors, query, rank, similarity
 from project_state import read_state, replace_state, state_path
 from review_io import digest, unique_keys
@@ -131,14 +132,28 @@ def _list_feedback(history, retired, now):
     return result
 
 
+def recall_stage(args, path, data):
+    if args.brief:
+        tags, _ = query(data)
+        result = {"case_prompts": packaged_cases(args.stage, tags)}
+    else:
+        result = recall(path, args.stage, data, datetime.now(timezone.utc),
+                        cases_only=args.cases_only, no_cases=args.no_cases)
+    if not args.cases_only and args.stage in ("wish", "design", "dev"):
+        terms = [*data["tags"], *data["context"].values()]
+        matches = search_knowledge(args.project, terms)
+        if matches:
+            result["knowledge"] = matches
+    return result
+
+
 def execute(args):
     path = state_path(args.project)
     data = None
     if args.command in ("rank", "recall", "record"):
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if args.command == "recall":
-        return recall(path, args.stage, data, datetime.now(timezone.utc),
-                      cases_only=args.cases_only, no_cases=args.no_cases)
+        return recall_stage(args, path, data)
     revision, history, retired = load_history(path, args.scope)
     now = datetime.now(timezone.utc)
     if args.command == "rank":
@@ -167,6 +182,7 @@ def main():
     lookup = commands.add_parser("recall", help="read tags and context for one stage")
     lookup.add_argument("stage", choices=STAGES)
     flags = lookup.add_mutually_exclusive_group()
+    flags.add_argument("--brief", action="store_true", help="only case prompts and indexed summaries")
     flags.add_argument("--cases-only", action="store_true", help="skip all project history")
     flags.add_argument("--no-cases", action="store_true", help="omit practice prompts during training")
     commands.add_parser("rank", help="read tags, context and optional eligible candidates from stdin")
@@ -181,8 +197,8 @@ def main():
     args = cli.parse_args()
     if (args.command == "recall") != (args.scope is None):
         cli.error("omit --scope for recall and specify it for all other commands")
-    if args.command == "recall" and args.cases_only and "train-" + args.stage not in TRAINING:
-        cli.error("--cases-only requires wish, design or dev")
+    if args.command == "recall" and (args.cases_only or args.brief) and "train-" + args.stage not in TRAINING:
+        cli.error("--brief or --cases-only requires wish, design or dev")
     try:
         print(json.dumps(execute(args), ensure_ascii=False))
     except (OSError, ValueError, TypeError, sqlite3.Error) as error:

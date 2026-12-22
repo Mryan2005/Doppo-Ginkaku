@@ -44,6 +44,12 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，从新旧入口验证状态一致。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
 
+仅在 `/dev` 实际实现界面且用户明确要求借鉴现有 App 时，才按需查找参考。需求分析、设计、主题配置、只读预览和评审均不触发此检索。
+
+- 按需求 ID 读取需求清单和设计小节中的参考对象、页面、借鉴点和排除项，沿用用户最新要求，无需重复询问。直接开发时从当前请求提取。
+- 优先使用用户给出的截图、版本和链接。材料不足时，可在 [UI Notes 截图库](https://uinotes.com/pin) 用公开的 App 名和页面功能搜索，也可用浏览器筛选、打开大图并对照相邻页面。禁止联网时跳过，不上传项目截图、源码或内部需求。
+- 只采用实际看见的布局和视觉细节，复用项目组件并保持跨页连续性。遵守已批准的设计和业务契约。交付时注明参考页面链接和采用的细节。无法查看时说明限制，不把搜索摘要当成已核实的截图。
+
 对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。Less Token 和 More Token 均可[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，失败或影响扩大时追加回归。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
 
 ## 开发收尾

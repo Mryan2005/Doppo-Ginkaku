@@ -64,17 +64,33 @@ def supplemental_symbol(root, file, line, cache):
     return ["声明 " + symbol] if symbol else []
 
 
-def documented_items(root, files, data, wishes):
+def additional_sources(root, files, claim, key, lengths, errors):
+    # Secondary references may be conditions or assertions, not declarations.
+    for file, number in REFERENCE.findall(claim)[1:]:
+        if file in files and file not in lengths:
+            with (root / file).open("rb") as stream:
+                lengths[file] = sum(1 for _ in stream)
+        if not 1 <= int(number) <= lengths.get(file, 0):
+            errors.append(f"{key} 附加来源失效 {file}:{number}，请核对文件和行号")
+
+
+def documented_items(root, files, data, wishes, errors):
     facts, cache = declared_symbols(data), {}
-    changes, evidence = [], []
+    changes, evidence, lengths = [], [], {}
     for number, (key, claim) in enumerate(wishes.items(), 1):
+        additional_sources(root, files, claim, key, lengths, errors)
         ref = REFERENCE.search(claim)
-        if key != f"R{number:03d}" or not ref or ref[1] not in files:
-            raise ValueError(f"{key} 需求编号不连续或缺少本次修订的源码依据")
+        if key != f"R{number:03d}":
+            errors.append(f"{key} 需求编号应为 R{number:03d}")
+        if not ref or ref[1] not in files:
+            location = ref[0] if ref else ""
+            errors.append(f"{key} 缺少本次修订的源码依据 {location}")
+            continue
         file, line = ref[1], int(ref[2])
         symbols = facts.get((file, line)) or supplemental_symbol(root, file, line, cache)
         if not symbols:
-            raise ValueError(f"{key} 请引用当前实现的声明、入口或表操作位置 {file}:{line}")
+            errors.append(f"{key} 请引用当前实现的声明、入口或表操作位置 {file}:{line}")
+            continue
         source = f"{file}:{line}"
         observed = "，".join(dict.fromkeys(symbols))[:600]
         # The confirmed request is limited to documenting an observed implementation.
@@ -136,9 +152,9 @@ def check_model(overview):
     raise ValueError("请先说明系统边界、对象关系或交互模型")
 
 
-def split_parts(text, *, scaffold):
+def split_parts(text, wishes, *, scaffold):
     """Section markers inside fenced code must not create a wish or a mapping."""
-    phases, wishes, sections, overview = [], {}, {}, []
+    phases, sections, overview = [], {}, []
     active = None
     for part in design_parts(text):
         line = part.content.strip() if part.info is None else ""
@@ -146,17 +162,12 @@ def split_parts(text, *, scaffold):
             phases.append(line)
         if line.startswith(("## ", "### ")):
             active = None
-        if phases == [WISH] and (match := re.fullmatch(r"- (R\d{3,}) · (.+)", line)):
-            key, claim = match.groups()
-            if key in wishes:
-                raise ValueError(f"{key} 重复需求")
-            wishes[key] = claim
         if phases == [WISH, DESIGN]:
             active = include_design(sections, overview, active, part, line)
     if phases != [WISH, DESIGN] or not wishes or wishes.keys() != sections.keys():
         raise ValueError("需求分析与详细设计必须按顺序出现，需求 ID 逐项对应")
     check_model(overview)
-    return wishes, {k: coverage_for(k, *v, scaffold) for k, v in sections.items()}
+    return {k: coverage_for(k, *v, scaffold) for k, v in sections.items()}
 
 
 def include_design(sections, overview, active, part, line):

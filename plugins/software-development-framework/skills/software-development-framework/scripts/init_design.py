@@ -21,7 +21,10 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS.parents[1] / "project-map" / "scripts"))
 from pm_workspace import check_context, manifest, sources
 from project_map import Snapshot
-from init_design_sections import documented_items, split_parts, verified_excerpts
+from init_design_sections import WISH, split_parts, verified_excerpts
+from design_markdown import markdown_parts
+from init_wish import audit, report, wish_part
+from pm_as_built import inventory, knowledge, render, requirements
 
 DESIGNS = {"现状设计", "现状设计稿", "设计", "设计文档", "系统设计", "软件设计", "design", "as-built"}
 MARKER = "<!-- /init · /wish + /design -->"
@@ -45,7 +48,13 @@ def is_design(file):
     if REVISION_NAME.fullmatch(file.name):
         return True
     with file.open("rb") as stream:
-        return MARKER.encode() in stream.read(2048)
+        if MARKER.encode() in stream.read(2048):
+            return True
+    try:
+        return any(info is None and line.strip() == WISH
+                   for _, info, line in markdown_parts(file.read_text(encoding="utf-8-sig")))
+    except (UnicodeError, SyntaxError):
+        return False
 
 
 def existing_design(root, output):
@@ -64,14 +73,21 @@ def existing_design(root, output):
     return baseline(root) if output is None else None
 
 
-def scan(root, notes):
-    from pm_as_built import render
-
+def scan(root, notes, existing, brief):
     docs = [name for name in sources(root, scopes=(Path("docs"), Path("README.md")), extra=(".md",))
             if name.endswith(".md")]
+    if existing:
+        docs.append(existing)
     pin, files = manifest(root, docs)
     snapshot = Snapshot(root, set(), notes)
-    return pin, files, snapshot.data, render(snapshot), []
+    prepared = inventory(snapshot.data)
+    cases = prepared[-1]
+    if brief:
+        rows = requirements(snapshot.data, cases) + knowledge(snapshot) if cases else []
+        text = "\n".join(rows)
+    else:
+        text = render(snapshot, prepared)
+    return pin, files, snapshot.data, text, [], cases
 
 
 def supplied_draft(root, path):
@@ -84,18 +100,23 @@ def supplied_draft(root, path):
     if current != pin:
         raise ValueError("源码修订已变，请重新核对设计依据")
     excerpts = list(verified_excerpts(root, files, draft.get("evidence", [])))
-    return pin, files, Snapshot(root, set(), None).data, draft["design"], excerpts
+    data = Snapshot(root, set(), None).data
+    return pin, files, data, draft["design"], excerpts, inventory(data)[-1]
 
 
-def candidate(root, pin, files, data, text, excerpts, task, *, scaffold):
+def candidate(pin, text, excerpts, task, checked, *, scaffold):
+    wishes, changes, evidence, errors, notes = checked
+    if errors:
+        raise ValueError(report(errors, notes))
     title, _, body = text.partition("\n")
     if not title.startswith("# "):
         raise ValueError("设计稿需要一级标题")
     meta = f"任务 `{task}` · 修订 1" if task else "只读预览"
     design = (f"{title}\n{MARKER}\n\n{meta} · 源码修订 `{pin['revision']}`\n\n"
               f"从现有实现反推。产品意图待确认，未批准开发。\n\n{body.strip()}\n")
-    wishes, coverage = split_parts(design, scaffold=scaffold)
-    changes, evidence = documented_items(root, files, data, wishes)
+    first = wish_part(design)
+    design = first.rstrip() + "\n\n" + report(errors, notes) + "\n\n" + design[len(first):]
+    coverage = split_parts(design, wishes, scaffold=scaffold)
     checkpoint = apply_changes(dict(task=task, revision=1, items=[], wish_context=pin), changes)
     packet = dict(design=design, project_context=pin, requirements=checkpoint["items"],
                   coverage=coverage, evidence=evidence + excerpts)
@@ -116,23 +137,48 @@ def review(script, raw, *args):
     return receipt
 
 
-def initialize(project, *, output=None, notes=None, draft=None, no_save=False):
+def wish_preview(root, files, data, text, cases, existing):
+    text = wish_part(text)
+    result = [text or "缺少可核实的实现依据，需人工补读源码。"]
+    if text:
+        result.append(report(*audit(root, files, data, text, cases)[-2:]))
+    if existing:
+        result.append(f"保留已有设计 {existing}，未覆盖。以下检查沿用旧稿编号，按来源核对。")
+        try:
+            prior = (root / existing).read_text(encoding="utf-8-sig")
+            result.append(report(*audit(root, files, data, prior, cases)[-2:]))
+        except (SyntaxError, UnicodeError) as exc:
+            result.append(f"旧稿 Markdown 格式异常，请人工核对。{exc}")
+    return "\n\n".join(result)
+
+
+def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False):
     root = project.resolve(strict=True)
     if project.is_symlink() or not root.is_dir():
         raise ValueError("请指定实际目标项目目录")
-    if name := existing_design(root, output):
-        return f"保留已有设计 {name}，未覆盖。请核对范围，缺失部分可用 --output 指定新稿。"
-    pin, files, data, text, excerpts = supplied_draft(root, draft) if draft else scan(root, notes)
+    existing = existing_design(root, output)
+    brief = check_wish or bool(existing)
+    pin, files, data, text, excerpts, cases = (supplied_draft(root, draft) if draft
+                                             else scan(root, notes, existing, brief))
+    if brief:
+        result = wish_preview(root, files, data, text, cases, existing if not draft else None)
+        check_context(root, pin)
+        return (f"保留已有设计 {existing}，未覆盖。\n" if existing and draft else "") + result
     if not text:
         return "缺少可核实的实现依据，未创建设计稿。若有未识别的源码，请按模块补读后提供补充稿。"
     if not no_save and not draft:
         raise ValueError("静态骨架仅供预览。请核对源码，按 /wish 和 /design 补全后用 --draft - 送审")
     task = None if no_save else str(uuid4())
-    checkpoint, packet = candidate(root, pin, files, data, text, excerpts, task, scaffold=not draft)
+    checked = audit(root, files, data, text, cases)
+    checkpoint, packet = candidate(pin, text, excerpts, task, checked, scaffold=not draft)
     check_context(root, pin)
     if no_save:
         return packet["design"].rstrip()
 
+    return publish(root, output, pin, task, checkpoint, packet)
+
+
+def publish(root, output, pin, task, checkpoint, packet):
     source = packet["design"].encode("utf-8")
     raw = json.dumps(packet, ensure_ascii=False).encode("utf-8")
     syntax = review("review_design_syntax.py", source, *parser_arguments(DETAIL_CHECKS))
@@ -155,6 +201,7 @@ def main():
     inputs = cli.add_mutually_exclusive_group()
     inputs.add_argument("--notes", help="project-map notes JSON or -")
     inputs.add_argument("--draft", help="source-pinned /wish + /design JSON or -")
+    cli.add_argument("--check-wish", action="store_true", help="read-only /wish analysis and issue report")
     cli.add_argument("--no-save", action="store_true", help="preview without writing or starting reviewers")
     args = cli.parse_args()
     try:

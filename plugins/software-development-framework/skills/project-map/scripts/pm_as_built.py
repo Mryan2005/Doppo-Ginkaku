@@ -491,13 +491,17 @@ def knowledge(snapshot):
     return ["", "## 项目知识与差异", "", *conflicts, *sample(other, 10, "条项目说明")]
 
 
-def render(snapshot) -> str:
-    model = Draft(snapshot.data)
+def inventory(data):
+    model = Draft(data)
     entries = list(model.entries())
     points = [*table_points(model), *class_points(model)]
-    if not entries and not points:
+    return model, entries, points, entries or [case for case, _ in points]
+
+
+def render(snapshot, prepared=None) -> str:
+    model, entries, points, cases = prepared or inventory(snapshot.data)
+    if not cases:
         return ""
-    cases = entries or [case for case, _ in points]
     rows = requirements(snapshot.data, cases)
     rows.extend(overview(model, cases, points))
     for number, case in enumerate(cases, 1):

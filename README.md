@@ -209,6 +209,8 @@ codex plugin add software-development-framework@mryan2005-framework
 
 在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码还原一份 `docs/design/<任务UUID>-r<修订号>.md`。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
 
+初始化会先按 `/wish` 反推需求，再检查已有文档和实现之间的差异。只想看需求和问题清单时用 `/init check wish`。它会列出源码依据、疑似重复或冲突、未关联的入口和需要核实的异常场景。已有稿保留原文，推断的产品意图仍待确认。
+
 | 同一份设计稿 | 以词典收藏为例 |
 | --- | --- |
 | 前半 · [`/wish` 需求分析](plugins/software-development-framework/skills/wish/SKILL.md) | 谁要收藏词条，何时使用，收藏后能看到什么，重复收藏和失败时有哪些限制。 |

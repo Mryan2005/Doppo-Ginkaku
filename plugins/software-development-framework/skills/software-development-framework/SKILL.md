@@ -20,7 +20,7 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。用户直接描�
 
 | 用户意图或命令 | 读取并执行 |
 | --- | --- |
-| 接手老项目，按源码补齐缺失设计稿 · `/init` | [初始化](../init/SKILL.md) |
+| 接手老项目，从源码反推需求、检查需求分析问题或补齐设计稿 · `/init` | [初始化](../init/SKILL.md) |
 | 帮我理清用户能做什么，先定需求边界 · `/wish` | [需求分析](../wish/SKILL.md) |
 | 画出状态变化、细化接口或评审现有设计 · `/design`、`/design review` | [建模与详细设计](../design/SKILL.md) |
 | 批准这版需求或设计，记录指定修订 · `/approve` | [记录批准](../approve/SKILL.md) |

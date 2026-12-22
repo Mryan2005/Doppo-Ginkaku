@@ -117,7 +117,10 @@ def read_requirements(path):
 
 def requirement_signals(path, task, limit, *, scope=None):
     """Flag only exact repetitions and opposed wording over the same terms."""
-    rows = read_requirements(path)
+    return compare_requirements(read_requirements(path), task, limit, scope=scope)
+
+
+def compare_requirements(rows, task, limit, *, scope=None):
     phrases, signs, findings = {}, {}, []
     seen = set()
     for item in rows + ([dict(id="@task", text=task)] if task else []):

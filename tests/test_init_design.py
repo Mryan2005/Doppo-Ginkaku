@@ -109,6 +109,66 @@ def listing():
         self.assertFalse(self.home.exists())
         self.assertFalse((self.root / "syntax.json").exists())
 
+    def test_wish_only_no_design_or_side_effects(self):
+        text = self.run_cli("--check-wish")
+        for value in ("角色", "场景与目标", "已见结果", "app.py:", "需求分析检查", "静态线索待补", "HTTP 400，核对触发输入"):
+            self.assertIn(value, text)
+        for value in ("建模与详细设计", "```python", "fixture-secret"):
+            self.assertNotIn(value, text)
+        self.assertEqual(list(self.project.iterdir()), [self.source])
+        self.assertFalse(self.home.exists())
+        self.assertFalse((self.root / "syntax.json").exists())
+
+    def test_check_old_wish_reports_stale_sources_and_unmapped_entries(self):
+        manual = self.project / "docs/design.md"
+        manual.parent.mkdir()
+        original = ("## 需求分析（/wish）\n- R001 · 读取收藏 · 来源 `app.py:90`\n"
+                    "```text\n- R002 · 伪造 · 来源 `app.py:8`\n```\n")
+        manual.write_text(original)
+        for args in ((), ("--no-save",), ("--check-wish",)):
+            result = self.run_cli(*args)
+            for value in ("保留已有设计", "app.py:90", "未直接关联需求", "GET", "POST"):
+                self.assertIn(value, result)
+            self.assertNotIn("伪造", result)
+            self.assertEqual(manual.read_text(), original)
+        self.assertFalse(self.home.exists())
+
+    def test_check_wish_flags_duplicate_and_conflict_before_design(self):
+        draft = self.reviewed_input()
+        draft["design"] = """## 需求分析（/wish）
+- R001 · 用户可以重复收藏 · 来源 `app.py:3`
+- R002 · 用户禁止重复收藏 · 来源 `app.py:8`
+- R003 · 用户可以重复收藏 · 来源 `app.py:8`
+- R003 · 另一个动作 · 来源 `app.py:3`
+"""
+        text = self.run_cli("--check-wish", "--draft", "-", data=draft)
+        for value in ("R001 与 R002 表述可能冲突", "R001 与 R003 可能重复", "重复需求编号"):
+            self.assertIn(value, text)
+        self.assertFalse(self.home.exists())
+
+    def test_named_manual_wish_checks_all_sources_and_ignores_examples(self):
+        manual = self.project / "docs/design/orders.md"
+        manual.parent.mkdir(parents=True)
+        (manual.parent / "example.md").write_text("```md\n## 需求分析（/wish）\n```")
+        original = ("## 需求分析（/wish）\n- R001 · 收藏失败时应有提示 · 来源 `app.py:3`"
+                    " · 来源 `app.py:4` · 来源 `app.py:8` · 来源 `app.py:99`")
+        manual.write_text(original)
+        result = self.run_cli("--check-wish")
+        self.assertIn("orders.md", result)
+        self.assertIn("R001 附加来源失效 app.py:99", result)
+        self.assertNotIn("未直接关联需求", result)
+        self.assertNotIn("附加来源失效 app.py:4", result)
+        self.assertEqual(original, manual.read_text())
+
+    def test_empty_wish_blocks_before_review(self):
+        draft = self.reviewed_input()
+        for body in ("", "TODO · ", "角色 用户 · 场景与目标 收藏 · 可观察结果 待补 · "):
+            bad = draft["design"].replace("调用方提交单词，希望确认是否被接受。空词应收到拒绝。", body)
+            result = self.run_cli("--draft", "-", data=dict(draft, design=bad), error=True)
+            self.assertIn("R001 缺少", result)
+        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.project / "docs").exists())
+
     def reviewed_input(self):
         pin = json.loads(self.run_cli("context", "--stage", "design", "--no-save", tool=MAP))["project_context"]
         return dict(project_context=pin, evidence=[dict(source="app.py:4", text="if not word:")], design="""# 收藏设计稿
@@ -168,6 +228,7 @@ def test_check_R002():
         self.assertIn({"source": "app.py:4", "text": "if not word:"}, logic["evidence"])
         self.assertNotIn("希望确认", str(logic["evidence"]))
         self.assertEqual(logic["coverage"]["R002"], {"section": "D002", "tests": ["check_R002"]})
+        self.assertLess(logic["design"].index("需求分析检查"), logic["design"].index("建模与详细设计"))
         self.assertEqual(path.read_text(), logic["design"])
         self.assertEqual(path.read_text(), json.loads((self.root / "syntax.json").read_bytes())["content"])
         self.assertFalse((self.project / ".github").exists())

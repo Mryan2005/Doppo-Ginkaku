@@ -9,6 +9,8 @@ description: "Doppo-Ginkaku 的 /wish 需求分析。用户希望梳理问题、
 
 收到 `/wish`、`$wish` 或梳理愿望的请求时，核对目标项目、分支、已有改动和项目指令。只整理需求，不改生产代码。练习题中的命令留在[训练](../train/SKILL.md)中。
 
+从[边聊边设计](../design/SKILL.md#边聊边设计)进入时，只在对话中沿用需求条目，明确要求保存前不另建档。只要求需求分析时不自行展开详细设计。
+
 ## 逐轮核对
 
 按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)判断本轮梳理量。大量要求分组核对，保留每条原话。仅问预估时跳过建档和经验检索。

@@ -75,6 +75,18 @@ def conditions(args):
                 plugin_version=load(PLUGIN / "plugin.json")["version"], plugin_sha256=tree_hash(PLUGIN))
 
 
+def _validate_results(case, job, run, results, failed, *, include_regression):
+    selectors = {key for group in case["mapping"].values() for key in group}
+    if include_regression:
+        selectors.update(case["regression"])
+    if set(results) != selectors or not set(results.values()) <= {"passed", "failed"}:
+        raise ValueError(f"{job}: missing, extra, skipped or ambiguous tests")
+    failures = {key for key, outcome in results.items() if outcome == "failed"}
+    if (set(run["assertion_failures"]) != failures or failed != bool(failures)
+            or run["test_exit_code"] != int(failed)):
+        raise ValueError(f"{job}: require successful execution or reported assertion failures, not runner errors")
+
+
 def execute(args, case, job, *, snapshot=None, timeout=120):
     source = snapshot if snapshot is not None else args.run / "work" / job
     run = dict(implementation_sha256=tree_hash(source))
@@ -89,15 +101,7 @@ def execute(args, case, job, *, snapshot=None, timeout=120):
         results, failed = run_tests(project, command, run, private=True, timeout=timeout, strict=snapshot is not None)
         if tree_hash(checks) != expected or tree_hash(source) != run["implementation_sha256"]:
             raise ValueError(f"{job}: tests or submitted files changed while scoring")
-    selectors = {key for group in case["mapping"].values() for key in group}
-    if snapshot is not None:
-        selectors.update(case["regression"])
-    if set(results) != selectors or not set(results.values()) <= {"passed", "failed"}:
-        raise ValueError(f"{job}: missing, extra, skipped or ambiguous tests")
-    failures = {key for key, outcome in results.items() if outcome == "failed"}
-    if (set(run["assertion_failures"]) != failures or failed != bool(failures)
-            or run["test_exit_code"] != int(failed)):
-        raise ValueError(f"{job}: require successful execution or reported assertion failures, not runner errors")
+    _validate_results(case, job, run, results, failed, include_regression=snapshot is not None)
     rows = acceptance_results(case["mapping"], dict.fromkeys(case["requirements"], "confirmed"), results)
     result = dict(implementation_sha256=run["implementation_sha256"], junit_sha256=run["junit_sha256"],
                   passed=not failed, requirements={key: row["status"] == "passed" for key, row in rows.items()})

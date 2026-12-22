@@ -52,50 +52,57 @@ def callback_comparisons(fn):
         pending.extend(ast.iter_child_nodes(expr))
 
 
-def python_receivers(tree):
-    """Qt native hooks and Win32 callbacks, with a comparison on the incoming message."""
-    def visit(scope, prefix, inherited):
-        constants = dict(inherited)
-        for stmt in scope.body:
-            if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
-                continue
-            target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
-            if not isinstance(target, ast.Name):
-                continue
+def _message_constants(scope, inherited, *, annotated=True):
+    constants = dict(inherited)
+    for stmt in scope.body:
+        if isinstance(stmt, ast.Assign):
+            target = stmt.targets[0]
+        elif annotated and isinstance(stmt, ast.AnnAssign):
+            target = stmt.target
+        else:
+            continue
+        if isinstance(target, ast.Name):
             value = python_message(stmt.value, constants)
             if value:
-                constants[target.id] = value[1] if not value[0] else value[0]
-        for fn in scope.body:
-            if isinstance(fn, ast.ClassDef):
-                yield from visit(fn, prefix+fn.name+".", constants)
+                constants[target.id] = value[0] or value[1]
+    return constants
+
+
+def _callback_entries(fn, handler, qt, message_param, registered):
+    seen = set()
+    for cond in sorted(callback_comparisons(fn), key=lambda c: c.lineno):
+        left, right = cond.left, cond.comparators[0]
+        for field, expr in ((left, right), (right, left)):
+            is_message = (isinstance(field, ast.Attribute) and field.attr == "message" if qt
+                          else isinstance(field, ast.Name) and field.id == message_param)
+            if not is_message:
                 continue
-            if not isinstance(fn, ast.FunctionDef):
+            value = python_message(expr, registered)
+            if not value or not value[0] or value[0] in seen:
                 continue
-            params = [arg.arg for arg in fn.args.posonlyargs + fn.args.args if arg.arg not in ("self", "cls")]
-            qt = fn.name in ("nativeEvent", "nativeEventFilter") and len(params) >= 2
-            win32 = fn.name.lower().endswith(("wndproc", "windowproc", "wnd_proc")) and len(params) >= 4
-            if not (qt or win32):
-                continue
-            registered = dict(constants)
-            for stmt in fn.body:
-                if isinstance(stmt, ast.Assign) and isinstance(stmt.targets[0], ast.Name):
-                    value = python_message(stmt.value, registered)
-                    if value:
-                        registered[stmt.targets[0].id] = value[0] or value[1]
-            seen = set()
-            for cond in sorted(callback_comparisons(fn), key=lambda c: c.lineno):
-                left, right = cond.left, cond.comparators[0]
-                for field, expr in ((left, right), (right, left)):
-                    is_message = (isinstance(field, ast.Attribute) and field.attr == "message" if qt
-                                  else isinstance(field, ast.Name) and field.id == params[1])
-                    if not is_message:
-                        continue
-                    value = python_message(expr, registered)
-                    if not value or not value[0] or value[0] in seen:
-                        continue
-                    seen.add(value[0])
-                    yield window_entry(prefix+fn.name, *value, cond.lineno, "Qt" if qt else "Win32")
-    yield from visit(tree, "", {})
+            seen.add(value[0])
+            yield window_entry(handler, *value, cond.lineno, "Qt" if qt else "Win32")
+
+
+def _receiver_scope(scope, prefix, inherited):
+    constants = _message_constants(scope, inherited)
+    for fn in scope.body:
+        if isinstance(fn, ast.ClassDef):
+            yield from _receiver_scope(fn, prefix + fn.name + ".", constants)
+            continue
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        params = [arg.arg for arg in fn.args.posonlyargs + fn.args.args if arg.arg not in ("self", "cls")]
+        qt = fn.name in ("nativeEvent", "nativeEventFilter") and len(params) >= 2
+        win32 = fn.name.lower().endswith(("wndproc", "windowproc", "wnd_proc")) and len(params) >= 4
+        if qt or win32:
+            registered = _message_constants(fn, constants, annotated=False)
+            yield from _callback_entries(fn, prefix + fn.name, qt, params[1], registered)
+
+
+def python_receivers(tree):
+    """Qt native hooks and Win32 callbacks, with a comparison on the incoming message."""
+    yield from _receiver_scope(tree, "", {})
 
 
 def matching_brace(text, start):
@@ -127,23 +134,30 @@ def direct_cases(body, start):
             yield token.start(), token[1]
 
 
+def _message_pattern(qt, params):
+    if qt:
+        if not re.search(r"\bvoid\s*\*", params):
+            return None
+        field = r"\b\w+\s*(?:\.|->)\s*message\b"
+    else:
+        parts = params.split(",")
+        if len(parts) < 4 or not re.search(r"\bHWND\b", parts[0]):
+            return None
+        ident = re.search(r"\b(\w+)\s*$", parts[1])
+        if not ident:
+            return None
+        field = rf"\b{ident[1]}\b"
+    return field
+
+
 def native_receivers(text, constants):
     """Match comparisons and switch cases within a receiver, not outbound SendMessage calls."""
     for fn in CALLBACK.finditer(text):
         handler, params = fn.groups()
         qt = handler.split("::")[-1] in ("nativeEvent", "nativeEventFilter")
-        if qt:
-            if not re.search(r"\bvoid\s*\*", params):
-                continue
-            field = r"\b\w+\s*(?:\.|->)\s*message\b"
-        else:
-            parts = params.split(",")
-            if len(parts) < 4 or not re.search(r"\bHWND\b", parts[0]):
-                continue
-            ident = re.search(r"\b(\w+)\s*$", parts[1])
-            if not ident:
-                continue
-            field = rf"\b{ident[1]}\b"
+        field = _message_pattern(qt, params)
+        if not field:
+            continue
         end = matching_brace(text, fn.end())
         if end is None:
             continue

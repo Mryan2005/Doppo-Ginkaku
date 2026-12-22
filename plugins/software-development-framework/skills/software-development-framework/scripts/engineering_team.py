@@ -33,6 +33,21 @@ def schedule(mode):
     return [{role: f"agents/{PROFILES[role]}.toml" for role in group} for group in GROUPS[mode]]
 
 
+def _check_verification_sessions(mode, sessions, verification):
+    if (verification.get("mode") != mode or verification.get("verification") != "independent"
+            or verification.get("verifier") != sessions["acceptance"]
+            or verification.get("developer") != sessions["development"]):
+        raise ValueError("verification does not identify the assigned developer and verifier")
+    for role in ("design", "syntax", "logic"):
+        if mode == "rigorous" and verification.get("design_sessions", {}).get(role) != sessions[role]:
+            raise ValueError(f"handoff differs from assigned {role}")
+    if mode == "rigorous" and verification.get("test_author") != sessions["testing"]:
+        raise ValueError("hidden suite differs from assigned author")
+    for role, key in (("review", "requirements"), ("code_review", "code")):
+        if role in sessions and verification.get("reviews", {}).get(key) != sessions[role]:
+            raise ValueError(f"review receipt differs from assigned {role}")
+
+
 def check_sessions(mode, sessions, verification=None):
     group = {role: index for index, roles in enumerate(GROUPS[mode]) for role in roles}
     if not isinstance(sessions, dict) or sessions.keys() != group.keys():
@@ -42,18 +57,7 @@ def check_sessions(mode, sessions, verification=None):
         if not nonempty(session) or session != session.strip() or assigned.setdefault(session, group[role]) != group[role]:
             raise ValueError(f"{role} needs a separate host session")
     if verification is not None:
-        if (verification.get("mode") != mode or verification.get("verification") != "independent"
-                or verification.get("verifier") != sessions["acceptance"]
-                or verification.get("developer") != sessions["development"]):
-            raise ValueError("verification does not identify the assigned developer and verifier")
-        for role in ("design", "syntax", "logic"):
-            if mode == "rigorous" and verification.get("design_sessions", {}).get(role) != sessions[role]:
-                raise ValueError(f"handoff differs from assigned {role}")
-        if mode == "rigorous" and verification.get("test_author") != sessions["testing"]:
-            raise ValueError("hidden suite differs from assigned author")
-        for role, key in (("review", "requirements"), ("code_review", "code")):
-            if role in sessions and verification.get("reviews", {}).get(key) != sessions[role]:
-                raise ValueError(f"review receipt differs from assigned {role}")
+        _check_verification_sessions(mode, sessions, verification)
     return len(assigned)
 
 

@@ -26,10 +26,7 @@ def mark_entries(nodes):
                 mark(method, cls["file"])
 
 
-def impact(records, target, start, limit):
-    """Return one shortest evidence chain per API or test, constructing only the requested page."""
-    if target not in records or records[target]["kind"] not in ("function", "method", "attribute"):
-        raise ValueError("impact requires a module function, method or attribute ID")
+def upstream_entries(records, target):
     queue = deque([target])
     parents = {target: None}
     entries = []
@@ -49,6 +46,14 @@ def impact(records, target, start, limit):
                 continue
             parents[source] = (key, use)
             queue.append(source)
+    return parents, entries
+
+
+def impact(records, target, start, limit):
+    """Return one shortest evidence chain per API or test, constructing only the requested page."""
+    if target not in records or records[target]["kind"] not in ("function", "method", "attribute"):
+        raise ValueError("impact requires a module function, method or attribute ID")
+    parents, entries = upstream_entries(records, target)
 
     def entry(kind, item, key):
         hops = []

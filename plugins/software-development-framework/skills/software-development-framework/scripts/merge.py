@@ -13,6 +13,13 @@ from approvals.policy import requirement
 from approvals.repository import base_policy, git, inspect_change, revision
 
 
+def _approval_check(api, pr, command, app_id):
+    issuer = effective_app(api, pr) if command == "merge" or not app_id else app_id
+    if app_id and issuer != app_id:
+        raise ValueError("Ruleset 的 App 与指定 App 不一致")
+    return active_check(api, pr, issuer)
+
+
 def remote(api, number, command, expected=None, authorized=False, app_id=None, post_request=False):
     pr = api.call(f"pulls/{number}")
     if pr["state"] != "open" or pr["base"]["repo"]["full_name"].lower() != api.repo.lower():
@@ -23,10 +30,7 @@ def remote(api, number, command, expected=None, authorized=False, app_id=None, p
             raise ValueError("需明确获准在 PR 发布复查请求，或在 GitHub 点击重新运行")
         api.call(f"issues/{number}/comments", "POST", {"body": "/framework review " + sha})
         return {"requested": True, "head": sha}
-    issuer = effective_app(api, pr) if command == "merge" or not app_id else app_id
-    if app_id and issuer != app_id:
-        raise ValueError("Ruleset 的 App 与指定 App 不一致")
-    run = active_check(api, pr, issuer)
+    run = _approval_check(api, pr, command, app_id)
     if command == "status":
         return dict(head=sha, base=pr["base"]["sha"], check_id=run["id"], status=run["status"],
                     conclusion=run["conclusion"], summary=run["output"]["summary"])

@@ -46,16 +46,20 @@ def validate_sql(text, dialect=None, *, single=False):
     if single and len(parsed) != 1:
         raise syntax_error("a SQL-like line must describe exactly one statement")
     for statement in parsed:
-        fallback = statement.find(exp.Command)
-        if fallback is not None:
-            line = fallback.meta.get("line") or statement.meta.get("line") or 1
-            raise syntax_error("unsupported SQL statement: parser could not validate it", line)
-        for update in statement.find_all(exp.Update):
-            if not update.expressions:
-                raise syntax_error("UPDATE requires SET assignments")
-        for insert in statement.find_all(exp.Insert):
-            if not insert.expression and not insert.args.get("default"):
-                raise syntax_error("INSERT requires values, a query, or DEFAULT VALUES")
+        _validate_statement(statement, exp)
+
+
+def _validate_statement(statement, exp):
+    fallback = statement.find(exp.Command)
+    if fallback is not None:
+        line = fallback.meta.get("line") or statement.meta.get("line") or 1
+        raise syntax_error("unsupported SQL statement: parser could not validate it", line)
+    for update in statement.find_all(exp.Update):
+        if not update.expressions:
+            raise syntax_error("UPDATE requires SET assignments")
+    for insert in statement.find_all(exp.Insert):
+        if not insert.expression and not insert.args.get("default"):
+            raise syntax_error("INSERT requires values, a query, or DEFAULT VALUES")
 
 
 def split_condition(text):
@@ -96,41 +100,30 @@ def foreign_key_sql(match, dialect):
 
 
 def translate_statement(line, dialect):
-    if line.startswith("从 "):
-        match = re.fullmatch(rf"从\s+({TABLE})\s+查询\s+(.+)", line)
-        if match:
-            table, tail = match.groups()
-            columns, condition = split_condition(tail)
-            return f"SELECT {columns} FROM {table}{condition}"
-    if line.startswith("向 "):
-        match = re.fullmatch(rf"向\s+({TABLE})\s+插入\s+\(({COLUMNS})\)\s+值\s+(\(.+\))", line)
-        if match:
-            table, columns, values = match.groups()
-            return f"INSERT INTO {table} ({column_names(columns)}) VALUES {values}"
-    if line.startswith("更新 "):
-        match = re.fullmatch(rf"更新\s+({TABLE})\s+设置\s+(.+)", line)
-        if match:
-            table, tail = match.groups()
-            assignments, condition = split_condition(tail)
-            return f"UPDATE {table} SET {assignments}{condition}"
-    if line.startswith("删除 "):
-        match = re.fullmatch(rf"删除\s+({TABLE})\s+(条件\s+.+|全部)", line)
-        if match:
-            table, tail = match.groups()
-            return f"DELETE FROM {table}" if tail == "全部" else f"DELETE FROM {table} WHERE {tail[2:].strip()}"
-    if line.startswith("建表 "):
-        match = re.fullmatch(rf"建表\s+({TABLE})\s+(\(.+\))", line)
-        if match:
-            table, definition = match.groups()
-            return f"CREATE TABLE {table} {definition}"
-    if line.startswith("为 "):
-        match = re.fullmatch(
-            rf"为\s+({TABLE})\s+添加外键\s+\(({COLUMNS})\)\s+"
-            rf"引用\s+({TABLE})\s+\(({COLUMNS})\)(?:\s+(.*))?",
-            line,
-        )
-        if match:
-            return foreign_key_sql(match, dialect)
+    # Each command starts with a literal space after its keyword.
+    if match := re.fullmatch(rf"从 \s*({TABLE})\s+查询\s+(.+)", line):
+        table, tail = match.groups()
+        columns, condition = split_condition(tail)
+        return f"SELECT {columns} FROM {table}{condition}"
+    if match := re.fullmatch(rf"向 \s*({TABLE})\s+插入\s+\(({COLUMNS})\)\s+值\s+(\(.+\))", line):
+        table, columns, values = match.groups()
+        return f"INSERT INTO {table} ({column_names(columns)}) VALUES {values}"
+    if match := re.fullmatch(rf"更新 \s*({TABLE})\s+设置\s+(.+)", line):
+        table, tail = match.groups()
+        assignments, condition = split_condition(tail)
+        return f"UPDATE {table} SET {assignments}{condition}"
+    if match := re.fullmatch(rf"删除 \s*({TABLE})\s+(条件\s+.+|全部)", line):
+        table, tail = match.groups()
+        return f"DELETE FROM {table}" if tail == "全部" else f"DELETE FROM {table} WHERE {tail[2:].strip()}"
+    if match := re.fullmatch(rf"建表 \s*({TABLE})\s+(\(.+\))", line):
+        table, definition = match.groups()
+        return f"CREATE TABLE {table} {definition}"
+    if match := re.fullmatch(
+        rf"为 \s*({TABLE})\s+添加外键\s+\(({COLUMNS})\)\s+"
+        rf"引用\s+({TABLE})\s+\(({COLUMNS})\)(?:\s+(.*))?",
+        line,
+    ):
+        return foreign_key_sql(match, dialect)
     raise syntax_error("expected a SQL-like 查询、插入、更新、删除、建表 or 添加外键 statement")
 
 

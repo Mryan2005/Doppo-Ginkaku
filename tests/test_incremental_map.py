@@ -200,6 +200,18 @@ class IncrementalMap(unittest.TestCase):
         self.assertEqual(page["tokenEstimate"]["level"], "high")
         self.assertIn("cannot collect", self.page("verify", "--base", "bogus-commit", ok=False))
 
+    def test_quality_complexity_boundary_and_nested_branches(self):
+        # Match the existing scoring rule: base 1, plus each branch in the function tree.
+        path = self.write("rules.py", "def select(x):\n" + "    if x: pass\n" * 9)
+        baseline = self.root / "quality.json"
+        before = self.run_cli("quality", "--baseline", baseline)
+        self.assertEqual(before["metrics"]["complexFunctions"], 0)
+        path.write_text(path.read_text() + "    def nested():\n        if x: pass\n")
+        after = self.run_cli("quality", "--before", baseline, "--limit", "50")
+        self.assertEqual(after["delta"]["complexFunctions"], 1)
+        sites = [row["evidence"] for row in after["examples"] if row["kind"] == "complexFunctions"]
+        self.assertEqual(sites, [dict(file="rules.py", line=1, detail=11)])
+
     def test_quality_change_uses_same_project_and_surfaces_scope_drift(self):
         baseline = self.root / "before.json"
         first = self.run_cli("quality", "--index", "--baseline", baseline)

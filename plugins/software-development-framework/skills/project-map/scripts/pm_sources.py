@@ -14,6 +14,19 @@ MANIFESTS = {"pyproject.toml", "uv.lock", "poetry.lock", "setup.py"}
 OTHER = {"package.json": "JS / TS", "pom.xml": "Java"}
 
 
+def add_environment_metadata(root, folder, result):
+    for env in (".venv", "venv"):
+        base = folder / env
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for pattern in ("Lib/site-packages/*.dist-info", "lib/python*/site-packages/*.dist-info"):
+            for info in base.glob(pattern):
+                if info.is_symlink() or not info.resolve().is_relative_to(base.resolve()):
+                    continue
+                for name in ("METADATA", "top_level.txt", "RECORD"):
+                    add_file(root, info / name, result)
+
+
 def inventory(root, *, exclude=()):
     result = {}
     for folder, dirs, files in os.walk(root):
@@ -23,16 +36,7 @@ def inventory(root, *, exclude=()):
             if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES + CLIENTS)
                     or (name.startswith("requirements") and name.endswith(".txt"))):
                 add_file(root, Path(folder) / name, result)
-        for env in (".venv", "venv"):
-            base = Path(folder) / env
-            if not base.is_dir() or base.is_symlink():
-                continue
-            for pattern in ("Lib/site-packages/*.dist-info", "lib/python*/site-packages/*.dist-info"):
-                for info in base.glob(pattern):
-                    if info.is_symlink() or not info.resolve().is_relative_to(base.resolve()):
-                        continue
-                    for name in ("METADATA", "top_level.txt", "RECORD"):
-                        add_file(root, info / name, result)
+        add_environment_metadata(root, Path(folder), result)
     return dict(sorted(result.items()))
 
 

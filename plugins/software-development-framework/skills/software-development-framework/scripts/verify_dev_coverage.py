@@ -17,7 +17,7 @@ from dev_handoff import add_handoff_options, check_handoff_options, handoff_task
 from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
-from review_io import digest, unique_keys
+from review_io import digest, nonempty, unique_keys
 
 
 def requirement_scope(intake, requested, mapping):
@@ -31,11 +31,13 @@ def requirement_scope(intake, requested, mapping):
             if not requested or identifier in requested}
 
 
+def _valid_selectors(selectors):
+    return isinstance(selectors, list) and all(map(nonempty, selectors))
+
+
 def validate_mapping(mapping, scope):
     if not isinstance(mapping, dict) or any(
-        not identifier.strip() or not isinstance(tests, list)
-        or any(not isinstance(test, str) or not test.strip() for test in tests)
-        or len(set(tests)) != len(tests)
+        not identifier.strip() or not _valid_selectors(tests) or len(set(tests)) != len(tests)
         for identifier, tests in mapping.items()
     ):
         raise ValueError("acceptance map must map requirement IDs to unique test selectors")
@@ -57,6 +59,25 @@ def validate_approved_requirements(approved, intake, scope):
     validate_checkpoint({"requirements": reviewed}, {"items": expected}, complete=True)
 
 
+def _case_selectors(identifier, coverage, mapping):
+    links = coverage.get(identifier, {})
+    if not isinstance(links, dict):
+        raise ValueError(f"{identifier}: invalid approved design coverage")
+    cases = links.get("tests", [])
+    if not isinstance(cases, list) or any(not isinstance(case, str) or not case for case in cases):
+        raise ValueError(f"{identifier}: invalid approved design cases")
+    linked = mapping.get(identifier, {})
+    if not isinstance(linked, dict):
+        raise ValueError(f"{identifier}: map design case IDs to test selectors")
+    for case, selectors in linked.items():
+        if not case.strip() or not _valid_selectors(selectors):
+            raise ValueError(f"{identifier}: invalid test selectors for {case}")
+    result = {case: linked.get(case, []) for case in dict.fromkeys([*cases, *linked])}
+    if not cases:
+        result["<missing approved acceptance case>"] = []
+    return result
+
+
 def expand_approved_cases(mapping, scope, approved):
     coverage = approved.get("coverage") if isinstance(approved, dict) else None
     if not isinstance(coverage, dict):
@@ -67,23 +88,7 @@ def expand_approved_cases(mapping, scope, approved):
     for identifier, status in scope.items():
         if status != "confirmed":
             continue
-        links = coverage.get(identifier, {})
-        if not isinstance(links, dict):
-            raise ValueError(f"{identifier}: invalid approved design coverage")
-        cases = links.get("tests", [])
-        if not isinstance(cases, list) or any(not isinstance(case, str) or not case for case in cases):
-            raise ValueError(f"{identifier}: invalid approved design cases")
-        linked = mapping.get(identifier, {})
-        if not isinstance(linked, dict):
-            raise ValueError(f"{identifier}: map design case IDs to test selectors")
-        for case, selectors in linked.items():
-            if not case.strip() or not isinstance(selectors, list) or any(
-                not isinstance(selector, str) or not selector.strip() for selector in selectors
-            ):
-                raise ValueError(f"{identifier}: invalid test selectors for {case}")
-        result[identifier] = {case: linked.get(case, []) for case in dict.fromkeys([*cases, *linked])}
-        if not cases:
-            result[identifier]["<missing approved acceptance case>"] = []
+        result[identifier] = _case_selectors(identifier, coverage, mapping)
     return result
 
 
@@ -157,6 +162,34 @@ def read_approval(args, receipt):
     return args.task, None, None
 
 
+def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
+    approved_cases = None
+    if design is not None:
+        if intake:
+            validate_approved_requirements(approved, intake, scope)
+        approved_cases = expand_approved_cases(mapping, scope, approved)
+        mapping = {
+            identifier: list(dict.fromkeys(selector for tests in cases.values() for selector in tests))
+            for identifier, cases in approved_cases.items()
+        }
+        receipt["design_sha256"] = digest(design)
+    validate_mapping(mapping, scope)
+    receipt["scope"] = list(scope)
+    if not scope:
+        raise ValueError("empty verification scope")
+    return mapping, approved_cases
+
+
+def _acceptance_snapshot(args, approved, receipt):
+    approved_tests = approved_test_snapshot(approved) if approved is not None else {}
+    paths = [*args.snapshot, *approved_tests]
+    snapshot = snapshot_paths(args.project, paths) if paths else None
+    check_approved_tests(approved_tests, snapshot)
+    if args.snapshot:
+        receipt["snapshot"] = snapshot
+    return snapshot
+
+
 def prepare_acceptance(args, receipt):
     if args.context:
         receipt["project_context"] = read_context(args.project, args.context, "verify")
@@ -175,27 +208,8 @@ def prepare_acceptance(args, receipt):
         receipt["task"] = intake["task"]
         receipt["intake_revision"] = intake["revision"]
     scope = requirement_scope(intake, set(args.requirement), mapping)
-    approved_cases = None
-    if design is not None:
-        if intake:
-            validate_approved_requirements(approved, intake, scope)
-        approved_cases = expand_approved_cases(mapping, scope, approved)
-        mapping = {
-            identifier: list(dict.fromkeys(selector for tests in cases.values() for selector in tests))
-            for identifier, cases in approved_cases.items()
-        }
-        receipt["design_sha256"] = digest(design)
-    validate_mapping(mapping, scope)
-    receipt["scope"] = list(scope)
-    if not scope:
-        raise ValueError("empty verification scope")
-
-    approved_tests = approved_test_snapshot(approved) if approved is not None else {}
-    paths = [*args.snapshot, *approved_tests]
-    snapshot = snapshot_paths(args.project, paths) if paths else None
-    check_approved_tests(approved_tests, snapshot)
-    if args.snapshot:
-        receipt["snapshot"] = snapshot
+    mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
+    snapshot = _acceptance_snapshot(args, approved, receipt)
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 

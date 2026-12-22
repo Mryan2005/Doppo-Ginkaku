@@ -68,60 +68,60 @@ def duplicate_lines(root: Path) -> int:
     return duplicate_count(groups)
 
 
+def inspect_class(node, result):
+    methods = sum(isinstance(s, FUNCTIONS) for s in node.body)
+    fields = sorted((s.target.id, ast.dump(s.annotation)) for s in node.body
+                    if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name))
+    if len(fields) >= 3:
+        result["classes"].append([node.lineno, fingerprint(str(fields))])
+    if methods > MANY_METHODS:
+        result["issues"].append(["largeClasses", node.lineno, methods])
+
+
+def inspect_function(node, result):
+    length = node.end_lineno - node.lineno + 1
+    branches = 1 + sum(isinstance(n, BRANCHES) for n in ast.walk(node))
+    result["functions"].append([node.lineno, clone(node)])
+    if branches > COMPLEX:
+        result["issues"].append(["complexFunctions", node.lineno, branches])
+    if length > LONG:
+        result["issues"].append(["longFunctions", node.lineno, length])
+    code = body(node)
+    if (len(code) == 1 and isinstance(code[0], ast.Return) and isinstance(code[0].value, ast.Call)
+            and not node.decorator_list and not node.name.startswith("_")):
+        result["issues"].append(["forwarders", node.lineno, node.name])
+    if any(dotted(getattr(d, "func", d)).endswith("deprecated") for d in node.decorator_list):
+        result["issues"].append(["deprecated", node.lineno, node.name])
+
+
+def inspect_returns(node, result):
+    for field in ("body", "orelse", "finalbody"):
+        statements = getattr(node, field, None)
+        if isinstance(statements, list):
+            for left, right in zip(statements, statements[1:]):
+                if isinstance(left, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                    result["issues"].append(["unreachable", right.lineno, left.lineno])
+                    break
+
+
 def inspect_python(tree):
     result = dict(functions=[], classes=[], issues=[], queries=[])
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
-            methods = sum(isinstance(s, FUNCTIONS) for s in node.body)
-            fields = sorted((s.target.id, ast.dump(s.annotation)) for s in node.body
-                            if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name))
-            if len(fields) >= 3:
-                result["classes"].append([node.lineno, fingerprint(str(fields))])
-            if methods > MANY_METHODS:
-                result["issues"].append(["largeClasses", node.lineno, methods])
+            inspect_class(node, result)
         if isinstance(node, FUNCTIONS):
-            length = node.end_lineno - node.lineno + 1
-            branches = 1 + sum(isinstance(n, BRANCHES) for n in ast.walk(node))
-            result["functions"].append([node.lineno, clone(node)])
-            if branches > COMPLEX:
-                result["issues"].append(["complexFunctions", node.lineno, branches])
-            if length > LONG:
-                result["issues"].append(["longFunctions", node.lineno, length])
-            code = body(node)
-            if (len(code) == 1 and isinstance(code[0], ast.Return) and isinstance(code[0].value, ast.Call)
-                    and not node.decorator_list and not node.name.startswith("_")):
-                result["issues"].append(["forwarders", node.lineno, node.name])
-            if any(dotted(getattr(d, "func", d)).endswith("deprecated") for d in node.decorator_list):
-                result["issues"].append(["deprecated", node.lineno, node.name])
+            inspect_function(node, result)
         if isinstance(node, ast.Call) and dotted(node.func).split(".")[-1] in ("execute", "executemany"):
             arg = node.args[0] if node.args else None
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                 result["queries"].append([node.lineno, fingerprint(" ".join(arg.value.split()))])
-        for field in ("body", "orelse", "finalbody"):
-            statements = getattr(node, field, None)
-            if isinstance(statements, list):
-                for left, right in zip(statements, statements[1:]):
-                    if isinstance(left, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
-                        result["issues"].append(["unreachable", right.lineno, left.lineno])
-                        break
+        inspect_returns(node, result)
     return result
 
 
 def cycles(graph):
     """Strongly connected import groups, without recursing through long import chains."""
-    seen, order, reverse = set(), [], defaultdict(list)
-    for source, targets in graph.items():
-        for target in targets:
-            reverse[target].append(source)
-        pending = [(source, False)]
-        while pending:
-            key, done = pending.pop()
-            if done:
-                order.append(key)
-            elif key not in seen:
-                seen.add(key)
-                pending.append((key, True))
-                pending.extend((t, False) for t in graph[key] if t in graph)
+    seen, order, reverse = finish_order(graph)
     while order:
         key = order.pop()
         if key not in seen:
@@ -137,6 +137,47 @@ def cycles(graph):
             yield sorted(group)
 
 
+def finish_order(graph):
+    seen, order, reverse = set(), [], defaultdict(list)
+    for source, targets in graph.items():
+        for target in targets:
+            reverse[target].append(source)
+        pending = [(source, False)]
+        while pending:
+            key, done = pending.pop()
+            if done:
+                order.append(key)
+            elif key not in seen:
+                seen.add(key)
+                pending.append((key, True))
+                pending.extend((t, False) for t in graph[key] if t in graph)
+    return seen, order, reverse
+
+
+def collect_findings(file, row, clones, structures, queries, findings):
+    facts = row["quality"]
+    for line, match in facts["functions"]:
+        if match:
+            clones[match[0]].append(dict(file=file, line=line, lines=match[1]))
+    for field, groups in (("classes", structures), ("queries", queries)):
+        for line, key in facts[field]:
+            groups[key].append(dict(file=file, line=line))
+    for label, line, value in facts["issues"]:
+        findings[label].append(dict(file=file, line=line, detail=value))
+    for target in row["deps"]:
+        if ({"storage", "models", "repositories", "persistence"} & set(Path(file).parts)
+                and {"views", "ui", "api", "controllers"} & set(Path(target).parts)):
+            findings["layerCandidates"].append(dict(file=file, imports=target))
+
+
+def summarize_clones(clones, findings):
+    duplicate = duplicate_count(clones)
+    for group in findings["duplicateBodies"]:
+        for item in group:
+            item["lines"] = len(item["lines"])
+    return duplicate
+
+
 def signals(rows):
     clones, structures, queries = defaultdict(list), defaultdict(list), defaultdict(list)
     files = {f: r for f, r in rows.items() if f.endswith(".py") and not test_path(f)}
@@ -146,27 +187,12 @@ def signals(rows):
         if row.get("incomplete"):
             findings["unparsed"].append({"file": file})
             continue
-        facts = row["quality"]
         total += row["lines"]
-        for line, match in facts["functions"]:
-            if match:
-                clones[match[0]].append(dict(file=file, line=line, lines=match[1]))
-        for field, groups in (("classes", structures), ("queries", queries)):
-            for line, key in facts[field]:
-                groups[key].append(dict(file=file, line=line))
-        for label, line, value in facts["issues"]:
-            findings[label].append(dict(file=file, line=line, detail=value))
-        for target in row["deps"]:
-            if ({"storage", "models", "repositories", "persistence"} & set(Path(file).parts)
-                    and {"views", "ui", "api", "controllers"} & set(Path(target).parts)):
-                findings["layerCandidates"].append(dict(file=file, imports=target))
+        collect_findings(file, row, clones, structures, queries, findings)
     findings["importCycles"] = list(cycles({file: row["deps"] for file, row in files.items()}))
     for label, groups in (("duplicateBodies", clones), ("duplicateStructures", structures), ("duplicateQueries", queries)):
         findings[label] = [v for v in groups.values() if len(v) > 1]
-    duplicate = duplicate_count(clones)
-    for group in findings["duplicateBodies"]:
-        for item in group:
-            item["lines"] = len(item["lines"])
+    duplicate = summarize_clones(clones, findings)
     labels = ("importCycles", "complexFunctions", "longFunctions", "largeClasses", "duplicateBodies",
               "duplicateStructures", "duplicateQueries", "forwarders", "layerCandidates", "unreachable",
               "deprecated", "unparsed")
@@ -189,16 +215,21 @@ def add_quality(actions):
     cli.add_argument("--no-save", action="store_true")
 
 
-def decisions(path, rows, changed, prior):
-    """Count only declared changes with source locations, and independently linked calls."""
-    raw = json.loads(path.read_bytes())
-    if not isinstance(raw, dict) or set(raw) != {"rules", "reuse"}:
-        raise ValueError("provide rules and reuse lists")
+def decision_sites(rows):
     calls = defaultdict(set)
     for file, row in rows.items():
         for key, site in row["sites"]:
             if site["kind"] == "call":
                 calls[file, site["line"]].add(key)
+    return calls
+
+
+def decisions(path, rows, changed, prior):
+    """Count only declared changes with source locations, and independently linked calls."""
+    raw = json.loads(path.read_bytes())
+    if not isinstance(raw, dict) or set(raw) != {"rules", "reuse"}:
+        raise ValueError("provide rules and reuse lists")
+    calls = decision_sites(rows)
     result = {}
     for category in ("rules", "reuse"):
         found = set()
@@ -238,6 +269,60 @@ def valid_percentage(value, lines):
     return type(value) in (int, float) and 0 <= value <= 100 if lines else value is None
 
 
+def load_baseline(path, snapshot):
+    metrics = snapshot["metrics"]
+    old = json.loads(path.read_bytes())
+    if (not isinstance(old, dict) or any(old.get(k) != snapshot[k] for k in ("schema", "project", "files"))
+            or not isinstance(old.get("hashes"), dict)
+            or old.get("revision") != source_revision(old["hashes"])
+            or not isinstance(old.get("symbols"), dict) or not isinstance(old.get("metrics"), dict)
+            or old["metrics"].keys() != metrics.keys() or any(
+                not (type(v) is int and v >= 0) for k, v in old["metrics"].items() if k != "duplicatePercent")
+            or not valid_percentage(old["metrics"]["duplicatePercent"], old["metrics"]["sourceLines"])):
+        raise ValueError("use a quality baseline from this project with the same file scope")
+    return old
+
+
+def check_scope(args, changed, report):
+    allowed = [Path(name) for name in args.allow]
+    if any(p.is_absolute() or ".." in p.parts or p == Path(".") for p in allowed):
+        raise ValueError("use project-relative --allow paths")
+    outside = sorted(f for f in changed if not any(Path(f).is_relative_to(base) for base in allowed))
+    report.update(outOfScope=outside[:args.limit], outOfScopeCount=len(outside))
+
+
+def compare_baseline(args, rows, snapshot, report):
+    old = load_baseline(args.before, snapshot)
+    hashes, metrics = snapshot["hashes"], snapshot["metrics"]
+    changed = {k for k in old["hashes"].keys() | hashes.keys() if old["hashes"].get(k) != hashes.get(k)}
+    report.update(before=old["metrics"], beforeRevision=old["revision"], changedCount=len(changed),
+                  changed=sorted(changed)[:args.limit], delta={
+                      k: value - old["metrics"][k] if value is not None and old["metrics"][k] is not None else None
+                      for k, value in metrics.items()})
+    if args.allow:
+        check_scope(args, changed, report)
+    if args.decisions:
+        prior = {k for k, name in snapshot["symbols"].items() if old["symbols"].get(k) == name}
+        report["declared"] = decisions(args.decisions, rows, changed, prior)
+
+
+def report_examples(details, limit):
+    # Bound both the number of findings and the sites per duplicate/cycle group.
+    items = []
+    for kind, values in details.items():
+        for number, value in enumerate(values[:limit]):
+            items.append((number, kind, value[:5] if isinstance(value, list) else value))
+    return [dict(kind=kind, evidence=value) for _, kind, value in sorted(items)[:limit]]
+
+
+def flag_incomplete(report, metrics):
+    if any(not snapshot["pythonFiles"] or snapshot["unparsed"] for snapshot in (metrics, report.get("before", metrics))):
+        report["gap"] = "incomplete Python coverage; verify manually, do not claim a quality improvement"
+        for key in report.get("delta", {}):
+            if key not in ("pythonFiles", "unparsed"):
+                report["delta"][key] = None
+
+
 def quality_report(root, rows, args, pin, hashes):
     if not 1 <= args.limit <= 50:
         raise ValueError("quality limit must be in 1..50")
@@ -254,38 +339,7 @@ def quality_report(root, rows, args, pin, hashes):
             json.dump(snapshot, output, separators=(",", ":"))
         report["baseline"] = "saved"
     if args.before:
-        old = json.loads(args.before.read_bytes())
-        if (not isinstance(old, dict) or any(old.get(k) != snapshot[k] for k in ("schema", "project", "files"))
-                or not isinstance(old.get("hashes"), dict)
-                or old.get("revision") != source_revision(old["hashes"])
-                or not isinstance(old.get("symbols"), dict) or not isinstance(old.get("metrics"), dict)
-                or old["metrics"].keys() != metrics.keys() or any(
-                    not (type(v) is int and v >= 0) for k, v in old["metrics"].items() if k != "duplicatePercent")
-                or not valid_percentage(old["metrics"]["duplicatePercent"], old["metrics"]["sourceLines"])):
-            raise ValueError("use a quality baseline from this project with the same file scope")
-        changed = {k for k in old["hashes"].keys() | hashes.keys() if old["hashes"].get(k) != hashes.get(k)}
-        report.update(before=old["metrics"], beforeRevision=old["revision"], changedCount=len(changed),
-                      changed=sorted(changed)[:args.limit], delta={
-                          k: value - old["metrics"][k] if value is not None and old["metrics"][k] is not None else None
-                          for k, value in metrics.items()})
-        if args.allow:
-            allowed = [Path(name) for name in args.allow]
-            if any(p.is_absolute() or ".." in p.parts or p == Path(".") for p in allowed):
-                raise ValueError("use project-relative --allow paths")
-            outside = sorted(f for f in changed if not any(Path(f).is_relative_to(base) for base in allowed))
-            report.update(outOfScope=outside[:args.limit], outOfScopeCount=len(outside))
-        if args.decisions:
-            prior = {k for k, name in snapshot["symbols"].items() if old["symbols"].get(k) == name}
-            report["declared"] = decisions(args.decisions, rows, changed, prior)
-    # Bound both the number of findings and the sites per duplicate/cycle group.
-    items = []
-    for kind, values in details.items():
-        for number, value in enumerate(values[:args.limit]):
-            items.append((number, kind, value[:5] if isinstance(value, list) else value))
-    report["examples"] = [dict(kind=kind, evidence=value) for _, kind, value in sorted(items)[:args.limit]]
-    if any(not snapshot["pythonFiles"] or snapshot["unparsed"] for snapshot in (metrics, report.get("before", metrics))):
-        report["gap"] = "incomplete Python coverage; verify manually, do not claim a quality improvement"
-        for key in report.get("delta", {}):
-            if key not in ("pythonFiles", "unparsed"):
-                report["delta"][key] = None
+        compare_baseline(args, rows, snapshot, report)
+    report["examples"] = report_examples(details, args.limit)
+    flag_incomplete(report, metrics)
     return report

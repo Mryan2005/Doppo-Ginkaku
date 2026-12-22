@@ -119,6 +119,23 @@ def load_rows(path, version):
     return {}
 
 
+def invalidated_files(names, previous, fingerprints, units):
+    removed = previous.keys() - names
+    dirty = set(removed)
+    reverse = defaultdict(set)
+    for file in names:
+        old = previous.get(file)
+        if not old or old["sha"] != fingerprints.get(file):
+            dirty.add(file)
+            continue
+        # A formerly unresolved import may now bind, even when its caller is unchanged.
+        if old["deps"] != dependencies(file, old["imports"], units):
+            dirty.add(file)
+        for dep in old["deps"]:
+            reverse[dep].add(file)
+    return dirty, callers(dirty, reverse)
+
+
 class SourceIndex:
     def __init__(self, root, files, *, fingerprints=None, persist=False, measure=False):
         self.root = root
@@ -129,20 +146,7 @@ class SourceIndex:
         self.version = scanner_version() if persist else None
         previous = load_rows(self.path, self.version) if persist else {}
         names = {file for file in files if file.endswith((".py", ".sql"))}
-        removed = previous.keys() - names
-        dirty = set(removed)
-        reverse = defaultdict(set)
-        for file in names:
-            old = previous.get(file)
-            if not old or old["sha"] != fingerprints.get(file):
-                dirty.add(file)
-                continue
-            # A formerly unresolved import may now bind, even when its caller is unchanged.
-            if old["deps"] != dependencies(file, old["imports"], self.units):
-                dirty.add(file)
-            for dep in old["deps"]:
-                reverse[dep].add(file)
-        affected = callers(dirty, reverse)
+        dirty, affected = invalidated_files(names, previous, fingerprints, self.units)
         # Bound the number of live syntax trees on a cold scan of a large repository.
         tree_budget = 2 * 1024 * 1024
         for file in sorted(names):
@@ -158,7 +162,7 @@ class SourceIndex:
             else:
                 self.rows[file] = previous[file]
         self.stats = dict(parsed=len(names & affected), reused=len(names - affected),
-                          affected=len((affected - dirty) & names), removed=len(removed))
+                          affected=len((affected - dirty) & names), removed=len(previous.keys() - names))
 
     def declarations(self, file):
         # Definitions/link_bases consume private fields and attach mutable reference lists.

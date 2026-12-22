@@ -21,16 +21,7 @@ def case_status(case, children):
     return "unverified"
 
 
-def check_suite_counts(suite):
-    """Reject partial JUnit exports where omitted cases could hide skips or failures."""
-    if (case_status(suite, {local_name(child) for child in suite}) != "passed"
-            or any(int(suite.get(key, "0")) < 0 for key in ("failures", "errors", "skipped", "disabled"))):
-        raise ValueError("invalid or incomplete JUnit suite")
-    cases = [case for case in suite.iter() if local_name(case) == "testcase"]
-    if any(not case.get("name", "").strip() for case in cases):
-        raise ValueError("unnamed JUnit testcase")
-    if "tests" in suite.attrib and int(suite.get("tests")) != len(cases):
-        raise ValueError("JUnit test count differs from reported cases")
+def _case_counts(cases):
     failures = errors = skipped = 0
     for case in cases:
         children = {local_name(child) for child in case}
@@ -44,11 +35,36 @@ def check_suite_counts(suite):
                 failures += 1
         elif status == "skipped":
             skipped += 1
+    return failures, errors, skipped
+
+
+def _suite_cases(suite):
+    if (case_status(suite, {local_name(child) for child in suite}) != "passed"
+            or any(int(suite.get(key, "0")) < 0 for key in ("failures", "errors", "skipped", "disabled"))):
+        raise ValueError("invalid or incomplete JUnit suite")
+    cases = [case for case in suite.iter() if local_name(case) == "testcase"]
+    if any(not case.get("name", "").strip() for case in cases):
+        raise ValueError("unnamed JUnit testcase")
+    if "tests" in suite.attrib and int(suite.get("tests")) != len(cases):
+        raise ValueError("JUnit test count differs from reported cases")
+    return cases
+
+
+def check_suite_counts(suite):
+    """Reject partial JUnit exports where omitted cases could hide skips or failures."""
+    cases = _suite_cases(suite)
+    failures, errors, skipped = _case_counts(cases)
     for field, actual in (("errors", errors), ("failures", failures)):
         if field in suite.attrib and int(suite.get(field)) != actual:
             raise ValueError(f"JUnit {field} count differs from reported cases")
     if any(int(suite.get(key, "0")) > skipped for key in ("skipped", "disabled")):
         raise ValueError("JUnit suite reports skipped or disabled tests without case evidence")
+
+
+def _case_key(element):
+    name = element.get("name")
+    namespace = element.get("classname")
+    return f"{namespace}#{name}" if namespace else name
 
 
 def read_results(report, *, strict=False):
@@ -68,9 +84,7 @@ def read_results(report, *, strict=False):
         if tag != "testcase" or not element.get("name"):
             continue
 
-        name = element.get("name")
-        namespace = element.get("classname")
-        key = f"{namespace}#{name}" if namespace else name
+        key = _case_key(element)
         children = {local_name(child) for child in element}
         status = case_status(element, children)
         suite_failed |= status == "failed"

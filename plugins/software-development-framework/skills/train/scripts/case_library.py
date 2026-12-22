@@ -43,6 +43,26 @@ def normalized(value):
     return "".join(unicodedata.normalize("NFKC", value).casefold().split()).rstrip("。.!?！？，,")
 
 
+def parse_case(row, seen):
+    if not isinstance(row, dict) or not REQUIRED <= row.keys() <= REQUIRED | set(ROUNDS):
+        raise ValueError("expected stage, title, tags, prompt and optional variant or exception")
+    stage, tags = row["stage"], row["tags"]
+    if stage not in STAGES or not isinstance(tags, list) or not 1 <= len(tags) <= 2:
+        raise ValueError("expected wish/design/dev and one or two tags")
+    tags = [text(tag, 32) for tag in tags]
+    if len(set(tags)) != len(tags) or "*" in tags:
+        raise ValueError("use distinct, specific tags")
+    case = {"title": text(row["title"], 60), "tags": tags}
+    for field in ROUNDS:
+        if field in row:
+            case[field] = text(row[field], 800)
+            key = normalized(case[field])
+            if not key or key in seen:
+                raise ValueError("empty or duplicate case prompt")
+            seen.add(key)
+    return stage, case
+
+
 def parse_batch(raw, known):
     if len(raw) > 131072:
         raise ValueError("case batch too large")
@@ -54,22 +74,7 @@ def parse_batch(raw, known):
     seen = {normalized(row[k]) for row in known.values() for k in ROUNDS if k in row}
     additions = {}
     for row in rows:
-        if not isinstance(row, dict) or not REQUIRED <= row.keys() <= REQUIRED | set(ROUNDS):
-            raise ValueError("expected stage, title, tags, prompt and optional variant or exception")
-        stage, tags = row["stage"], row["tags"]
-        if stage not in STAGES or not isinstance(tags, list) or not 1 <= len(tags) <= 2:
-            raise ValueError("expected wish/design/dev and one or two tags")
-        tags = [text(tag, 32) for tag in tags]
-        if len(set(tags)) != len(tags) or "*" in tags:
-            raise ValueError("use distinct, specific tags")
-        case = {"title": text(row["title"], 60), "tags": tags}
-        for field in ROUNDS:
-            if field in row:
-                case[field] = text(row[field], 800)
-                key = normalized(case[field])
-                if not key or key in seen:
-                    raise ValueError("empty or duplicate case prompt")
-                seen.add(key)
+        stage, case = parse_case(row, seen)
         fingerprint = json.dumps(case, sort_keys=True).encode()
         case_id = stage + "-" + sha256(fingerprint).hexdigest()[:12]
         if case_id in known or case_id in additions:

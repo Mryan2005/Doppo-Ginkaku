@@ -7,7 +7,9 @@ import re
 import tokenize
 
 from design_sql import check_inline_sql
-from design_tests import GOTO, LABEL, TEST_PREFIX, flow_marker, normalize_test_line, validate_test_cases
+from design_tests import (
+    GOTO, LABEL, TEST_PREFIX, flow_marker, normalize_test_line, statement_blocks, validate_test_cases,
+)
 
 
 IDENTIFIER = r"[^\W\d]\w*"
@@ -83,7 +85,7 @@ def normalize_import(body):
     return f"from {source} import {names.replace('、', ',').replace('，', ',')}"
 
 
-def normalize_control(body, original):
+def _normalize_jump(body, original):
     jump = CHINESE_JUMP.fullmatch(body)
     if jump:
         if jump[1]:
@@ -101,6 +103,13 @@ def normalize_control(body, original):
         if goto and not keyword.iskeyword(goto[1]):
             return f"{GOTO}({goto[1]!r})"
         raise SyntaxError("expected label <name>: or goto <name>")
+    return None
+
+
+def normalize_control(body, original):
+    jump = _normalize_jump(body, original)
+    if jump is not None:
+        return jump
     if re.fullmatch(r"如果.+[:：]", body):
         if inline := re.fullmatch(r"如果\s*`([^`]+)`\s*[:：]", original):
             return f"if {inline[1].strip()}:"
@@ -141,16 +150,6 @@ def normalize_line(body):
     return "_framework_business_statement"
 
 
-def statement_blocks(node):
-    """Keep sibling suites distinct, including individual except and case bodies."""
-    for field, children in ast.iter_fields(node):
-        if isinstance(children, list) and children and isinstance(children[0], ast.stmt):
-            yield (node, field), children
-        elif field in {"handlers", "cases"}:
-            for branch in children:
-                yield from statement_blocks(branch)
-
-
 def protects_jumps(node):
     if not isinstance(node, (ast.With, ast.AsyncWith)):
         return False
@@ -163,15 +162,24 @@ def protects_jumps(node):
     return False
 
 
-def validate_jumps(tree):
-    """A goto may stay in its block or leave ordinary blocks within one function."""
+def _scoped_statements(node, function=None, scopes=(), protected=()):
+    """Walk suites in source order, resetting jump boundaries at each definition."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        function = None if isinstance(node, ast.ClassDef) else node
+        scopes = protected = ()
+    yield node, function, scopes, protected
+    for block, statements in statement_blocks(node):
+        child_scopes = scopes + (block,)
+        boundaries = protected + (block,) if protects_jumps(node) else protected
+        for statement in statements:
+            yield from _scoped_statements(statement, function, child_scopes, boundaries)
+
+
+def _index_jumps(tree):
+    """Collect labels and jumps before resolving forward references."""
     labels = {}
     jumps = []
-
-    def walk(node, function=None, scopes=(), protected=()):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            function = None if isinstance(node, ast.ClassDef) else node
-            scopes = protected = ()
+    for node, function, scopes, protected in _scoped_statements(tree):
         if isinstance(node, ast.If) and (name := flow_marker(node.test, LABEL)) is not None:
             if function is None:
                 raise SyntaxError("label must be inside a function", ("", node.lineno, 1, ""))
@@ -183,14 +191,12 @@ def validate_jumps(tree):
             if function is None:
                 raise SyntaxError("goto must be inside a function", ("", node.lineno, 1, ""))
             jumps.append((function, name, scopes, protected, node.lineno))
+    return labels, jumps
 
-        for block, statements in statement_blocks(node):
-            child_scopes = scopes + (block,)
-            boundaries = protected + (block,) if protects_jumps(node) else protected
-            for statement in statements:
-                walk(statement, function, child_scopes, boundaries)
 
-    walk(tree)
+def validate_jumps(tree):
+    """A goto may stay in its block or leave ordinary blocks within one function."""
+    labels, jumps = _index_jumps(tree)
     for function, name, scopes, protected, line in jumps:
         target = labels.get((function, name))
         if target is None:

@@ -28,8 +28,7 @@ def check_suite(args):
     return plan, [str(folder / project_relative_file(name)) for name in files]
 
 
-def run_hidden(args, packet, participants):
-    plan, paths = check_suite(args)
+def _hidden_selectors(plan, packet, participants):
     if not nonempty(plan.get("author")) or plan["author"] in participants:
         raise ValueError("hidden tests need a separate author session")
     if set(plan["files"].values()) & set(packet["acceptance"]["snapshot"].values()):
@@ -42,7 +41,12 @@ def run_hidden(args, packet, participants):
     public = {key for row in packet["acceptance"]["requirements"].values() for key in row.get("tests", {})}
     if public & expected:
         raise ValueError("hidden tests cannot reuse public test selectors")
+    return mapping, expected
 
+
+def run_hidden(args, packet, participants):
+    plan, paths = check_suite(args)
+    mapping, expected = _hidden_selectors(plan, packet, participants)
     command = list(args.hidden_command)
     if command.count("{hidden}") != 1 or command[0] == "{hidden}" or not any("{junit}" in arg for arg in command[1:]):
         raise ValueError("supply a trusted test command with {hidden} and {junit} arguments")

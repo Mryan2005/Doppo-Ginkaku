@@ -13,7 +13,7 @@ from dev_handoff import add_handoff_options, check_handoff_options, handoff_task
 from dev_junit import read_results
 from dev_snapshot import tracked_change
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
-                               validate_changes)
+                               review_participants, validate_changes)
 from review_io import digest, emit_verdict, has_text_fields, nonempty, unique_keys
 from review_session import validated_verdict
 from verify_dev_coverage import prepare_acceptance, summarize_acceptance
@@ -22,6 +22,14 @@ from verify_independent import evidence_hashes, read_json, run_independent
 
 def fingerprint(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+
+def _validate_checklist(items):
+    if (not isinstance(items, list) or not items
+            or any(not has_text_fields(item, "id", "source", "text", "status")
+                   or item["status"] not in STATUSES for item in items)
+            or len({item["id"] for item in items}) != len(items)):
+        raise ValueError("expected a nonempty original checklist with unique IDs and statuses")
 
 
 def authoritative_items(args, acceptance):
@@ -46,11 +54,7 @@ def authoritative_items(args, acceptance):
         raise ValueError("provide the original --task, --handoff or a separate full --requirements list")
     if acceptance.get("task") and not task:
         raise ValueError("use the original --task to verify the complete intake")
-    if (not isinstance(items, list) or not items
-            or any(not has_text_fields(item, "id", "source", "text", "status")
-                   or item["status"] not in STATUSES for item in items)
-            or len({item["id"] for item in items}) != len(items)):
-        raise ValueError("expected a nonempty original checklist with unique IDs and statuses")
+    _validate_checklist(items)
     return items
 
 
@@ -71,11 +75,7 @@ def replay_public(args, acceptance, confirmed):
         raise ValueError("current requirements, mapping, snapshot and JUnit results do not reproduce the receipt")
 
 
-def audit_review(args, packet, packet_sha, handoff):
-    if args.mode == "quick":
-        if args.review:
-            raise ValueError("use the original reviewed mode")
-        return {}
+def _review_receipt(args, packet, packet_sha):
     if not args.review or not nonempty(args.developer):
         raise ValueError("independent review receipt and developer session are required")
     review = read_json(args.review)
@@ -89,23 +89,34 @@ def audit_review(args, packet, packet_sha, handoff):
         diff = packet["diff"]
     if digest(diff.encode()) != review.get("diff_sha256"):
         raise ValueError("diff differs from the independent review")
-    participants = {args.developer}
-    if handoff:
-        participants.update([handoff["designer"], *handoff.get("design_reviews", {}).values()])
+    return review
+
+
+def _hidden_author(review, handoff, participants, packet):
+    held = review.get("hidden", {})
+    if (not handoff or len(participants) != 4 or not handoff.get("authorization_reference")
+            or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
+            or not nonempty(held.get("author")) or held["author"] in participants
+            or held.get("status") != "passed" or held.get("test_exit_code") != 0
+            or not fingerprint(held.get("junit_sha256")) or not fingerprint(held.get("suite_sha256"))
+            or not held.get("total") or held.get("passed") != held["total"]
+            or held.get("outcomes") != {"passed": held["total"]}
+            or not held.get("requirements") or not set(held["requirements"]) <= {r["id"] for r in packet["requirements"]}):
+        raise ValueError("Rigorous needs authorized design and passing independent hidden tests")
+    return held["author"]
+
+
+def audit_review(args, packet, packet_sha, handoff):
+    if args.mode == "quick":
+        if args.review:
+            raise ValueError("use the original reviewed mode")
+        return {}
+    review = _review_receipt(args, packet, packet_sha)
+    participants = review_participants(args.developer, handoff)
     roles = {"requirements"}
     if args.mode == "rigorous":
         roles.add("code")
-        held = review.get("hidden", {})
-        if (not handoff or len(participants) != 4 or not handoff.get("authorization_reference")
-                or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
-                or not nonempty(held.get("author")) or held["author"] in participants
-                or held.get("status") != "passed" or held.get("test_exit_code") != 0
-                or not fingerprint(held.get("junit_sha256")) or not fingerprint(held.get("suite_sha256"))
-                or not held.get("total") or held.get("passed") != held["total"]
-                or held.get("outcomes") != {"passed": held["total"]}
-                or not held.get("requirements") or not set(held["requirements"]) <= {r["id"] for r in packet["requirements"]}):
-            raise ValueError("Rigorous needs authorized design and passing independent hidden tests")
-        participants.add(held["author"])
+        participants.add(_hidden_author(review, handoff, participants, packet))
     if set(review.get("reviews", {})) != roles:
         raise ValueError("missing independent review role")
     for role, result in review["reviews"].items():
@@ -157,6 +168,14 @@ def record_observations(report, packet, items):
     return confirmed
 
 
+def _prepare_packet_diff(args, packet):
+    # For --base packets, _review_receipt reconstructs the diff from the reviewed revision.
+    if "diff" not in packet and args.review:
+        if not read_json(args.review).get("base_revision"):
+            raise ValueError("missing reviewed diff")
+        packet["diff"] = ""
+
+
 def audit(args, report):
     raw = args.packet.read_bytes()
     packet = json.loads(raw, object_pairs_hook=unique_keys)
@@ -169,11 +188,7 @@ def audit(args, report):
     check_requirement_text(packet["requirements"], items, "complete request")
     problems = report["diagnostics"]
     confirmed = record_observations(report, packet, items)
-    # --base packets may omit the diff, which is reconstructed from the receipt below.
-    if "diff" not in packet and args.review:
-        if not read_json(args.review).get("base_revision"):
-            raise ValueError("missing reviewed diff")
-        packet["diff"] = ""
+    _prepare_packet_diff(args, packet)
     problems.extend(validate_changes(packet))
     if not acceptance.get("snapshot"):
         problems.append("capture current source, dependencies and test files with --snapshot")

@@ -57,6 +57,20 @@ def validate_sessions(plan, sessions, schedule):
             raise ValueError(f"{job}: model, budget or plugin activation does not match the plan")
 
 
+def _score_submissions(args, plan, sessions, schedule):
+    submissions = {job: tree_hash(args.run / "work" / job) for _, _, _, job in schedule}
+    results = {}
+    for case, pair, arm, job in schedule:
+        result = execute(args, case, job)
+        result["session"] = sessions[job]["session"]
+        results.setdefault(pair, {})[arm] = result
+    if any(tree_hash(args.run / "work" / job) != submitted for job, submitted in submissions.items()):
+        raise ValueError("submitted implementations changed between scoring runs")
+    if not conditions(args).items() <= plan.items() or sessions != load(args.run / "sessions.json"):
+        raise ValueError("evaluation conditions changed while scoring")
+    return results
+
+
 def score(args):
     plan = load(args.run / "plan.json")
     if signature(plan) != args.expected or not conditions(args).items() <= plan.items():
@@ -67,16 +81,7 @@ def score(args):
     schedule = list(jobs(cases, plan["trials"]))
     sessions = load(args.run / "sessions.json")
     validate_sessions(plan, sessions, schedule)
-    submissions = {job: tree_hash(args.run / "work" / job) for _, _, _, job in schedule}
-    results = {}
-    for case, pair, arm, job in schedule:
-        result = execute(args, case, job)
-        result["session"] = sessions[job]["session"]
-        results.setdefault(pair, {})[arm] = result
-    if any(tree_hash(args.run / "work" / job) != signature for job, signature in submissions.items()):
-        raise ValueError("submitted implementations changed between scoring runs")
-    if not conditions(args).items() <= plan.items() or sessions != load(args.run / "sessions.json"):
-        raise ValueError("evaluation conditions changed while scoring")
+    results = _score_submissions(args, plan, sessions, schedule)
     return dict(status="scored", **plan, cases=len(cases), pairs=results,
                 tasks=paired((row["baseline"]["passed"], row["framework"]["passed"]) for row in results.values()),
                 requirements=paired((passed, row["framework"]["requirements"][key]) for row in results.values()

@@ -59,8 +59,7 @@ def parameter(raw):
     return (base_type(match[1]), match[2]) if match else (base_type(raw), "")
 
 
-def objects(entries, imported, aliases):
-    """Prefer the public declaration when the same export also appears in its source."""
+def _index_exports(entries, imported):
     factories, releases, signatures = {}, {}, set()
     operations = []
     for i, fn in enumerate(imported + entries):
@@ -75,6 +74,12 @@ def objects(entries, imported, aliases):
         if RELEASE.search(fn["function"]):
             for arg in fn["parameters"]:
                 releases.setdefault(parameter(arg)[0], []).append(fn)
+    return operations, factories, releases
+
+
+def objects(entries, imported, aliases):
+    """Prefer the public declaration when the same export also appears in its source."""
+    operations, factories, releases = _index_exports(entries, imported)
     for fn in operations:
         for arg in fn["parameters"]:
             typ, name = parameter(arg)
@@ -101,32 +106,42 @@ def objects(entries, imported, aliases):
             break
 
 
+def _included_headers(file, includes, files):
+    local = PurePosixPath(file).parent
+    result = []
+    for header in sorted(includes):
+        candidate = str(local / header)
+        if candidate not in files:
+            matches = [p for p in files if p == header or p.endswith("/"+header)]
+            if len(matches) != 1:
+                continue
+            candidate = matches[0]
+        if candidate != file:
+            result.append(candidate)
+    return result
+
+
+def _native_definitions(file, headers, files):
+    macros, constants = set(), {}
+    for path in [file] + headers:
+        part = files[path][0]
+        macros.update(re.findall(rf"(?m)^\s*#\s*define\s+(\w+)\s+{EXPORT}", part))
+        for name, value in re.findall(rf"(?:#\s*define\s+(\w+)\s+)\(?\s*({CUSTOM}|WM_COPYDATA)\b", part):
+            constants[name] = value
+        for name, value in re.findall(rf"\b(\w+)\s*=\s*\(?\s*({CUSTOM}|WM_COPYDATA|RegisterWindowMessage[WA]?)\b", part):
+            constants[name] = value
+    return macros, constants
+
+
 def native_interfaces(documents):
     """Only use headers already in the inventory. Never follow an arbitrary #include path."""
     files = {file: source(raw) for file, raw in documents.items()}
     exports, headers, aliases = {}, {}, {}
     for file, (text, includes) in files.items():
-        local = PurePosixPath(file).parent
-        headers[file] = []
-        for header in sorted(includes):
-            candidate = str(local / header)
-            if candidate not in files:
-                matches = [p for p in files if p == header or p.endswith("/"+header)]
-                if len(matches) != 1:
-                    continue
-                candidate = matches[0]
-            if candidate != file:
-                headers[file].append(candidate)
-        macros, constants = set(), {}
+        headers[file] = _included_headers(file, includes, files)
+        macros, constants = _native_definitions(file, headers[file], files)
         aliases[file] = set(re.findall(r"\btypedef\s+(?:struct\s+)?\w+\s*\*\s*(\w+)\s*;", text))
         aliases[file].update(re.findall(r"\busing\s+(\w+)\s*=\s*(?:struct\s+)?\w+\s*\*\s*;", text))
-        for path in [file] + headers[file]:
-            part = files[path][0]
-            macros.update(re.findall(rf"(?m)^\s*#\s*define\s+(\w+)\s+{EXPORT}", part))
-            for name, value in re.findall(rf"(?:#\s*define\s+(\w+)\s+)\(?\s*({CUSTOM}|WM_COPYDATA)\b", part):
-                constants[name] = value
-            for name, value in re.findall(rf"\b(\w+)\s*=\s*\(?\s*({CUSTOM}|WM_COPYDATA|RegisterWindowMessage[WA]?)\b", part):
-                constants[name] = value
         for entry in native_receivers(text, constants):
             yield file, entry
         exports[file] = list(declarations(file, text, macros))

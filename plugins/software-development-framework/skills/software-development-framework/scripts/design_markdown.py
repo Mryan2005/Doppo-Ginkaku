@@ -102,6 +102,14 @@ def design_index(parts):
     return sections, cases
 
 
+def _validate_document_fence(part):
+    try:
+        return validate_fence(part.info, part.content)
+    except SyntaxError as error:
+        line = part.start + (1 if error.lineno is None else error.lineno)
+        raise SyntaxError(error.msg, ("", line, 1, "")) from error
+
+
 def validate_markdown(parts, *, require_tests=False, require_behavior=False):
     cases = set()
     has_behavior = has_design = False
@@ -116,11 +124,7 @@ def validate_markdown(parts, *, require_tests=False, require_behavior=False):
                     raise SyntaxError(f"duplicate test {name}", ("", part.start + line, 1, ""))
                 cases.add(name)
             continue
-        try:
-            has_design |= validate_fence(part.info, part.content)
-        except SyntaxError as error:
-            line = part.start + (1 if error.lineno is None else error.lineno)
-            raise SyntaxError(error.msg, ("", line, 1, "")) from error
+        has_design |= _validate_document_fence(part)
     if not has_design:
         raise SyntaxError("no pseudocode, ui, uml, theme, or SQL code fence found")
     if require_tests and not cases:

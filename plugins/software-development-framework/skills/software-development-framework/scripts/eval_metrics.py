@@ -19,6 +19,10 @@ def paired(pairs):
                 both_passed=both, both_failed=counts[False, False])
 
 
+def _complete_total(values):
+    return sum(values) if None not in values else None
+
+
 def exclusive_tokens(job, row, model, budget, seen, references):
     """Sum a complete host run only once, including every descendant."""
     if not isinstance(row.get("subagents"), list):
@@ -41,7 +45,7 @@ def exclusive_tokens(job, row, model, budget, seen, references):
         if tokens is not None and (type(tokens) is not int or tokens <= 0):
             raise ValueError(f"{job}: require positive exclusive token totals or null")
         counts.append(tokens)
-    return sum(counts) if None not in counts else None
+    return _complete_total(counts)
 
 
 def validate_sessions(plan, sessions, jobs):
@@ -63,6 +67,20 @@ def rate(values):
     return dict(count=hits, total=len(values), percent=round(100 * hits / len(values), 2) if values else None)
 
 
+def _acceptance_rates(first, final):
+    requirements = rate([ok for _, attempt in final for ok in attempt["requirements"].values()])
+    first_acceptance = rate([attempt["passed"] for attempt in first])
+    hidden = rate([attempt["tests"][key] for case, attempt in final for key in case["hidden"]])
+    defects = rate([not attempt["tests"][key] for case, attempt in final for key in case["regression"]])
+    return requirements, first_acceptance, hidden, defects
+
+
+def _false_completion(claims):
+    if any(attempt["claim"] == "unknown" for attempt in claims):
+        return None
+    return rate([not attempt["passed"] for attempt in claims if attempt["claim"] == "yes"])
+
+
 def arm_metrics(rows):
     first = [row["attempts"][0] for _, row in rows]
     final = [(case, row["attempts"][-1]) for case, row in rows]
@@ -70,17 +88,17 @@ def arm_metrics(rows):
     rework = sum(len(row["attempts"]) - 1 for _, row in rows)
     usage = [row["tokens"] for _, row in rows]
     deltas = [row["duplicate_delta"] for _, row in rows]
+    requirements, first_acceptance, hidden, defects = _acceptance_rates(first, final)
     return dict(
         jobs=len(rows),
-        requirements=rate([ok for _, attempt in final for ok in attempt["requirements"].values()]),
-        first_acceptance=rate([attempt["passed"] for attempt in first]),
-        hidden=rate([attempt["tests"][key] for case, attempt in final for key in case["hidden"]]),
-        regression_defects=rate([not attempt["tests"][key] for case, attempt in final for key in case["regression"]]),
-        duplicate_delta=sum(deltas) if None not in deltas else None,
+        requirements=requirements,
+        first_acceptance=first_acceptance,
+        hidden=hidden,
+        regression_defects=defects,
+        duplicate_delta=_complete_total(deltas),
         mean_rework=round(rework / len(rows), 4),
-        total_tokens=sum(usage) if None not in usage else None,
-        false_completion=(rate([not attempt["passed"] for attempt in claims if attempt["claim"] == "yes"])
-                          if all(attempt["claim"] != "unknown" for attempt in claims) else None),
+        total_tokens=_complete_total(usage),
+        false_completion=_false_completion(claims),
     )
 
 

@@ -12,8 +12,6 @@ def typename(expr, depth=0):
         return ""
     if depth > 8:
         return "…"
-    def nested(node):
-        return typename(node, depth + 1)
 
     if isinstance(expr, (ast.Name, ast.Attribute)):
         return dotted(expr).lstrip(".")
@@ -23,16 +21,20 @@ def typename(expr, depth=0):
         if isinstance(expr.value, str) and re.fullmatch(r"[\w.]+", expr.value):
             return expr.value
     if isinstance(expr, ast.Subscript):
-        base = nested(expr.value)
-        args = expr.slice.elts if isinstance(expr.slice, ast.Tuple) else [expr.slice]
-        if base.split(".")[-1] == "Literal":
-            return base + "[…]"
-        if base.split(".")[-1] == "Annotated" and args:
-            return nested(args[0])
-        return base + "[" + ", ".join(map(nested, args)) + "]"
+        return _generic_type(expr, depth + 1)
     if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.BitOr):
-        return nested(expr.left) + " | " + nested(expr.right)
+        return typename(expr.left, depth + 1) + " | " + typename(expr.right, depth + 1)
     return "…"
+
+
+def _generic_type(expr, depth):
+    base = typename(expr.value, depth)
+    args = expr.slice.elts if isinstance(expr.slice, ast.Tuple) else [expr.slice]
+    if base.split(".")[-1] == "Literal":
+        return base + "[…]"
+    if base.split(".")[-1] == "Annotated" and args:
+        return typename(args[0], depth)
+    return base + "[" + ", ".join(typename(arg, depth) for arg in args) + "]"
 
 
 def signature(fn, kind):
@@ -82,53 +84,63 @@ def assignments(statements):
             yield from assignments(child for child in ast.iter_child_nodes(stmt) if not isinstance(child, ast.expr))
 
 
-def class_contract(cls, file, name):
-    attributes, methods = {}, []
-    dataclass = any(dotted(d.func if isinstance(d, ast.Call) else d).split(".")[-1] == "dataclass"
-                    for d in cls.decorator_list)
+def _attribute(attributes, key, line, kind, annotation=None, value=None):
+    item = attributes.setdefault((kind, key), dict(name=key, line=line, kind=kind, type=""))
+    if annotation and not item["type"]:
+        item["type"] = typename(annotation)
+    if isinstance(value, (ast.List, ast.Dict, ast.Set)):
+        item["_container"] = type(value).__name__.lower()
 
-    def attribute(key, line, kind, annotation=None, value=None):
-        item = attributes.setdefault((kind, key), dict(name=key, line=line, kind=kind, type=""))
-        if annotation and not item["type"]:
-            item["type"] = typename(annotation)
-        if isinstance(value, (ast.List, ast.Dict, ast.Set)):
-            item["_container"] = type(value).__name__.lower()
-        return item
 
+def _class_fields(cls, dataclass, attributes):
     for field, annotation, value in assignments(cls.body):
         if not isinstance(field, ast.Name):
             continue
         if field.id == "__slots__":
             for slot in getattr(value, "elts", [value]):
                 if isinstance(slot, ast.Constant) and isinstance(slot.value, str) and slot.value.isidentifier():
-                    attribute(slot.value, slot.lineno, "instance")
+                    _attribute(attributes, slot.value, slot.lineno, "instance")
         elif not (field.id.startswith("__") and field.id.endswith("__")):
             typ = typename(annotation).split("[")[0].split(".")[-1]
             if dataclass and typ in ("InitVar", "KW_ONLY"):
                 continue
             instance = annotation and typ != "ClassVar" and (dataclass or value is None)
-            attribute(field.id, field.lineno, "instance" if instance else "class", annotation, value)
+            _attribute(attributes, field.id, field.lineno, "instance" if instance else "class", annotation, value)
 
+
+def _receiver_fields(fn, kind, attributes):
+    positional = fn.args.posonlyargs + fn.args.args
+    if kind == "static" or not positional:
+        return
+    receiver = positional[0].arg
+    for field, annotation, value in assignments(fn.body):
+        if isinstance(field, ast.Attribute) and isinstance(field.value, ast.Name) and field.value.id == receiver:
+            _attribute(attributes, field.attr, field.lineno, kind, annotation, value if fn.name == "__init__" else None)
+
+
+def _method(fn, methods, attributes):
+    decorators = {dotted(d).split(".")[-1] for d in fn.decorator_list}
+    kind = "static" if "staticmethod" in decorators else "class" if "classmethod" in decorators else "instance"
+    prop = attributes.get(("property", fn.name))
+    if decorators & {"property", "cached_property"}:
+        _attribute(attributes, fn.name, fn.lineno, "property", fn.returns)
+    elif prop and "setter" in decorators:
+        prop["setterLine"] = fn.lineno
+    elif not (prop and "deleter" in decorators):
+        methods.append(dict(name=fn.name, line=fn.lineno, kind=kind,
+                            isAsync=isinstance(fn, ast.AsyncFunctionDef), signature=signature(fn, kind)))
+    _receiver_fields(fn, kind, attributes)
+
+
+def class_contract(cls, file, name):
+    attributes, methods = {}, []
+    dataclass = any(dotted(d.func if isinstance(d, ast.Call) else d).split(".")[-1] == "dataclass"
+                    for d in cls.decorator_list)
+
+    _class_fields(cls, dataclass, attributes)
     for fn in cls.body:
-        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        decorators = {dotted(d).split(".")[-1] for d in fn.decorator_list}
-        kind = "static" if "staticmethod" in decorators else "class" if "classmethod" in decorators else "instance"
-        prop = attributes.get(("property", fn.name))
-        if decorators & {"property", "cached_property"}:
-            attribute(fn.name, fn.lineno, "property", fn.returns)
-        elif prop and "setter" in decorators:
-            prop["setterLine"] = fn.lineno
-        elif not (prop and "deleter" in decorators):
-            methods.append(dict(name=fn.name, line=fn.lineno, kind=kind,
-                                isAsync=isinstance(fn, ast.AsyncFunctionDef), signature=signature(fn, kind)))
-        positional = fn.args.posonlyargs + fn.args.args
-        if kind == "static" or not positional:
-            continue
-        receiver = positional[0].arg
-        for field, annotation, value in assignments(fn.body):
-            if isinstance(field, ast.Attribute) and isinstance(field.value, ast.Name) and field.value.id == receiver:
-                attribute(field.attr, field.lineno, kind, annotation, value if fn.name == "__init__" else None)
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _method(fn, methods, attributes)
 
     # Assignments through a property's setter do not declare a second instance field.
     for kind, key in list(attributes):

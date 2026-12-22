@@ -54,17 +54,7 @@ def target_details(data, key, limit):
     return report
 
 
-def change_context(root, data, args, pin, paths, *, index=None):
-    if args.expect is not None and args.expect != pin["revision"]:
-        raise ValueError("project context changed; refresh source evidence before editing")
-    if args.start < 0 or not 1 <= args.limit <= 50:
-        raise ValueError("expected nonnegative start and limit in 1..50")
-    if args.term and (args.query or args.id):
-        raise ValueError("use --term on its own or with --task")
-    scope = TaskScope()
-    page = task_page(data, args, scope=scope) if args.task or args.term else read_project(
-        data, args.query, args.id, args.start, args.limit, on_match=scope.match)
-    report = dict(stage=args.stage, project_context=pin, **overview(paths, args.limit), **page)
+def match_sources(data, args, scope, paths, report):
     term = normalize(args.query)
     if term:
         matches = [p for p in paths if term in normalize(p)]
@@ -74,8 +64,12 @@ def change_context(root, data, args, pin, paths, *, index=None):
         report["scanWarnings"] = data["warnings"][:args.limit]
     if not paths:
         report["gap"] = "no recognized source files; check whether this is a new or unsupported project"
-    elif term and not page["total"] and not report["matchingFileCount"]:
+    elif term and not report["total"] and not report["matchingFileCount"]:
         report["gap"] = "no static match; check source, configuration and dynamic registration"
+    return term
+
+
+def add_impact(data, args, scope, term, report):
     # Keep upstream counts stable even when a unique query falls outside the requested page.
     key = args.id or (scope.keys[0] if term and scope.count == 1 else None)
     details = target_details(data, key, args.limit) if key and args.stage != "wish" else {}
@@ -83,8 +77,11 @@ def change_context(root, data, args, pin, paths, *, index=None):
         candidate_impacts(scope, *task_catalog(data))
     if "impact" in details:
         scope.observe_impact(details["impact"])
-    if args.id or page["items"]:
+    if args.id or report["items"]:
         report.update(details)
+
+
+def add_plan(root, data, args, scope, term, index, report):
     if args.requirements:
         report["requirementSignals"] = requirement_signals(args.requirements, args.task, args.limit, scope=scope)
     if args.base is not None or args.change:
@@ -97,14 +94,34 @@ def change_context(root, data, args, pin, paths, *, index=None):
     if focused or scope.requirements or "regression" in report:
         gap = "gap" in report or (not focused and "regression" not in report)
         report["tokenEstimate"] = scope.estimate(gap, report.get("regression"))
+
+
+def brief_context(report, args, pin):
+    keys = ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals", "tokenEstimate")
+    compact = {k: report[k] for k in keys if k in report}
+    compact["revision"] = pin["revision"]
+    compact["targets"] = [report["selected"]] if args.id else report["items"]
+    if "impact" in report:
+        compact["impact"] = {k: v for k, v in report["impact"].items() if k != "items"}
+    return compact
+
+
+def change_context(root, data, args, pin, paths, *, index=None):
+    if args.expect is not None and args.expect != pin["revision"]:
+        raise ValueError("project context changed; refresh source evidence before editing")
+    if args.start < 0 or not 1 <= args.limit <= 50:
+        raise ValueError("expected nonnegative start and limit in 1..50")
+    if args.term and (args.query or args.id):
+        raise ValueError("use --term on its own or with --task")
+    scope = TaskScope()
+    page = task_page(data, args, scope=scope) if args.task or args.term else read_project(
+        data, args.query, args.id, args.start, args.limit, on_match=scope.match)
+    report = dict(stage=args.stage, project_context=pin, **overview(paths, args.limit), **page)
+    term = match_sources(data, args, scope, paths, report)
+    add_impact(data, args, scope, term, report)
+    add_plan(root, data, args, scope, term, index, report)
     if workspace(root, args.file)[0] != pin:
         raise ValueError("project changed during the scan; re-run context")
     if args.brief:
-        keys = ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals", "tokenEstimate")
-        compact = {k: report[k] for k in keys if k in report}
-        compact["revision"] = pin["revision"]
-        compact["targets"] = [report["selected"]] if args.id else report["items"]
-        if "impact" in report:
-            compact["impact"] = {k: v for k, v in report["impact"].items() if k != "items"}
-        return compact
+        return brief_context(report, args, pin)
     return report

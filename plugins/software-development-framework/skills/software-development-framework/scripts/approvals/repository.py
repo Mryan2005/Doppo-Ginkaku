@@ -136,6 +136,30 @@ def line_comments(path, old, new):
     return code(old) == code(new)
 
 
+def classify_file(root, path, before, after, old_syntax, syntax, cfg):
+    old = blob(root, before, path) if path in before else b""
+    new = blob(root, after, path) if path in after else b""
+    if b"\0" in old or b"\0" in new:
+        raise ValueError("无法审查二进制内容")
+    old_text, new_text = old.decode(), new.decode()
+    left, right = old_text.splitlines(), new_text.splitlines()
+    changed_lines = [line for op, a, b, c, d in SequenceMatcher(None, left, right).get_opcodes()
+                     if op != "equal" for line in left[a:b] + right[c:d]]
+    if path in syntax and syntax[path] is None:
+        raise ValueError("无法解析变更后的 Python 文件")
+    comment = (path in syntax and syntax.get(path) == old_syntax.get(path)
+               and before[path][0] == after[path][0] and not any(
+                   re.search(r"#!|coding[=:]|noqa|type:|pragma|nosec|fmt:", s, re.I) for s in changed_lines))
+    if path in before and path in after and before[path][0] == after[path][0]:
+        comment |= line_comments(path, old_text, new_text)
+    return categories(path, "\n".join(changed_lines), comment, cfg)
+
+
+def new_duplicates(copies, old_copies):
+    return [sorted(f"{p}:{name}" for p, name in locations) for key, locations in copies.items()
+               if len(locations) > 1 and locations - old_copies.get(key, set())]
+
+
 def inspect_change(root, base, head):
     cfg = base_policy(root, base)
     ancestor = git(root, "merge-base", "--all", base, head).decode().splitlines()
@@ -160,28 +184,12 @@ def inspect_change(root, base, head):
     tags = set()
     automated_only = True
     for path in changed:
-        old = blob(root, before, path) if path in before else b""
-        new = blob(root, after, path) if path in after else b""
-        if b"\0" in old or b"\0" in new:
-            raise ValueError("无法审查二进制内容")
-        old_text, new_text = old.decode(), new.decode()
-        left, right = old_text.splitlines(), new_text.splitlines()
-        changed_lines = [line for op, a, b, c, d in SequenceMatcher(None, left, right).get_opcodes()
-                         if op != "equal" for line in left[a:b] + right[c:d]]
-        if path in syntax and syntax[path] is None:
-            raise ValueError("无法解析变更后的 Python 文件")
-        comment = (path in syntax and syntax.get(path) == old_syntax.get(path)
-                   and before[path][0] == after[path][0] and not any(
-                       re.search(r"#!|coding[=:]|noqa|type:|pragma|nosec|fmt:", s, re.I) for s in changed_lines))
-        if path in before and path in after and before[path][0] == after[path][0]:
-            comment |= line_comments(path, old_text, new_text)
-        kinds = categories(path, "\n".join(changed_lines), comment, cfg)
+        kinds = classify_file(root, path, before, after, old_syntax, syntax, cfg)
         tags.update(kinds)
         automated_only &= (kinds == {"docs"} or path == POLICY or
                            bool(re.fullmatch(r"\.github/framework/requests/[1-9]\d*\.json", path)))
     if len(changed) >= 30 and tags != {"docs"}:
         tags.add("architecture")
-    similar = [sorted(f"{p}:{name}" for p, name in locations) for key, locations in copies.items()
-               if len(locations) > 1 and locations - old_copies.get(key, set())]
+    similar = new_duplicates(copies, old_copies)
     return cfg, dict(base=base, head=head, ancestor=ancestor[0], paths=changed, categories=sorted(tags),
                      automated_only=automated_only, diff=diff.decode(), cycles=list(new_cycles(old_edges, edges)), similar=similar)

@@ -19,6 +19,25 @@ def matches(receipt, expected):
     )
 
 
+def _verify_native_receipt(name, receipt):
+    command = receipt.get("command")
+    if (type(receipt.get("exit_code")) is not int or receipt["exit_code"] != 0
+            or not isinstance(command, list) or not all(isinstance(arg, str) and arg for arg in command)
+            or not any("{source}" in arg for arg in command[1:])):
+        raise ValueError(f"{name}: native syntax receipt needs a successful check against the source")
+
+
+def _verify_review_receipt(name, receipt, author, logic_reviewer):
+    checks = receipt.get("checks")
+    expected = SOURCE_SUFFIXES.get(Path(name).suffix.lower())
+    if (not isinstance(checks, dict) or checks.get("format") not in ARTIFACT_FORMATS
+            or (expected and checks["format"] != expected)
+            or not matches(receipt, receipt["sha256"])):
+        raise ValueError(f"{name}: syntax receipt must cover the skeleton's source format")
+    if receipt["review_thread"] in {author, logic_reviewer}:
+        raise ValueError(f"{name}: syntax review needs a separate session from design and logic review")
+
+
 def verify_artifact_receipts(packet, receipts=None, *, author=None, logic_reviewer=None):
     artifacts = packet.get("artifacts", {})
     receipts = {} if receipts is None else receipts
@@ -34,20 +53,9 @@ def verify_artifact_receipts(packet, receipts=None, *, author=None, logic_review
                 or receipt.get("sha256") != digest(content.encode("utf-8"))):
             raise ValueError(f"{name}: syntax receipt does not pass for the reviewed skeleton bytes")
         if receipt.get("kind") == "native":
-            command = receipt.get("command")
-            if (type(receipt.get("exit_code")) is not int or receipt["exit_code"] != 0
-                    or not isinstance(command, list) or not all(isinstance(arg, str) and arg for arg in command)
-                    or not any("{source}" in arg for arg in command[1:])):
-                raise ValueError(f"{name}: native syntax receipt needs a successful check against the source")
-            continue
-        checks = receipt.get("checks")
-        expected = SOURCE_SUFFIXES.get(Path(name).suffix.lower())
-        if (not isinstance(checks, dict) or checks.get("format") not in ARTIFACT_FORMATS
-                or (expected and checks["format"] != expected)
-                or not matches(receipt, receipt["sha256"])):
-            raise ValueError(f"{name}: syntax receipt must cover the skeleton's source format")
-        if receipt["review_thread"] in {author, logic_reviewer}:
-            raise ValueError(f"{name}: syntax review needs a separate session from design and logic review")
+            _verify_native_receipt(name, receipt)
+        else:
+            _verify_review_receipt(name, receipt, author, logic_reviewer)
 
 
 def verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, *, artifact=None,

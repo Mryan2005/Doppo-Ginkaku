@@ -78,9 +78,12 @@ def details(data, scope, outcome):
         result["topic"] = label(data["topic"], "topic", fold=True)
         if "unless" in data:
             result["unless"] = label(data["unless"], "unless", 160)
-    if scope not in MEASURED:
-        return result
+    if scope in MEASURED:
+        return _measured_details(data, result, scope, outcome)
+    return result
 
+
+def _measured_details(data, result, scope, outcome):
     for key in ("before", "after"):
         n = data[key]
         if type(n) is not int and not (scope == "performance" and type(n) is float and math.isfinite(n)):
@@ -99,7 +102,7 @@ def details(data, scope, outcome):
     return {**result, "quality_preserved": quality}
 
 
-def check_record(data, scope="design", *, stored=False):
+def _check_fields(data, scope, stored):
     """Accept legacy records only when reading the two original histories."""
     legacy = stored and scope in ("design", "theme")
     required = LEGACY | {"source", "applies_to"}
@@ -113,6 +116,21 @@ def check_record(data, scope="design", *, stored=False):
     fields = data.keys() - optional
     if fields != required and not (legacy and fields == LEGACY):
         raise ValueError("feedback requires " + ", ".join(sorted(required)) + " and optional expires_at")
+
+
+def _check_training(record, scope):
+    if record["source"]["kind"] != "user":
+        raise ValueError("training requires explicit user feedback")
+    if record["choice"] not in ACTIONS:
+        raise ValueError("training choice must be suggest, ask or avoid")
+    if record["applies_to"].get("stage") != TRAINING[scope]:
+        raise ValueError("training needs a matching applies_to.stage")
+    if "*" in record["tags"] and record["tags"] != ["*"]:
+        raise ValueError("use * alone for an explicit stage-wide rule")
+
+
+def check_record(data, scope="design", *, stored=False):
+    _check_fields(data, scope, stored)
     outcome = label(data["outcome"], "outcome")
     if outcome not in REWARD:
         raise ValueError("outcome must be accepted, rejected, passed or failed")
@@ -125,14 +143,7 @@ def check_record(data, scope="design", *, stored=False):
         record["source"] = source_ref(data["source"], scope, outcome)
         record["applies_to"] = constraints(data["applies_to"], "applies_to")
     if scope in TRAINING:
-        if record["source"]["kind"] != "user":
-            raise ValueError("training requires explicit user feedback")
-        if record["choice"] not in ACTIONS:
-            raise ValueError("training choice must be suggest, ask or avoid")
-        if record["applies_to"].get("stage") != TRAINING[scope]:
-            raise ValueError("training needs a matching applies_to.stage")
-        if "*" in record["tags"] and record["tags"] != ["*"]:
-            raise ValueError("use * alone for an explicit stage-wide rule")
+        _check_training(record, scope)
     if "details" in data:
         record["details"] = details(data["details"], scope, outcome)
     if "expires_at" in data:

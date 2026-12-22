@@ -48,6 +48,25 @@ def definitions(body, original, start):
             break
 
 
+def _create_table(body, original, match, location):
+    columns, related, ddl = [], [], ""
+    opening = re.compile(r"\s*\(").match(body, match.end())
+    if opening:
+        for field, last, start, stop in definitions(body, original, opening.end()-1):
+            if field:
+                columns.append(field)
+            ref = REFERENCE.search(body, start, stop)
+            if ref:
+                related.append((re.sub(r'[\s\[\]"`]', "", ref[1]), location(ref.start())))
+            if last:
+                header = sanitized(original[match.start():match.end()])
+                ddl = format_ddl(header, columns)
+                break
+        if not ddl:
+            columns = []
+    return columns, related, ddl
+
+
 def sql_records(body, line, end_line=None):
     # Escaped newlines in a Python string do not add physical source lines.
     exact = end_line is None or end_line == line + body.count("\n")
@@ -67,32 +86,14 @@ def sql_records(body, line, end_line=None):
         if name.lower() == "sysobjects" or name.lower().startswith(("information_schema.", "sys.")):
             continue
         at = location(match.start())
-        columns, related, ddl = [], [], ""
         if op == "create":
-            opening = re.compile(r"\s*\(").match(body, match.end())
-            if opening:
-                for field, last, start, stop in definitions(body, original, opening.end()-1):
-                    if field:
-                        columns.append(field)
-                    ref = REFERENCE.search(body, start, stop)
-                    if ref:
-                        related.append((re.sub(r'[\s\[\]"`]', "", ref[1]), location(ref.start())))
-                    if last:
-                        header = sanitized(original[match.start():match.end()])
-                        ddl = format_ddl(header, columns)
-                        break
-                if not ddl:
-                    columns = []
+            columns, related, ddl = _create_table(body, original, match, location)
+        else:
+            columns, related, ddl = [], [], ""
         yield name, ACTION[op], at, columns, related, ddl
 
 
-def orm_column(key, call, fields=None):
-    attribute = key
-    args = list(call.args)
-    if args and isinstance(args[0], ast.Constant):
-        if isinstance(args[0].value, str) and re.fullmatch(ID, args[0].value):
-            key = args.pop(0).value
-    expr = args[0] if args else None
+def _orm_type(expr):
     typ = expr.func if isinstance(expr, ast.Call) else expr
     label = getattr(typ, "id", getattr(typ, "attr", ""))
     sql = {"Integer": "INTEGER", "BigInteger": "BIGINT", "String": "VARCHAR", "Text": "TEXT",
@@ -102,6 +103,17 @@ def orm_column(key, call, fields=None):
         sizes = [getattr(arg, "value", None) for arg in expr.args]
         if all(type(size) is int for size in sizes):
             sql += "(" + ", ".join(map(str, sizes)) + ")"
+    return sql
+
+
+def orm_column(key, call, fields=None):
+    attribute = key
+    args = list(call.args)
+    if args and isinstance(args[0], ast.Constant):
+        if isinstance(args[0].value, str) and re.fullmatch(ID, args[0].value):
+            key = args.pop(0).value
+    expr = args[0] if args else None
+    sql = _orm_type(expr)
     if fields is not None and attribute and not sql.startswith("/*"):
         fields[attribute] = sql
     opts = {kw.arg: getattr(kw.value, "value", None) for kw in call.keywords}
@@ -112,7 +124,7 @@ def orm_column(key, call, fields=None):
     return key + " " + sql
 
 
-def python_tables(tree, file, warn, source="", orm_fields=None):
+def _excluded_sql_nodes(tree, file, warn, source):
     examples = set()
     lines = source.splitlines()
     for part in ast.walk(tree):
@@ -124,6 +136,40 @@ def python_tables(tree, file, warn, source="", orm_fields=None):
             examples.update(part.values)
             if re.search(r"\b(INSERT INTO|CREATE TABLE|SELECT\b.*? FROM|UPDATE)\s*\{", ast.unparse(part), re.I):
                 warn(file, part.lineno, "SQL 表名由运行时生成，未推断目标表")
+    return examples
+
+
+def _orm_table(item, orm_fields):
+    name, columns, fields = "", [], {}
+    for statement in item.body:
+        if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            continue
+        target = statement.targets[0] if isinstance(statement, ast.Assign) else statement.target
+        key = getattr(target, "id", "")
+        if key in ("__tablename__", "db_table"):
+            name = getattr(statement.value, "value", "")
+        if isinstance(statement.value, ast.Call):
+            method = statement.value.func
+            if getattr(method, "id", getattr(method, "attr", "")) in ("Column", "mapped_column"):
+                columns.append(orm_column(key, statement.value, fields))
+    if isinstance(name, str) and re.fullmatch(NAME, name):
+        if orm_fields is not None:
+            orm_fields[str(item.lineno)] = fields
+        yield name, "ORM 映射", item.lineno, columns, []
+
+
+def _import_table(item):
+    if (len(item.args) > 1
+            and re.match(r"^(insert|load|write)_\w+_from_\w+$", getattr(item.func, "attr", ""))
+            and any(kw.arg == "schema" for kw in item.keywords)):
+        name = getattr(item.args[1], "value", "")
+        schema = next((getattr(kw.value, "value", "") for kw in item.keywords if kw.arg == "schema"), "")
+        if isinstance(name, str) and re.fullmatch(ID, name) and isinstance(schema, str) and re.fullmatch(ID, schema):
+            yield (schema + "." if schema else "") + name, "导入调用", item.lineno, [], []
+
+
+def python_tables(tree, file, warn, source="", orm_fields=None):
+    examples = _excluded_sql_nodes(tree, file, warn, source)
     for item in ast.walk(tree):
         if item in examples:
             continue
@@ -131,26 +177,6 @@ def python_tables(tree, file, warn, source="", orm_fields=None):
             if re.match(r"\s*(IF\s+NOT\s+EXISTS|SELECT|(?:CREATE|DROP|ALTER)\s+TABLE|UPDATE(?=\s+[\w.\[\]]+\s+SET\b)|DELETE\s+FROM|INSERT\s+INTO)\s+", item.value, re.I):
                 yield from sql_records(item.value, item.lineno, item.end_lineno)
         if isinstance(item, ast.ClassDef):
-            name, columns, fields = "", [], {}
-            for statement in item.body:
-                if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
-                    continue
-                target = statement.targets[0] if isinstance(statement, ast.Assign) else statement.target
-                key = getattr(target, "id", "")
-                if key in ("__tablename__", "db_table"):
-                    name = getattr(statement.value, "value", "")
-                if isinstance(statement.value, ast.Call):
-                    method = statement.value.func
-                    if getattr(method, "id", getattr(method, "attr", "")) in ("Column", "mapped_column"):
-                        columns.append(orm_column(key, statement.value, fields))
-            if isinstance(name, str) and re.fullmatch(NAME, name):
-                if orm_fields is not None:
-                    orm_fields[str(item.lineno)] = fields
-                yield name, "ORM 映射", item.lineno, columns, []
-        if (isinstance(item, ast.Call) and len(item.args) > 1
-                and re.match(r"^(insert|load|write)_\w+_from_\w+$", getattr(item.func, "attr", ""))
-                and any(kw.arg == "schema" for kw in item.keywords)):
-            name = getattr(item.args[1], "value", "")
-            schema = next((getattr(kw.value, "value", "") for kw in item.keywords if kw.arg == "schema"), "")
-            if isinstance(name, str) and re.fullmatch(ID, name) and isinstance(schema, str) and re.fullmatch(ID, schema):
-                yield (schema + "." if schema else "") + name, "导入调用", item.lineno, [], []
+            yield from _orm_table(item, orm_fields)
+        if isinstance(item, ast.Call):
+            yield from _import_table(item)

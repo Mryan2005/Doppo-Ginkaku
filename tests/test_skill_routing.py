@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 import unittest
 
 import yaml
@@ -145,6 +147,16 @@ class SkillRoutingTests(unittest.TestCase):
                        "未决项不得报为完成"):
             self.assertIn(clause, agile)
         self.assertIn("写入设计文稿 → 开发", (SKILLS / "quick-dev/SKILL.md").read_text(encoding="utf-8"))
+
+    def test_packaged_design_examples_parse(self):
+        scripts = SKILLS / ROUTER / "scripts"
+        examples = ("acceptance", "example", "pseudocode", "semaphore", "sql", "theme", "ui", "uml")
+        for name in examples:
+            path = scripts.parent / "references" / f"design-{name}.md"
+            with self.subTest(path=path):
+                result = subprocess.run([sys.executable, "-B", scripts / "check_design_syntax.py", path],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_readme_lists_each_skill(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

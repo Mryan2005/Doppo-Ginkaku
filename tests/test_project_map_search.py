@@ -1,25 +1,20 @@
 """Project-wide search in the reader and the single-file viewer."""
 import json
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from pm_graph import graph
 from pm_reading import read_project
 from project_map import report_data
 
 
-class ProjectSearchTests(unittest.TestCase):
+class ProjectSearchTests(MapCase):
     def setUp(self):
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
-        (self.root / "app.py").write_text("""import sqlite3
+        super().setUp()
+        self.save("app.py", """import sqlite3
 
 @app.post('/items')
 def create_item():
@@ -33,10 +28,10 @@ class Reader:
     def find_items(self): ...
     def find_item(self): ...
 """)
-        (self.root / "other.py").write_text("class Reader: pass\n")
-        (self.root / "schema.sql").write_text("CREATE TABLE items(id INTEGER PRIMARY KEY, stock_code TEXT);")
-        (self.root / "requirements.txt").write_text("only-declared==1.2.3\n")
-        (self.root / "bridge.cpp").write_text("""bool Window::nativeEvent(const QByteArray &type, void *message, qintptr *result) {
+        self.save("other.py", "class Reader: pass\n")
+        self.save("schema.sql", "CREATE TABLE items(id INTEGER PRIMARY KEY, stock_code TEXT);")
+        self.save("requirements.txt", "only-declared==1.2.3\n")
+        self.save("bridge.cpp", """bool Window::nativeEvent(const QByteArray &type, void *message, qintptr *result) {
     auto msg = static_cast<MSG *>(message);
     if (msg->message == WM_COPYDATA) return true;
     return false;
@@ -70,9 +65,8 @@ Q_DECL_EXPORT void book_close(BookHandle h);
         self.assertEqual({r["kind"] for r in self.find("package")}, {"local", "stdlib", "library"})
         self.assertEqual(self.find("package", "1.2.3")[0]["name"], "only-declared")
         for kind, keyword in [("interface", "create_item"), ("package", "sqlite3")]:
-            result = subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "project_map.py"),
-                                              "--project", str(self.root), "read", "--kind", kind, "--query", keyword])
-            self.assertEqual(json.loads(result)["items"], self.find(kind, keyword))
+            result = self.read_json("read", "--kind", kind, "--query", keyword)
+            self.assertEqual(result["items"], self.find(kind, keyword))
 
     def test_nested_function_locations_keep_source_private(self):
         report = report_data(self.data)

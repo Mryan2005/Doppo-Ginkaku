@@ -17,7 +17,7 @@ from dev_handoff import add_handoff_options, check_handoff_options, handoff_task
 from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
-from review_io import digest, nonempty, unique_keys
+from review_io import digest, nonempty, run_cli, unique_keys
 
 
 def requirement_scope(intake, requested, mapping):
@@ -280,5 +280,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

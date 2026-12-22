@@ -1,33 +1,16 @@
 """Class details stay inside the owning package and never run application code."""
 import json
-from pathlib import Path
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import PackageCase
+else:
+    from map_fixture import PackageCase
 
 from pm_graph import annotate, explain_inputs, graph
 from project_map import coverage, render
 
 
-class ProjectClassTests(unittest.TestCase):
-    def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.save("pkg/__init__.py", "")
-
-    def save(self, file, source):
-        target = self.root / file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(source, encoding="utf-8")
-
-    def package(self):
-        self.data = graph(self.root)
-        return next(n for n in self.data["nodes"] if n["id"] == "local:pkg")
-
+class ProjectClassTests(PackageCase):
     def test_members_and_signatures_omit_values_and_do_not_cross_scopes(self):
         self.save("pkg/data.py", """class Cache(Base[str]):
     active = True

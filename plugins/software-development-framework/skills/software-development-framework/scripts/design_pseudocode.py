@@ -6,6 +6,7 @@ import keyword
 import re
 import tokenize
 
+from syntax_options import syntax_error
 from design_sql import check_inline_sql
 from design_tests import (
     GOTO, LABEL, TEST_PREFIX, flow_marker, normalize_test_line, statement_blocks, validate_test_cases,
@@ -182,14 +183,14 @@ def _index_jumps(tree):
     for node, function, scopes, protected in _scoped_statements(tree):
         if isinstance(node, ast.If) and (name := flow_marker(node.test, LABEL)) is not None:
             if function is None:
-                raise SyntaxError("label must be inside a function", ("", node.lineno, 1, ""))
+                raise syntax_error("label must be inside a function", node.lineno)
             key = function, name
             if key in labels:
-                raise SyntaxError(f"duplicate label {name}", ("", node.lineno, 1, ""))
+                raise syntax_error(f"duplicate label {name}", node.lineno)
             labels[key] = scopes, protected
         if isinstance(node, ast.Expr) and (name := flow_marker(node.value, GOTO)) is not None:
             if function is None:
-                raise SyntaxError("goto must be inside a function", ("", node.lineno, 1, ""))
+                raise syntax_error("goto must be inside a function", node.lineno)
             jumps.append((function, name, scopes, protected, node.lineno))
     return labels, jumps
 
@@ -200,12 +201,12 @@ def validate_jumps(tree):
     for function, name, scopes, protected, line in jumps:
         target = labels.get((function, name))
         if target is None:
-            raise SyntaxError(f"unknown label {name}", ("", line, 1, ""))
+            raise syntax_error(f"unknown label {name}", line)
         target_scopes, target_protected = target
         if protected != target_protected:
-            raise SyntaxError("goto crosses a transaction or parallel block boundary", ("", line, 1, ""))
+            raise syntax_error("goto crosses a transaction or parallel block boundary", line)
         if scopes[:len(target_scopes)] != target_scopes:
-            raise SyntaxError("goto enters a different block", ("", line, 1, ""))
+            raise syntax_error("goto enters a different block", line)
 
 
 def validate_semaphore_operations(tree):
@@ -230,7 +231,7 @@ def validate_pseudocode(text):
     for line_number, line in enumerate(text.splitlines(), 1):
         prefix = line[:len(line) - len(line.lstrip())]
         if prefix.strip(" "):
-            raise SyntaxError("use spaces for indentation", ("", line_number, 1, ""))
+            raise syntax_error("use spaces for indentation", line_number)
         try:
             body = line.strip()
             normalized.append(prefix + normalize_line(body) if body else "")

@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from review_io import digest, emit_verdict
+from review_io import digest, emit_verdict, run_cli
 
 
 def main():
@@ -34,5 +34,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

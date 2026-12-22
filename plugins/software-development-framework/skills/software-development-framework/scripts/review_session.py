@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from review_io import has_text_fields, nonempty, reject_experience
+from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, reject_experience
 
 
 AGENTS = Path(__file__).resolve().parents[1] / "agents"
@@ -142,3 +142,14 @@ def validated_verdict(result):
                 or not nonempty(entry["message"])):
             raise ValueError("invalid reviewer diagnostic")
     return verdict
+
+
+def run_design_review(file, receipt, review):
+    """Bind both design reviewers to the exact input, including failed reviews."""
+    try:
+        raw = read_source(file)
+        receipt["sha256"] = digest(raw)
+        review(raw, receipt)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        receipt["diagnostics"] = [{"line": 0, "message": str(error)}]
+    return emit_verdict(receipt)

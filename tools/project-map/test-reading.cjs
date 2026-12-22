@@ -1,15 +1,13 @@
 /* One high-degree module and many similarly named classes. No network or source execution. */
-const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
-const {execFileSync}=require("node:child_process");
-const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const fs=require("node:fs"),path=require("node:path");
+const {runBrowser,tempRoot,python,cli}=require("./browser-check.cjs");
 const {pathToFileURL}=require("node:url");
-const cli=path.resolve(__dirname,"../../plugins/software-development-framework/skills/project-map/scripts/project_map.py");
-const root=fs.mkdtempSync(path.join(os.tmpdir(),"project-reading-"));
+const root=tempRoot("project-reading-");
 const count=1200;
 
 function run(...args){
-  return execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,...args],
+  return python([cli,"--project",root,...args],
     {maxBuffer:64*1024*1024});
 }
 
@@ -258,7 +256,7 @@ def hook():
   fs.writeFileSync(path.join(folder,"test_app.py"),"from app import perform\n"+
     Array.from({length:7},(_,i)=>"def test_save_"+i+"(): perform()\n").join(""));
   const out=path.join(root,"trace.html");
-  execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",folder,"export","--output",out]);
+  python([cli,"--project",folder,"export","--output",out]);
   assert.ok(!fs.readFileSync(out,"utf8").includes("private-default"));
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   page.setDefaultTimeout(5000);
@@ -298,17 +296,9 @@ def hook():
   await page.close();
 }
 
-(async()=>{
-  let browser;
-  try{
-    const url=fixture();
-    browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
-      args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
-    await exercise(browser,url);
-    await exerciseImpact(browser);
-    console.log("Large project navigation, focused reading, source paging, mobile, fallback and API/test impact paths passed.");
-  }finally{
-    if(browser)await browser.close();
-    fs.rmSync(root,{recursive:true,force:true});
-  }
-})().catch(e=>{console.error(e);process.exitCode=1});
+runBrowser({root},async browser=>{
+  const url=fixture();
+  await exercise(browser,url);
+  await exerciseImpact(browser);
+  console.log("Large project navigation, focused reading, source paging, mobile, fallback and API/test impact paths passed.");
+});

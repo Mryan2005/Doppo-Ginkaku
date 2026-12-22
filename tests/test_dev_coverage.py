@@ -11,13 +11,25 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPTS = (
-    Path(__file__).resolve().parents[1]
-    / "plugins/software-development-framework/skills/software-development-framework/scripts"
-)
+if __package__:
+    from .project_cli import digest, run_script, script_path
+else:
+    from project_cli import digest, run_script, script_path
+
+
+def new_intake(directory, env, entries):
+    intake = ("design_intake.py", "--project", directory)
+    task = json.loads(run_script(*intake, "new", env=env, check=True).stdout)["task"]
+    run_script(*intake, "update", task, "0", env=env, input=json.dumps(entries).encode(), check=True)
+    return task
 
 
 class DevCoverageTests(unittest.TestCase):
+    def review_error(self, packet, *args, code=2, env=None):
+        result = run_script("review_dev_change.py", *args, "-", input=json.dumps(packet).encode(), env=env)
+        self.assertEqual(result.returncode, code, result.stderr)
+        return json.loads(result.stdout)
+
     def run_acceptance(self, cases, mapping, *requirement_ids, exit_code=0, intake_entries=None, design=None):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
@@ -30,13 +42,7 @@ class DevCoverageTests(unittest.TestCase):
                 design_path.write_text(json.dumps(design), encoding="utf-8")
                 scope += ["--design", str(design_path)]
             if intake_entries:
-                intake = [sys.executable, "-B", str(SCRIPTS / "design_intake.py"), "--project", directory]
-                initial = subprocess.check_output(intake + ["new"], env=env)
-                task = json.loads(initial)["task"]
-                subprocess.run(
-                    intake + ["update", task, "0"], env=env, input=json.dumps(intake_entries).encode(),
-                    capture_output=True, check=True,
-                )
+                task = new_intake(directory, env, intake_entries)
                 scope += ["--task", task]
             report = f"<testsuite>{cases}</testsuite>" if cases is not None else ""
             runner = (
@@ -45,11 +51,8 @@ class DevCoverageTests(unittest.TestCase):
                 "sys.exit(int(sys.argv[3]))"
             )
             command = [sys.executable, "-c", runner, "{junit}", report, str(exit_code)]
-            result = subprocess.run(
-                [sys.executable, "-B", str(SCRIPTS / "verify_dev_coverage.py"),
-                 "--project", directory, "--map", str(path), *scope, "--", *command],
-                env=env, capture_output=True,
-            )
+            result = run_script("verify_dev_coverage.py", "--project", directory, "--map", path,
+                                *scope, "--", *command, env=env)
             self.assertTrue(result.stdout, result.stderr.decode(errors="replace"))
             return result.returncode, json.loads(result.stdout)
 
@@ -175,12 +178,7 @@ class DevCoverageTests(unittest.TestCase):
                            "requirements":{"R1":{"status":"passed","tests":{"case":"failed"}},
                                            "R2":{"status":"passed","tests":{"case2":"passed"}}}},
         }
-        process = subprocess.run(
-            [sys.executable, "-B", str(SCRIPTS / "review_dev_change.py"), "-"],
-            input=json.dumps(packet).encode(), capture_output=True,
-        )
-        self.assertEqual(process.returncode, 1)
-        result = json.loads(process.stdout)
+        result = self.review_error(packet, code=1)
         self.assertFalse(result["reviews"])
         self.assertIn("some acceptance tests", result["diagnostics"][0])
         self.assertTrue(any("omits acceptance requirement IDs: R2" in item for item in result["diagnostics"]))
@@ -200,14 +198,14 @@ class DevCoverageTests(unittest.TestCase):
                 "designer": "design-agent", "design_sha256": hashlib.sha256(b"Limit to four").hexdigest(),
                 "packet_sha256": design_sha, "reviewed_packet": design_raw.decode(),
             }), encoding="utf-8")
-            handoff_sha = hashlib.sha256(handoff.read_bytes()).hexdigest()
+            handoff_sha = digest(handoff)
             packet = {
                 "diff": "+const limit = 4;",
                 "requirements": [{**requirement, "text": "Limit to five"}],
                 "evidence": [{"source": "runner", "text": "test report"}],
                 "acceptance": {
                     "status": "passed", "test_exit_code": 0, "handoff_sha256": handoff_sha, "design_sha256": design_sha,
-                    "snapshot": {"app.js": hashlib.sha256(site.read_bytes()).hexdigest()},
+                    "snapshot": {"app.js": digest(site)},
                     "requirements": {"R1": {"status": "passed", "tests": {"case": "passed"},
                                              "cases": {"short": {"case": "passed"}}}},
                 },
@@ -215,12 +213,7 @@ class DevCoverageTests(unittest.TestCase):
             options = ("--handoff", str(handoff), "--handoff-sha256", handoff_sha, "--developer", "dev-agent")
 
             def review(*inputs):
-                result = subprocess.run(
-                    [sys.executable, "-B", str(SCRIPTS / "review_dev_change.py"), "--project", directory,
-                     *inputs, "-"], input=json.dumps(packet).encode(), capture_output=True,
-                )
-                self.assertEqual(result.returncode, 2)
-                receipt = json.loads(result.stdout)
+                receipt = self.review_error(packet, "--project", directory, *inputs)
                 self.assertFalse(receipt["reviews"])
                 return receipt["diagnostics"][0]
 
@@ -255,18 +248,18 @@ class DevCoverageTests(unittest.TestCase):
                                       "sha256": hashlib.sha256(original.encode()).hexdigest(),
                                       "checks": {"format": "python"}}},
             }), encoding="utf-8")
-            options = ("--handoff", str(handoff), "--handoff-sha256", hashlib.sha256(handoff.read_bytes()).hexdigest(),
+            options = ("--handoff", str(handoff), "--handoff-sha256", digest(handoff),
                        "--developer", "developer")
             mapping = project / "map.json"
             mapping.write_text(json.dumps({"R1": {"above_limit": ["above"]}}))
             report = "pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"above\"/></testsuite>')"
 
             def run(check):
-                process = subprocess.run([
-                    sys.executable, "-B", str(SCRIPTS / "verify_dev_coverage.py"), "--project", directory,
-                    "--map", str(mapping), "--requirement", "R1", "--snapshot", "app.py", *options,
+                process = run_script(
+                    "verify_dev_coverage.py", "--project", directory, "--map", mapping,
+                    "--requirement", "R1", "--snapshot", "app.py", *options,
                     "--", sys.executable, "-c", f"import pathlib,sys;{check};{report}", "{junit}",
-                ], capture_output=True)
+                )
                 return process.returncode, json.loads(process.stdout)
 
             status, receipt = run("pass")
@@ -284,36 +277,22 @@ class DevCoverageTests(unittest.TestCase):
             receipt["snapshot"]["test_app.py"] = hashlib.sha256(weakened.encode()).hexdigest()
             review = {"diff": "+cap", "requirements": [requirement], "acceptance": receipt,
                       "evidence": [{"source": "runner", "text": "above passed"}]}
-            judged = subprocess.run([
-                sys.executable, "-B", str(SCRIPTS / "review_dev_change.py"), "--project", directory, *options, "-",
-            ], input=json.dumps(review).encode(), capture_output=True)
-            self.assertEqual(judged.returncode, 2)
-            result = json.loads(judged.stdout)
+            result = self.review_error(review, "--project", directory, *options)
             self.assertIn("differs from the approved design: test_app.py", result["diagnostics"][0])
             self.assertEqual(result["reviews"], {})
 
     def test_delivery_review_matches_current_intake_requirement_text(self):
         with TemporaryDirectory() as directory:
             env = {**os.environ, "CODEX_HOME": directory}
-            intake = [sys.executable, "-B", str(SCRIPTS / "design_intake.py"), "--project", directory]
-            task = json.loads(subprocess.check_output(intake + ["new"], env=env))["task"]
             entry = {"source": "Keep the previous list", "text": "Preserve list on failure", "status": "confirmed"}
-            subprocess.run(
-                intake + ["update", task, "0"], input=json.dumps([entry]).encode(), env=env,
-                capture_output=True, check=True,
-            )
+            task = new_intake(directory, env, [entry])
             packet = {
                 "diff": "+change", "requirements": [{"id": "R001", **entry, "text": "Clear list on failure"}],
                 "evidence": [{"source": "manual", "text": "browser observation"}],
                 "acceptance": {"status": "passed", "task": task, "intake_revision": 1,
                                "requirements": {"R001": {"status": "passed", "evidence": "manual observation"}}},
             }
-            result = subprocess.run(
-                [sys.executable, "-B", str(SCRIPTS / "review_dev_change.py"), "--project", directory, "-"],
-                input=json.dumps(packet).encode(), env=env, capture_output=True,
-            )
-            self.assertEqual(result.returncode, 2)
-            receipt = json.loads(result.stdout)
+            receipt = self.review_error(packet, "--project", directory, env=env)
             self.assertFalse(receipt["reviews"])
             self.assertIn("review requirement differs from the current intake", receipt["diagnostics"][0])
 
@@ -328,11 +307,9 @@ class DevCoverageTests(unittest.TestCase):
                 "import pathlib,sys;"
                 "pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"green\"/></testsuite>')"
             )
-            checked = subprocess.run(
-                [sys.executable, "-B", str(SCRIPTS / "verify_dev_coverage.py"),
-                 "--project", directory, "--map", str(mapping), "--requirement", "R1",
-                 "--snapshot", "app.py", "--", sys.executable, "-c", write_report, "{junit}"],
-                check=True, capture_output=True,
+            checked = run_script(
+                "verify_dev_coverage.py", "--project", directory, "--map", mapping, "--requirement", "R1",
+                "--snapshot", "app.py", "--", sys.executable, "-c", write_report, "{junit}", check=True,
             )
             acceptance = json.loads(checked.stdout)
             source.write_text("VERSION = 2", encoding="utf-8")
@@ -342,17 +319,12 @@ class DevCoverageTests(unittest.TestCase):
                 "acceptance": acceptance,
                 "evidence": [{"source": "acceptance test", "text": "green ran before the change"}],
             }
-            judged = subprocess.run(
-                [sys.executable, "-B", str(SCRIPTS / "review_dev_change.py"), "--project", directory, "-"],
-                input=json.dumps(review).encode(), capture_output=True,
-            )
-            self.assertEqual(judged.returncode, 2)
-            receipt = json.loads(judged.stdout)
+            receipt = self.review_error(review, "--project", directory)
             self.assertIn("acceptance evidence is stale for: app.py", receipt["diagnostics"])
             self.assertEqual(receipt["reviews"], {})
 
     def test_two_passes_from_the_same_session_cannot_approve_delivery(self):
-        with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+        with script_path():
             import review_dev_change
         packet = {
             "diff": "", "requirements": [{"id": "R1", "source": "保留输入", "text": "保留输入"}],
@@ -374,7 +346,7 @@ class DevCoverageTests(unittest.TestCase):
         self.assertIn("different session IDs", receipt["diagnostics"][0])
 
     def test_git_review_uses_snapshot_changes_for_both_reviewers(self):
-        with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+        with script_path():
             import review_dev_change
         with TemporaryDirectory() as directory:
             repository = Path(directory)
@@ -398,7 +370,7 @@ class DevCoverageTests(unittest.TestCase):
             (project / "unrelated.py").write_text("unrelated_change\n", encoding="utf-8")
             (project / "new[edge].py").write_text("DEFAULT = 5", encoding="utf-8")
             snapshot = {
-                path: hashlib.sha256((project / path).read_bytes()).hexdigest()
+                path: digest(project / path)
                 for path in ("app.py", "new[edge].py", "shared.py")
             }
             packet = {
@@ -463,10 +435,8 @@ class DevCoverageTests(unittest.TestCase):
             def run():
                 old_path.write_text(json.dumps(before))
                 new_path.write_text(json.dumps(after))
-                result = subprocess.run(
-                    [sys.executable, "-B", str(SCRIPTS / "verify_dev_repair.py"), str(old_path), str(new_path),
-                     "--test-file", "spec.py", "--witness", "R1", "tests#button"], capture_output=True,
-                )
+                result = run_script("verify_dev_repair.py", old_path, new_path,
+                                    "--test-file", "spec.py", "--witness", "R1", "tests#button")
                 return result.returncode, json.loads(result.stdout)
 
             self.assertEqual(run()[0], 0)

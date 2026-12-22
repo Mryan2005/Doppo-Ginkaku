@@ -1,0 +1,11 @@
+target-version = "py310"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+# These standalone entry points set the plugin import path before importing its modules.
+[lint.per-file-ignores]
+"**/scripts/init_design.py" = ["E402"]
+"tests/test_framework_approvals.py" = ["E402"]
+"tests/test_project_map_android.py" = ["E402"]
+"tools/framework-approvals/app.py" = ["E402"]

@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from dev_snapshot import project_relative_file
-from review_io import nonempty, read_source, unique_keys
+from review_io import nonempty, read_json, read_source, unique_keys
 
 
 PROFILES = {
@@ -158,7 +158,7 @@ def execution_plans(args, sessions):
             raise ValueError("isolated review cannot access --usage")
         from token_usage import measured_range
         try:
-            usage = json.loads(args.usage.read_bytes(), object_pairs_hook=unique_keys)
+            usage = read_json(args.usage)
         except (OSError, ValueError) as error:
             raise ValueError("cannot read --usage as JSON with unique keys") from error
         measured = measured_range(usage, mode=args.mode, effort=effort, workload=args.workload,
@@ -192,8 +192,8 @@ def main():
     try:
         ids = None
         if args.sessions:
-            ids = json.loads(args.sessions.read_bytes(), object_pairs_hook=unique_keys)
-            verification = json.loads(args.verification.read_bytes(), object_pairs_hook=unique_keys) if args.verification else None
+            ids = read_json(args.sessions)
+            verification = read_json(args.verification) if args.verification else None
             if args.verification and not isinstance(verification, dict):
                 raise ValueError("expected independent verification report")
             result["distinct_sessions"] = check_sessions(args.mode, ids, verification)

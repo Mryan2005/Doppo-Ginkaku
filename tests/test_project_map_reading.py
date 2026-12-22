@@ -1,26 +1,22 @@
 """Project orientation, focused evidence and source-checked reading paths."""
 from copy import deepcopy
 import json
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
 import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from pm_graph import annotate, graph
 from pm_reading import read_project
 from project_map import render
 
 
-class ProjectReadingTests(unittest.TestCase):
+class ProjectReadingTests(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        (self.root / "job.py").write_text("""class Job:
+        super().setUp()
+        self.save("job.py", """class Job:
     def __init__(self):
         self.state = "secret-value"
     def finish(self):
@@ -32,12 +28,12 @@ def work():
 def retry():
     return Job().finish()
 """)
-        (self.root / "main.py").write_text("""import job
+        self.save("main.py", """import job
 @app.post("/jobs")
 def submit():
     return job.work()
 """)
-        (self.root / "schema.sql").write_text("CREATE TABLE jobs(id INTEGER PRIMARY KEY);")
+        self.save("schema.sql", "CREATE TABLE jobs(id INTEGER PRIMARY KEY);")
         self.data = graph(self.root)
         self.notes = dict(architecture=self.data["architecture"]["stamp"], business=[
             dict(room="任务", name="提交任务", summary="交给任务模块", steps=[
@@ -120,7 +116,7 @@ def submit():
                 annotate(deepcopy(self.data), dict(self.notes, guide=value))
 
     def test_old_guide_disabled_after_edit(self):
-        (self.root / "job.py").write_text("def other(): pass")
+        self.save("job.py", "def other(): pass")
         data = graph(self.root)
         annotate(data, self.notes)
         self.assertNotIn("guide", data)
@@ -128,18 +124,17 @@ def submit():
         self.assertFalse(any("guideSites" in n for n in data["nodes"]))
 
     def test_command_summary(self):
-        args = [sys.executable, "-B", str(SCRIPTS / "project_map.py"), "--project", str(self.root)]
-        report = json.loads(subprocess.check_output(args + ["check", "--summary"]))
+        report = self.read_json("check", "--summary")
         self.assertEqual(report["missingMembers"], 3)
         self.assertEqual(report["missingClasses"], 1)
         self.assertIsInstance(report["missing"], int)
         self.assertIsInstance(report["warnings"], int)
-        found = json.loads(subprocess.check_output(args + ["read", "--query", "Job", "--kind", "class"]))
+        found = self.read_json("read", "--query", "Job", "--kind", "class")
         self.assertEqual(found["items"][0]["id"], "job.py:1")
         for flags in [["--query", "X", "--id", "Y"], ["--id", "Y", "--kind", "class"], ["--limit", "51"]]:
-            result = subprocess.run(args + ["read", *flags], capture_output=True)
+            result = self.invoke("read", *flags)
             self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn(b"Traceback", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":

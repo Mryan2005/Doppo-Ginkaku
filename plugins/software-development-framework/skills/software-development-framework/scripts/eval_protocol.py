@@ -6,15 +6,11 @@ import re
 import shutil
 from tempfile import TemporaryDirectory
 
-from review_io import digest, nonempty, unique_keys
+from review_io import digest, nonempty, read_json as load
 from verify_dev_coverage import acceptance_results, run_tests, validate_mapping
 
 
 PLUGIN = Path(__file__).resolve().parents[3]
-
-
-def load(path):
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
 
 
 def signature(value):

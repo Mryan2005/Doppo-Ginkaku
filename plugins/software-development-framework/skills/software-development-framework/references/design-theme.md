@@ -26,9 +26,9 @@
 }
 ```
 
-- `name` 是 1 到 80 个可打印字符的名称。`default` 取 `light`、`dark` 或 `system`。`modes` 包含所选模式，跟随系统时须同时提供明暗两套。
-- 每套包含示例中的六个颜色角色，可扩展 `focus`、`danger` 等。各模式角色集合一致，颜色只用不透明的 `#RRGGBB`。`tokens` 可省略，保存跨模式共用的排版、间距、圆角、动效等单行文本。键名和颜色角色用 `[A-Za-z][A-Za-z0-9_.-]{0,63}`。禁止重名键、未知顶层字段、空白文本。值仅作数据，映射前按目标属性验证，禁止直接执行或拼接成任意样式、脚本。
-- 校验每个模式的 `text`、`muted` 分别对 `background`、`surface`，以及 `onAccent` 对 `accent`，按[普通文字对比度](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)要求未取整的比值至少为 4.5∶1。透明叠层、图片、额外颜色、其他文字组合及实际组件状态另行验证。
+复用示例结构，按项目扩展 `focus`、`danger` 等角色。`tokens` 可用于排版、间距、圆角和动效。按目标属性验证后再映射，禁止直接执行或拼接成任意样式、脚本。
+
+[主题校验器](../scripts/design_theme.py)检查配置和[普通文字对比度](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)。透明叠层、图片、额外颜色、其他文字组合及实际组件状态另行验证。
 
 ## 映射与交接
 

@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 import re
 
-from design_markdown import design_parts
+from design_markdown import PYTHON_FENCES, design_parts
 from pm_as_built import declaration, production
 from pm_native import DECLARATION, source as mask_native
 from pm_reading import catalog
@@ -121,7 +121,7 @@ def verified_excerpts(root, files, excerpts):
 
 
 def real_skeleton(part):
-    if part.info[0].lower() in {"py", "python", "python3"}:
+    if part.info[0].lower() in PYTHON_FENCES:
         return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                    for node in ast.parse(part.content).body)
     return any(line.strip() and line.strip() != "..." and not line.strip().startswith(("//", "#", "--", "/*"))

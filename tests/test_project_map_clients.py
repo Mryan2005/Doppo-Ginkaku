@@ -3,11 +3,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
 import sys
-import unittest
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from project_map import annotate, graph, render, report_data, Snapshot
 
@@ -64,11 +65,9 @@ def fixture(root):
     return graph(root)
 
 
-class ClientTests(unittest.TestCase):
+class ClientTests(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        super().setUp()
         self.data = fixture(self.root)
 
     def test_complete_request_and_response(self):
@@ -108,7 +107,7 @@ class ClientTests(unittest.TestCase):
             js.write_text(code, encoding="utf-8")
             self.assertFalse(any(r["source"] == "local:client.ts" for r in report_data(graph(self.root))["transfers"]))
         js.write_text(FILES[js.name], encoding="utf-8")
-        (self.root / "other.py").write_text(FILES["api.py"], encoding="utf-8")
+        self.save("other.py", FILES["api.py"])
         self.assertNotIn("local:client.ts", json.dumps(graph(self.root)))
 
     def test_missing_client_parser_keeps_backend(self):
@@ -118,10 +117,10 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(report_data(data)["transfers"]), 6)
 
     def test_javascript_local_object_and_hidden_values(self):
-        (self.root / "form.js").write_text("""function send() {
+        self.save("form.js", """function send() {
   const draft = {user_id, word_id, folder: 'private-value'};
   return fetch('/api/favorites', {method: 'post', body: JSON.stringify(draft)});
-}""", encoding="utf-8")
+}""")
         data = report_data(graph(self.root))
         self.assertNotIn("private-value", json.dumps(data))
         self.assertIn(("local:form.js", "send", 3),

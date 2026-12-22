@@ -1,18 +1,14 @@
 """Round trips through /init, the two /design review CLIs, and /wish intake."""
 import json
 import os
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 from uuid import UUID
 
+if __package__:
+    from .map_fixture import MAP, SCRIPTS, MapCase
+else:
+    from map_fixture import MAP, SCRIPTS, MapCase
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-SCRIPTS = SKILLS / "software-development-framework/scripts"
 TOOL = SCRIPTS / "init_design.py"
-MAP = SKILLS / "project-map/scripts/project_map.py"
 
 
 # Only the isolated Codex process is substituted. The real syntax and coverage checks still run.
@@ -63,22 +59,16 @@ func TestDoubled(t *testing.T) { if twice(3) != 6 { t.Fail() } } // doubled
 """
 
 
-class InitDesign(unittest.TestCase):
+class InitDesign(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.project = self.root / "project"
-        self.project.mkdir()
-        self.home = self.root / "home"
-        self.mode = self.root / "mode"
+        super().setUp(home="home")
+        self.mode = self.work / "mode"
         self.mode.write_text("pass")
-        self.env = dict(os.environ, CODEX_HOME=str(self.home), OPENAI_API_KEY="fixture",
-                        PATH=str(self.root) + os.pathsep + os.environ["PATH"])
-        fake = self.root / "codex"
+        self.env.update(OPENAI_API_KEY="fixture", PATH=str(self.work) + os.pathsep + os.environ["PATH"])
+        fake = self.work / "codex"
         fake.write_text(REVIEWER)
         fake.chmod(0o700)
-        self.source = self.project / "app.py"
+        self.source = self.root / "app.py"
         self.source.write_text("""raise RuntimeError('must not run')
 @app.post("/favorites")
 def add(word: str):
@@ -91,9 +81,7 @@ def listing():
 """)
 
     def run_cli(self, *args, tool=TOOL, data=None, error=False):
-        result = subprocess.run([sys.executable, "-B", tool, "--project", self.project, *args],
-                                text=True, input=json.dumps(data) if data else "", env=self.env,
-                                capture_output=True, cwd=self.root)
+        result = self.invoke(*args, tool=tool, input=json.dumps(data) if data else "", cwd=self.work)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(bool(result.returncode), error, result.stderr or result.stdout[:140])
         return result.stderr if error else result.stdout
@@ -105,9 +93,9 @@ def listing():
                      "test check_R001:", "```python", "def add(word: str)", "400"]:
             self.assertIn(word, content)
         self.assertNotIn("fixture-secret", content)
-        self.assertEqual(list(self.project.iterdir()), [self.source])
+        self.assertEqual(list(self.root.iterdir()), [self.source])
         self.assertFalse(self.home.exists())
-        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
 
     def test_wish_only_no_design_or_side_effects(self):
         text = self.run_cli("--check-wish")
@@ -115,12 +103,12 @@ def listing():
             self.assertIn(value, text)
         for value in ("建模与详细设计", "```python", "fixture-secret"):
             self.assertNotIn(value, text)
-        self.assertEqual(list(self.project.iterdir()), [self.source])
+        self.assertEqual(list(self.root.iterdir()), [self.source])
         self.assertFalse(self.home.exists())
-        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
 
     def test_check_old_wish_reports_stale_sources_and_unmapped_entries(self):
-        manual = self.project / "docs/design.md"
+        manual = self.root / "docs/design.md"
         manual.parent.mkdir()
         original = ("## 需求分析（/wish）\n- R001 · 读取收藏 · 来源 `app.py:90`\n"
                     "```text\n- R002 · 伪造 · 来源 `app.py:8`\n```\n")
@@ -147,7 +135,7 @@ def listing():
         self.assertFalse(self.home.exists())
 
     def test_named_manual_wish_checks_all_sources_and_ignores_examples(self):
-        manual = self.project / "docs/design/orders.md"
+        manual = self.root / "docs/design/orders.md"
         manual.parent.mkdir(parents=True)
         (manual.parent / "example.md").write_text("```md\n## 需求分析（/wish）\n```")
         original = ("## 需求分析（/wish）\n- R001 · 收藏失败时应有提示 · 来源 `app.py:3`"
@@ -166,8 +154,8 @@ def listing():
             bad = draft["design"].replace("调用方提交单词，希望确认是否被接受。空词应收到拒绝。", body)
             result = self.run_cli("--draft", "-", data=dict(draft, design=bad), error=True)
             self.assertIn("R001 缺少", result)
-        self.assertFalse((self.root / "syntax.json").exists())
-        self.assertFalse((self.project / "docs").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
+        self.assertFalse((self.root / "docs").exists())
 
     def reviewed_input(self):
         pin = json.loads(self.run_cli("context", "--stage", "design", "--no-save", tool=MAP))["project_context"]
@@ -218,11 +206,11 @@ def test_check_R002():
 
     def test_single_reviewed_document_and_reusable_intake(self):
         self.run_cli("--draft", "-", data=self.reviewed_input())
-        path, = (self.project / "docs/design").glob("*.md")
+        path, = (self.root / "docs/design").glob("*.md")
         task = str(UUID(path.name.split("-r1.md")[0]))
         checkpoint = json.loads(self.run_cli("show", task, tool=SCRIPTS / "design_intake.py"))
         self.assertEqual(checkpoint["revision"], 1)
-        logic = json.loads((self.root / "logic.json").read_bytes())
+        logic = json.loads((self.work / "logic.json").read_bytes())
         self.assertEqual(logic["requirements"], checkpoint["items"])
         self.assertIn("add", logic["evidence"][0]["text"])
         self.assertIn({"source": "app.py:4", "text": "if not word:"}, logic["evidence"])
@@ -230,8 +218,8 @@ def test_check_R002():
         self.assertEqual(logic["coverage"]["R002"], {"section": "D002", "tests": ["check_R002"]})
         self.assertLess(logic["design"].index("需求分析检查"), logic["design"].index("建模与详细设计"))
         self.assertEqual(path.read_text(), logic["design"])
-        self.assertEqual(path.read_text(), json.loads((self.root / "syntax.json").read_bytes())["content"])
-        self.assertFalse((self.project / ".github").exists())
+        self.assertEqual(path.read_text(), json.loads((self.work / "syntax.json").read_bytes())["content"])
+        self.assertFalse((self.root / ".github").exists())
         path.write_text(path.read_text() + "\n人工修订\n")
         self.assertIn("保留", self.run_cli())
         self.assertTrue(path.read_text().endswith("人工修订\n"))
@@ -240,14 +228,14 @@ def test_check_R002():
     def test_no_evidence_or_existing_manual_design_does_not_start_review(self):
         self.source.unlink()
         self.assertIn("缺少", self.run_cli())
-        self.assertFalse((self.project / "docs").exists())
+        self.assertFalse((self.root / "docs").exists())
         self.source.write_text("def main(): pass")
-        manual = self.project / "docs/design.md"
+        manual = self.root / "docs/design.md"
         manual.parent.mkdir()
         manual.write_text("已有人工设计")
         self.assertIn("保留", self.run_cli())
         self.assertEqual(manual.read_text(), "已有人工设计")
-        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
 
     def test_stop_on_review_failure_reused_thread_and_changed_source(self):
         draft = self.reviewed_input()
@@ -255,7 +243,7 @@ def test_check_R002():
             with self.subTest(mode=mode):
                 self.mode.write_text(mode)
                 self.run_cli("--draft", "-", data=draft, error=True)
-                self.assertFalse((self.project / "docs").exists())
+                self.assertFalse((self.root / "docs").exists())
                 self.assertFalse(self.home.exists())
 
     def test_scaffold_and_unsupported_evidence_cannot_be_published(self):
@@ -270,10 +258,10 @@ def test_check_R002():
                               ("```python", "```text")):
             with self.subTest(before=before):
                 self.run_cli("--draft", "-", data=dict(draft, design=draft["design"].replace(before, after)), error=True)
-        self.source.rename(self.project / "acceptance.py")
+        self.source.rename(self.root / "acceptance.py")
         self.assertIn("缺少", self.run_cli())
-        self.assertFalse((self.root / "syntax.json").exists())
-        self.assertFalse((self.project / "docs").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
+        self.assertFalse((self.root / "docs").exists())
 
     def test_native_entry_and_non_python_test_files(self):
         self.source.unlink()
@@ -285,7 +273,7 @@ def test_check_R002():
             ("x.test.ts", "function testTwice() {}", False),
         ):
             with self.subTest(name=name):
-                path = self.project / name
+                path = self.root / name
                 path.write_text(declaration)
                 pin = json.loads(self.run_cli("context", "--stage", "design", "--no-save", tool=MAP))["project_context"]
                 text = TWICE.replace("main.go:2", name + ":1").replace("```go", "```c")
@@ -295,15 +283,15 @@ def test_check_R002():
                 draft = dict(project_context=pin, design=text)
                 self.run_cli("--no-save", "--draft", "-", data=draft, error=not accepted)
                 path.unlink()
-        self.assertFalse((self.project / "docs").exists())
+        self.assertFalse((self.root / "docs").exists())
 
     def test_checkpoint_must_be_writable_before_publication(self):
         self.home.write_text("occupied")
         self.run_cli("--draft", "-", data=self.reviewed_input(), error=True)
-        self.assertFalse((self.project / "docs").exists())
+        self.assertFalse((self.root / "docs").exists())
 
     def test_keeps_existing_design_revision_without_init_marker(self):
-        path = self.project / "docs/design/55c97233-4985-4611-ad70-c6ea32d2d7ec-r4.md"
+        path = self.root / "docs/design/55c97233-4985-4611-ad70-c6ea32d2d7ec-r4.md"
         path.parent.mkdir(parents=True)
         path.write_text("人工修订")
         self.assertIn(path.name, self.run_cli())
@@ -314,19 +302,19 @@ def test_check_R002():
         self.run_cli("--output", extra, "--draft", "-", data=self.reviewed_input())
         self.assertIn(extra, self.run_cli("--output", extra))
         self.assertEqual(path.read_text(), "人工修订")
-        self.assertEqual(set(path.parent.iterdir()), {path, self.project / extra})
+        self.assertEqual(set(path.parent.iterdir()), {path, self.root / extra})
 
     def test_reject_outside_or_linked_destination(self):
         self.run_cli("--output", "docs/other.md", error=True)
         self.run_cli("--output", "docs/design/../../file.md", error=True)
-        (self.project / "docs").symlink_to(self.root, target_is_directory=True)
+        (self.root / "docs").symlink_to(self.work, target_is_directory=True)
         self.run_cli(error=True)
-        self.assertFalse((self.root / "design").exists())
-        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.work / "design").exists())
+        self.assertFalse((self.work / "syntax.json").exists())
 
     def test_codex_can_supply_real_behavior_for_an_unindexed_language(self):
         self.source.unlink()
-        source = self.project / "main.go"
+        source = self.root / "main.go"
         source.write_text('package main\nfunc twice(x int) int { return x + x }\n')
         pin = json.loads(self.run_cli("context", "--stage", "design", "--no-save", tool=MAP))["project_context"]
         text = TWICE
@@ -337,5 +325,5 @@ def test_check_R002():
             self.run_cli("--draft", "-", data=dict(draft, design=text.replace(before, after)), error=True)
         source.write_text("package main")
         self.run_cli("--draft", "-", data=draft, error=True)
-        self.assertFalse((self.project / "docs").exists())
-        self.assertFalse((self.root / "syntax.json").exists())
+        self.assertFalse((self.root / "docs").exists())
+        self.assertFalse((self.work / "syntax.json").exists())

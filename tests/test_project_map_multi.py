@@ -1,16 +1,16 @@
 """Multi-root map fixtures use no checkout, credentials or running services."""
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from urllib.request import urlopen
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from pm_multi import MultiSnapshot
 from pm_reading import read_project
@@ -72,18 +72,14 @@ def annotated(roots):
     return MultiSnapshot(roots, notes=notes).data
 
 
-class MultiMapTests(unittest.TestCase):
+class MultiMapTests(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.base = Path(tmp.name)
-        self.roots = fixture(self.base)
+        super().setUp(".")
+        self.roots = fixture(self.work)
         self.web, self.api, self.shared = self.roots
 
     def cli(self, *args, success=True):
-        targets = [arg for root in self.roots for arg in ("--project", str(root))]
-        result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "project_map.py"), *targets, *args],
-                                capture_output=True, text=True, env=dict(os.environ, CODEX_HOME=str(self.base / "state")))
+        result = self.invoke(*args, projects=self.roots)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result.stdout.strip() if success else result.stderr
 
@@ -98,12 +94,12 @@ class MultiMapTests(unittest.TestCase):
         self.assertTrue(any(i.get("target") == "p2:api:main.py:15:GET" for i in result["items"]))
         self.assertTrue(any(t["source"] == "p1:local:favorites.ts" and t["kind"] == "request"
                             for t in data["architecture"]["transfers"]))
-        self.assertFalse((self.base / "state").exists())
+        self.assertFalse((self.work / "state").exists())
         output = Path(self.cli("html", "--view", "2d"))
         self.assertNotEqual(output, default_output(self.web, direct=True))
         page = output.read_text(encoding="utf-8")
         self.assertIn('data-map-view="2d"', page)
-        self.assertNotIn(str(self.base), page)
+        self.assertNotIn(str(self.work), page)
         self.assertNotIn("private-query", page)
         self.assertIn("requires a single", self.cli("analyze", success=False))
         self.assertIn("single --github", self.cli("html", "--github", "org/r@" + "a"*40, success=False))
@@ -190,7 +186,7 @@ def health(): return 1
         data = MultiSnapshot(self.roots).data
         link = dict(source="p2:local:main", target="p3:local:dictionary_core",
                     file="词典服务/main.py", line=16, label="归一化查询词")
-        notes = self.base / "notes.json"
+        notes = self.work / "notes.json"
         payload = dict(architecture=data["architecture"]["stamp"], links=[link])
         notes.write_text(json.dumps(payload))
         snap = MultiSnapshot(self.roots, notes=notes)

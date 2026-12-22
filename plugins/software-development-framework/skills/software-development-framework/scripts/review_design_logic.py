@@ -4,14 +4,13 @@
 import argparse
 import json
 import re
-import subprocess
-import sys
+from functools import partial
 
 from design_intake import STATUSES
 from design_markdown import design_index, design_parts, validate_markdown
 from dev_snapshot import approved_test_snapshot
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source
-from review_session import AGENTS, run_reviewer
+from review_io import digest, has_text_fields, nonempty, run_cli
+from review_session import AGENTS, run_design_review, run_reviewer
 
 
 PROFILE = AGENTS / "logic-compliance-reviewer.toml"
@@ -110,13 +109,13 @@ def main():
     args = cli.parse_args()
     if args.require_behavior and not args.check_coverage:
         cli.error("--require-behavior applies to the combined static check with --check-coverage")
-    receipt = {
-        "require_tests": args.require_tests, "verdict": "blocked", "sha256": None,
-        "design_sha256": None, "review_thread": None, "diagnostics": [],
-    }
+    receipt = dict(require_tests=args.require_tests, verdict="blocked", sha256=None,
+                   design_sha256=None, review_thread=None, diagnostics=[])
+    return run_design_review(args.file, receipt, partial(review_logic, args))
+
+
+def review_logic(args, raw, receipt):
     try:
-        raw = read_source(args.file)
-        receipt["sha256"] = digest(raw)
         candidate = json.loads(raw.decode("utf-8-sig"))
         errors = validate_candidate(candidate, require_tests=args.require_tests, require_behavior=args.require_behavior)
         receipt["design_sha256"] = digest(candidate["design"].encode("utf-8"))
@@ -135,11 +134,7 @@ def main():
             "Expected a JSON review packet with design, requirements, coverage and evidence. "
             "For raw Markdown use check_design_syntax.py. " + error.msg
         )}]
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
-        receipt["diagnostics"] = [{"line": 0, "message": str(error)}]
-    return emit_verdict(receipt)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

@@ -6,14 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
-import sys
 
 from design_intake import read_checkpoint, task_directory
-from dev_handoff import add_handoff_options, check_handoff_options, load_handoff
+from dev_handoff import REVIEW_MODES, add_handoff_options, check_handoff_options, load_handoff
 from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
 from dev_hidden import check_suite, run_hidden
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, unique_keys
+from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
 from review_session import AGENTS, run_reviewer
 
 
@@ -247,7 +246,7 @@ def main():
     cli.add_argument("--project", type=Path, help="workspace for checking current acceptance file hashes and requirements")
     cli.add_argument("--base", help="review the actual Git diff of acceptance snapshot files against this task starting commit")
     add_handoff_options(cli)
-    cli.add_argument("--mode", type=str.lower, choices=("standard", "rigorous"),
+    cli.add_argument("--mode", type=str.lower, choices=REVIEW_MODES,
                      help="Standard needs one independent reviewer, Rigorous adds hidden tests and code review")
     cli.add_argument("--hidden-suite", type=Path, help="external manifest for a Rigorous review")
     cli.add_argument("--hidden-sha256", help="manifest fingerprint pinned by the coordinator")
@@ -283,5 +282,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

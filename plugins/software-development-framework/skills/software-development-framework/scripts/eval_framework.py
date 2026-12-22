@@ -5,13 +5,12 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 from xml.etree.ElementTree import ParseError
 
 from eval_benchmark import benchmark
 from eval_metrics import paired
 from eval_protocol import PLUGIN as PLUGIN, conditions, execute, load, prompt_bytes, signature, suite_spec, tree_hash
-from review_io import nonempty
+from review_io import nonempty, run_cli
 
 
 ARMS = ("baseline", "framework")
@@ -129,5 +128,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

@@ -1,33 +1,20 @@
 """Tests of source-backed class member usage, purpose, and revision handling."""
-from pathlib import Path
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import PackageCase
+else:
+    from map_fixture import PackageCase
 
 from pm_graph import annotate, graph
 from project_map import coverage, render
 
 
-class MemberTests(unittest.TestCase):
-    def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.save("pkg/__init__.py", "")
-
-    def save(self, file, source):
-        target = self.root / file
-        target.parent.mkdir(exist_ok=True)
-        target.write_text(source, encoding="utf-8")
-
+class MemberTests(PackageCase):
     def scan(self):
-        self.data = graph(self.root)
+        package = self.package()
         self.members = {m["id"]: m for n in self.data["nodes"] for c in n.get("classes", [])
                         for m in c["attributes"] + c["methods"]}
-        return next(n for n in self.data["nodes"] if n["id"] == "local:pkg")
+        return package
 
     def uses(self, key):
         return [(u["who"], u["kind"], u["line"]) for u in self.members[key]["uses"]]

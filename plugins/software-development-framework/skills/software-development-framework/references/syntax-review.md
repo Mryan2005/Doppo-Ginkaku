@@ -28,7 +28,7 @@ python3 "$SCRIPTS/verify_design_receipts.py" "$PACKET" "$LOGIC" "$SYNTAX" \
   --project "$PWD" --task "$TASK" --format markdown --require-behavior --require-tests - < "$DESIGN"
 ```
 
-- 概念稿按实际范围省略行为和验收参数。语法审查与回执核验须使用相同格式、方言和检查选项。单独片段可指定 `--format pseudocode`、`ui`、[`theme`](design-theme.md)、`uml`、`python`、`sql` 或 `sql-like`。SQL 按项目加 `--dialect <方言>`。
+- 概念稿按实际范围省略行为和验收参数。用 `check_design_syntax.py --help` 查看[支持的格式及选项](../scripts/syntax_options.py)。SQL 按项目加 `--dialect <方言>`。
 - `theme` 以设计中的实际配置参与审查。独立评审不接收历史方案、分数或本地状态。
 - 完整交付核对最新任务的全部条目。提前保存独立小节时加 `--scope section`，核对该节引用的条目。回执核对候审包、设计及待写入字节的[指纹](handoff.md#开发验收与评审)。
 - 只有核验退出码为 0 才能保存并回读。独立审查拒绝（退出码 1）时按诊断修稿，内容或依据改变后重审。缺解析器、未登录、超时或结果不可核验（退出码 2）时保留原版本，展示草稿、已做检查、阻塞原因、修复命令与[反馈入口](feedback.md)，继续不受影响的小节。

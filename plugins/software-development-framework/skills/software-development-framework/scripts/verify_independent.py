@@ -1,7 +1,6 @@
 """Run a verifier's own assertions and every affected test file against the current project."""
 
 from collections import Counter
-import json
 from pathlib import Path
 import sys
 from xml.etree.ElementTree import ParseError
@@ -10,7 +9,7 @@ from design_intake import read_checkpoint, task_directory
 from dev_snapshot import project_relative_file
 from project_context import check_project_context
 from review_dev_change import check_current_evidence
-from review_io import digest, has_text_fields, nonempty, unique_keys
+from review_io import digest, has_text_fields, nonempty, read_json
 from verify_dev_coverage import run_tests
 
 
@@ -18,10 +17,6 @@ def evidence_hashes(args):
     fields = ("packet", "requirements", "handoff", "design", "map", "junit", "review",
               "independent_map", "regression_plan")
     return {key: digest(path.read_bytes()) for key in fields if (path := getattr(args, key))}
-
-
-def read_json(path):
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
 
 
 def check_sessions(args, handoff, review):

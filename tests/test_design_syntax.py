@@ -24,8 +24,19 @@ class DesignSyntaxTests(unittest.TestCase):
             check=False,
         )
 
+    def assertValid(self, *args, **kwargs):
+        result = self.check(*args, **kwargs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def assertInvalidUi(self, cases):
+        for markup, message in cases:
+            with self.subTest(markup=markup):
+                result = self.check(markup, "ui")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+
     def test_mixed_grammar_and_goto(self):
-        result = self.check(
+        self.assertValid(
             "引入 Protocol、AbstractContextManager\n"
             "从 dataclasses 引入 dataclass\n"
             "from typing import Iterable as Items\n"
@@ -38,14 +49,12 @@ class DesignSyntaxTests(unittest.TestCase):
             "    label invalid:\n"
             "        抛出 InvalidRequest。"
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_prose_conditions(self):
-        result = self.check(
+        self.assertValid(
             "def decide():\n    如果请求有效：\n"
             "        返回 ok。\n    否则：\n        抛出 InvalidRequest。"
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_invalid_structure_reports_source_line(self):
         for snippet in (
@@ -105,11 +114,10 @@ class DesignSyntaxTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
 
     def test_source_check_does_not_execute_code(self):
-        result = self.check("raise RuntimeError('never execute this')", "python")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertValid("raise RuntimeError('never execute this')", "python")
 
     def test_semaphore_operations_support_pv_wait_signal_and_chinese(self):
-        result = self.check(
+        self.assertValid(
             "def protect(gates, key):\n"
             "    P(gates[key])\n"
             "    try:\n"
@@ -122,7 +130,6 @@ class DesignSyntaxTests(unittest.TestCase):
             "    释放信号量 gates[key]。\n"
             "    self.condition.wait(1.0)\n"
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_invalid_semaphore_operations_are_rejected(self):
         for statement in ("P()", "V(a, b)", "wait(sem=gate)", "signal(1)",
@@ -134,7 +141,7 @@ class DesignSyntaxTests(unittest.TestCase):
                 self.assertIn("one semaphore reference", result.stderr)
 
     def test_acceptance_cases_mix_chinese_and_python_statements(self):
-        result = self.check(
+        self.assertValid(
             "test accepts_positive_value:\n"
             "    准备：\n"
             "        value = 2\n"
@@ -150,7 +157,6 @@ class DesignSyntaxTests(unittest.TestCase):
             "        验证其他线程能进入临界区。\n",
             require_tests=True,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rejects_incomplete_or_misplaced_acceptance_phases(self):
         for pseudocode, message in (
@@ -175,7 +181,7 @@ class DesignSyntaxTests(unittest.TestCase):
         self.assertIn("-:9: duplicate test x", duplicate.stderr)
 
     def test_prose_can_contain_checked_expressions_and_simple_code(self):
-        result = self.check(
+        self.assertValid(
             "def reserve(stock, qty):\n"
             "    如果 `stock < qty` 嘅話：\n"
             "        就 `raise OutOfStock`。\n"
@@ -188,7 +194,6 @@ class DesignSyntaxTests(unittest.TestCase):
             "        验证 `error_type is OutOfStock`。\n",
             require_tests=True,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_malformed_inline_code_blocks_design_save(self):
         for line, error in (
@@ -206,11 +211,10 @@ class DesignSyntaxTests(unittest.TestCase):
                 self.assertIn(error, result.stderr)
 
     def test_backticks_in_python_strings_and_comments_are_preserved(self):
-        result = self.check("message = 'a literal ` without a pair'\n# use ` in docs\n")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertValid("message = 'a literal ` without a pair'\n# use ` in docs\n")
 
     def test_ui_mixes_layout_event_references_and_acceptance_cases(self):
-        result = self.check(
+        self.assertValid(
             '```ui\n<main data-stack="column" data-gap="8px" data-layout="relative">\n'
             '  <form data-on-submit="Orders.filter"><input id="query" type="search"></form>\n'
             '  <p data-layout="absolute" data-top="-1rem" data-right="0">Count</p>\n'
@@ -219,10 +223,9 @@ class DesignSyntaxTests(unittest.TestCase):
             '    then:\n        assert result == expected\n```\n',
             "markdown", require_tests=True,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_ui_rejects_layout_and_event_errors(self):
-        for markup, message in (
+        self.assertInvalidUi((
             ('<p data-layout="fixed"></p>', "flow, relative, or absolute"),
             ('<main><button data-layout="absolute"></button></main>', "positioned ancestor"),
             ('<p data-layout="relative" data-top="twelve"></p>', "must be a length"),
@@ -234,11 +237,7 @@ class DesignSyntaxTests(unittest.TestCase):
             ('<main><div id="dup"></div><p id="dup"></p></main>', "duplicate UI id"),
             ('<main><section></main>', "unexpected closing tag"),
             ('<section>Results', "unclosed UI tag"),
-        ):
-            with self.subTest(markup=markup):
-                result = self.check(markup, "ui")
-                self.assertEqual(result.returncode, 1)
-                self.assertIn(message, result.stderr)
+        ))
 
     def test_ui_diagnostics_point_to_the_markdown_line(self):
         result = self.check(
@@ -256,25 +255,23 @@ class DesignSyntaxTests(unittest.TestCase):
             '提交方式="post" 位于相对 x 为 -1rem，相对 y 为 8px 的地方>',
         ):
             with self.subTest(opening=opening):
-                result = self.check(
+                self.assertValid(
                     opening + '<标签 对应控件="q">编号</标签>'
                     '<输入框 标识="q" 名称="query" 类型="搜索">'
                     '<button 类型="提交">保存</button></表单>',
                     "ui",
                 )
-                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_ui_natural_absolute_position_and_quoted_text(self):
-        result = self.check(
+        self.assertValid(
             '<页面 布局="相对" title="<表单 位于相对x为坏值>">'
             '<!-- <未定义标签> 位于相对x为坏值 -->'
             '<文本 位于绝对x为50%,绝对y为0地方>状态</p></main>',
             "ui",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_ui_position_action_and_style_phrases(self):
-        result = self.check(
+        self.assertValid(
             '<区域 在相对 title="在[文字] [这里没有动作] [不是类]">'
             '<表单 在绝对 x为-1rem，y为0 '
             '提交时调用 Orders.save，传输到 /orders?sort=id&view=list，提交方式 post '
@@ -283,10 +280,9 @@ class DesignSyntaxTests(unittest.TestCase):
             '</表单></区域>',
             "ui",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_ui_phrases_share_the_html_validation_rules(self):
-        for markup, message in (
+        self.assertInvalidUi((
             ('<表单 在[相对] [提交时调用 save] [form]></表单>', "without brackets"),
             ('<表单 在相对 x为坏值，y为1px></表单>', "position must be"),
             ('<表单 在绝对></表单>', "positioned ancestor"),
@@ -294,14 +290,10 @@ class DesignSyntaxTests(unittest.TestCase):
             ('<表单 提交时调用></表单>', "needs one event reference"),
             ('<表单 传输到 /orders action="/other"></表单>', "duplicate attribute action"),
             ('<表单 class="c" 绑定样式 a b></表单>', "duplicate attribute class"),
-        ):
-            with self.subTest(markup=markup):
-                result = self.check(markup, "ui")
-                self.assertEqual(result.returncode, 1)
-                self.assertIn(message, result.stderr)
+        ))
 
     def test_ui_rejects_invalid_or_duplicate_chinese_attributes(self):
-        for markup, message in (
+        self.assertInvalidUi((
             ('<表单 关联的函数="save()"></表单>', "behavior reference"),
             ('<表单 传输到的位置 action="/orders"></表单>', "duplicate attribute action"),
             ('<form action=""></form>', "non-empty destination"),
@@ -311,11 +303,7 @@ class DesignSyntaxTests(unittest.TestCase):
             ('<文本 位于相对x为坏值，相对y为1px地方></文本>', "expected 位于"),
             ('<文本 位于绝对x为1px，绝对y为1px地方></文本>', "positioned ancestor"),
             ('<表单 传输到的位值="/orders"></表单>', "unsupported UI attribute"),
-        ):
-            with self.subTest(markup=markup):
-                result = self.check(markup, "ui")
-                self.assertEqual(result.returncode, 1)
-                self.assertIn(message, result.stderr)
+        ))
 
     def test_embedded_sql_uses_the_sql_gate(self):
         valid = self.check("執行 `SQL[postgres] SELECT id FROM orders`。")
@@ -325,7 +313,7 @@ class DesignSyntaxTests(unittest.TestCase):
         self.assertIn("invalid inline code", invalid.stderr)
 
     def test_sql_and_sql_like_support_crud_tables_and_cascades(self):
-        result = self.check(
+        self.assertValid(
             "```sql postgres\n"
             "CREATE TABLE orders (id INTEGER PRIMARY KEY);\n"
             "CREATE TABLE line_items (id INTEGER, order_id INTEGER REFERENCES orders(id) "
@@ -340,7 +328,6 @@ class DesignSyntaxTests(unittest.TestCase):
             "删除 line_items 条件 id = 1\n```\n",
             "markdown",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_inline_database_statements_are_checked(self):
         result = self.check(
@@ -381,8 +368,7 @@ class DesignSyntaxTests(unittest.TestCase):
                 "INSERT INTO orders VALUES (1);"
                 "INSERT INTO line_items VALUES (1);"
             )
-            result = self.check(sql, "sql")
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertValid(sql, "sql")
             self.assertEqual(database.execute("SELECT * FROM line_items").fetchall(), [(1,)])
             database.execute(sql)
             self.assertEqual(database.execute("SELECT * FROM line_items").fetchall(), [])

@@ -1,4 +1,4 @@
 interface:
   display_name: "初始化开发流程"
-  short_description: "检查项目约定和测试入口，为目标项目按需配置个人或团队合并审批"
-  default_prompt: "用 Doppo-Ginkaku 的 $init no-save 检查本项目还缺哪些开发约定，列出已有配置和缺项。"
+  short_description: "从源码还原需求分析、模型和详细设计，核对开发约定和测试入口"
+  default_prompt: "用 Doppo-Ginkaku 的 $init 初始化已有项目，保留人工文档，从代码反推需求分析、建模与详细设计，补齐缺失的设计稿，列出依据和待确认项。"

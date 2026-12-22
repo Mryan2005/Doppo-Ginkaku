@@ -131,8 +131,9 @@ class Snapshot:
         if (files, note_text) == self.fingerprint:
             return
         data = graph(self.root, files=files, allowed=self.allowed, cache=self.cache, index=index)
+        self.annotations = json.loads(note_text) if note_text else self.fixed
         if self.notes:
-            annotate(data, json.loads(note_text) if note_text else self.fixed)
+            annotate(data, self.annotations)
         self.data = data
         self.fingerprint = (files, note_text)
         self.revision += 1

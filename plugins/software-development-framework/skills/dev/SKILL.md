@@ -20,6 +20,14 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 - 等待答复期间继续独立的实现和测试。沉默和预选项不代表同意。全部受阻时保留进度，说明阻塞点。
 - 收到答复后沿用原需求和未变条件，调整已有代码与测试，直接续做，无需用户再发 `/dev`。新问题同样处理。风险或已批契约变化时补齐检查。按最新需求和全部答复进行独立验收，未决项不得报为完成。
 
+## 开发中检索知识库
+
+每次开工或续办，协调者核对项目、任务和权限后，在扩大源码阅读范围前按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)运行一次 `recall dev`。Quick 加 `--brief`。同一任务衔接设计或续办时，对当前上下文里仍有效的摘要传 `--seen 编号@修订`。先用 `knowledge` 摘要定位复用点和已知问题，结合 `case_prompts` 核对回归边界，只读相关源码验证。自然语言修改、敏捷开发和已交接的任务均适用。
+
+切换到新模块、遇到新报错、测试失败或性能瓶颈时，先复用有效结论。缺线索再按[增量检索](../software-development-framework/references/knowledge.md#开发中增量检索)查询新路径、符号或症状，已读项用 `--seen 编号@修订` 跳过。不要每次编辑、重试或运行测试都重新查询。复用须有当前代码依据，不减少必要的验证。
+
+`no-save` 或禁止读取项目历史时，入口只用 `recall dev --cases-only`，跳过后续知识查询。明确禁用全部训练与记忆、仅咨询或仅估算时跳过。独立开发、隐藏测试、审查、验收和评测角色不读写知识库。协调者只交给开发者当前源码和契约支持的事实与公开用例。
+
 ## 确定本次模式
 
 核对项目指令、仓库、分支、基线和已有改动。用 [project_map.py](../project-map/scripts/project_map.py) 定位入口与调用方，核实源码、复用点和测试，扫描失败则手查。按影响、风险和相关模块复杂度选开发模式，另按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)确定推理强度和[Agent 分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)。默认在内部完成选档与分工，用户问起时再解释。仅问预估时只读。
@@ -32,7 +40,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 ## 实施与核验
 
-按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。每次开发与续办时，协调者按[通用案例与项目经验](../software-development-framework/references/design-experience.md)用 `recall dev` 查复用与易错点，Quick 默认用 `recall dev --brief`，`no-save` 或禁止读取历史时用 `--cases-only`。需要依据时用 `knowledge` 里的编号核对结论。结合 `case_prompts` 核实当前实现和回归边界，只将本项目证据支持的公开用例交给开发者。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
+按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
 
 涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，从新旧入口验证状态一致。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
 

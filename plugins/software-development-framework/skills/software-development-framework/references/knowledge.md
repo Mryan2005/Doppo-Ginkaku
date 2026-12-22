@@ -18,10 +18,25 @@ JSON
 
 同一判断沿用短且稳定的模块与主题编号。用一两个业务标签，另按需加需求 ID、类、函数或接口名。选 1 至 6 个最小相关文件，路径相对项目根目录。成功回执含编号和修订，原样重试不新增。修正前先 `show`，按当前证据重验后用 `record 当前修订号` 更新。并发冲突先重读。无法保存时说明缺口，不能声称已记录。
 
+## 开发中增量检索
+
+已有摘要能回答问题时直接核实相关源码。需要新线索时，按当前问题选一种入口，同一轮不重复查。
+
+- 切换模块或发现新调用点时，用 `knowledge.py --project "$ROOT" search src/merge.py align_changes --seen merge.align@1` 定向查摘要。文件名用项目相对路径。只有摘要不足以支持决定时才用 `show` 读取一条详情。
+- 调试、补公开测试或优化时，已有的 `recall debug`、`recall test`、`recall performance` 同时查询知识库。只需要索引时加 `--brief`，不返回普通经验和训练题。以下为开发中首次遇到差异错位的示例。
+
+```sh
+python3 -B "$SCRIPTS/design_experience.py" --project "$ROOT" recall debug --brief --seen merge.align@1 <<'JSON'
+{"tags":["换行","定位"],"context":{"file":"src/merge.py","symbol":"align_changes"}}
+JSON
+```
+
+仅在同项目、同任务且摘要仍在当前上下文时传 `--seen`，多条可重复指定。只省略指定修订，新修订仍会返回。没有新增命中时不展开历史。文件或契约变化后丢弃受影响的旧摘要，重新核实。切换项目或丢失上下文后重新检索，不保存已读列表。知识库不可用时退回源码定位，不能用过期摘要替代核实。
+
 ## 按需查询
 
 - `design_experience.py --project "$ROOT" recall dev` 等阶段检索复用本次标签与上下文值。命中时 `knowledge` 最多含两条编号、修订和摘要。只在影响当前决策时按编号读详情。
-- `knowledge.py --project "$ROOT" search 换行 src/merge.py` 按标签、精确文件路径或编号查找，忽略大小写。相同查询与文件版本复用已有结果。检索按命中词数和写入顺序选取前 12 个候选，源码变化、丢失或停用的结论不自动推荐。没有结果时直接核实源码。
+- `knowledge.py --project "$ROOT" search 换行 src/merge.py` 按标签、精确文件路径或编号查找，忽略大小写。相同查询与文件版本复用已有结果。检索按命中词数和写入顺序选取前 12 个未读候选，源码变化、丢失或停用的结论不自动推荐。没有结果时直接核实源码。
 - `knowledge.py --project "$ROOT" show merge.align` 查看依据与状态。`stale` 只表示关联文件已变，先核实，禁止直接套用。`current` 只表示文件指纹仍一致，仍需核对需求和环境。用户要求停用或证实错误时用 `invalidate merge.align 当前修订号`。只有重新验证且明确需要恢复时才更新已停用项。
 
 索引保存在项目外的本地 SQLite 文件中，按项目真实根目录隔离。检索不扫描全文、不上传、不写回。禁止把知识库导出交给独立角色。

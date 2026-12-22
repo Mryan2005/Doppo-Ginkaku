@@ -256,6 +256,8 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 
 每次开发收尾时，协调者把有复用价值且已验证的结论逐条存入[项目知识库](plugins/software-development-framework/skills/software-development-framework/references/knowledge.md)。可直接问「上次处理换行错位用的是哪个函数？」。需求、设计和开发阶段默认按标签或路径检索，最多带回两条摘要，需要时再按编号取证。关联文件变化后自动停止推荐。知识库按项目保存在本机，`no-save` 不读写历史。
 
+开发中切换模块、排查新报错、补测试或优化性能时，协调者先复用已有结论，再按需查询新线索。可用 `--seen 编号@修订` 省略当前上下文已有的摘要。源码变化后重新核实。
+
 每条[项目经验](plugins/software-development-framework/skills/software-development-framework/references/design-experience.md)都要有来源、适用范围和实际结果。性能和 Token 还需同条件前后实测和质量核对。可用自然语言查看、更正、停用或删除记录。过期或已停用的记录不再参与推荐，旧记录补齐依据后才能使用。
 
 经验与主题偏好分别保存在本机 Codex 状态目录，独立克隆和工作树互不共享。重置主题会保留经验。`no-save` 不写入。独立评审、隐藏测试和对照评估不读写历史，分数不参与验收或审批。插件不训练模型。

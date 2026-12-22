@@ -118,19 +118,45 @@ def show(project, key):
     return dict(**item, revision=revision, status=status)
 
 
-def search(project, terms):
-    """Only read matching summaries and fingerprints, never full evidence on lookup."""
-    path = database(project)
-    if not path.exists():
-        return []
+def add_seen_argument(parser):
+    parser.add_argument("--seen", action="append", default=[], metavar="ID@REV",
+                        help="skip this exact conclusion revision already read in this context (repeatable)")
+
+
+def seen_versions(values):
+    versions = set()
+    for value in values:
+        key, sep, revision = value.rpartition("@")
+        if not sep or not key or not re.fullmatch(r"[1-9][0-9]{0,17}", revision):
+            raise ValueError("expected --seen ID@REV, for example merge.align@1")
+        versions.add((key.casefold(), int(revision)))
+    return versions
+
+
+def candidate_query(terms, known):
     keys = sorted({label(term, "term", 300, fold=True) for term in terms})
     if not 1 <= len(keys) <= 20:
         raise ValueError("expected 1..20 search terms")
     slots = ",".join("?" for _ in keys)
+    exclude = ""
+    if known:
+        pairs = ",".join("(?,?)" for _ in known)
+        exclude = f"AND (e.id,e.revision) NOT IN (VALUES {pairs})"
+        keys.extend(value for pair in known for value in pair)
     sql = f"""SELECT e.id,e.revision,e.summary,e.pins
               FROM terms t JOIN entries e ON e.id=t.id
-              WHERE t.term IN ({slots}) AND e.active=1
+              WHERE t.term IN ({slots}) AND e.active=1 {exclude}
               GROUP BY e.id ORDER BY count(*) DESC,e.rowid DESC LIMIT 12"""
+    return sql, keys
+
+
+def search(project, terms, *, seen=()):
+    """Only read matching summaries and fingerprints, never full evidence on lookup."""
+    known = seen_versions(seen)
+    path = database(project)
+    if not path.exists():
+        return []
+    sql, keys = candidate_query(terms, known)
     results, cache = [], {}
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if not initialized(db):
@@ -148,7 +174,9 @@ def main():
     parser.add_argument("--project", required=True, type=Path)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("record").add_argument("revision", type=int, nargs="?", default=0)
-    actions.add_parser("search").add_argument("terms", nargs="+")
+    lookup = actions.add_parser("search")
+    lookup.add_argument("terms", nargs="+")
+    add_seen_argument(lookup)
     actions.add_parser("show").add_argument("id")
     stop = actions.add_parser("invalidate")
     stop.add_argument("id")
@@ -163,7 +191,7 @@ def main():
         elif args.action == "show":
             result = show(args.project, args.id)
         else:
-            result = search(args.project, args.terms)
+            result = search(args.project, args.terms, seen=args.seen)
         print(json.dumps(result, ensure_ascii=False))
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(str(exc), file=sys.stderr)

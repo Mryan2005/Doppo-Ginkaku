@@ -114,6 +114,45 @@ class KnowledgeTests(unittest.TestCase):
             self.assertEqual(self.cli("record", data=data).returncode, 1)
         self.assertFalse(self.home.exists())
 
+    def test_incremental_lookup_across_development_stages(self):
+        self.read("record", data=self.note)
+        options = dict(script="design_experience.py", data={"tags": ["edit"], "context": {"file": "merge.py"}})
+        expected = self.read("search", "align")
+        for stage in ("dev", "debug", "test", "performance"):
+            with self.subTest(stage=stage):
+                full = self.read("recall", stage, **options)
+                compact = self.read("recall", stage, "--brief", **options)
+                self.assertEqual(full["knowledge"], expected)
+                self.assertEqual(compact["knowledge"], expected)
+                self.assertNotIn("observations", compact)
+                if stage != "dev":
+                    self.assertEqual(set(compact), {"knowledge"})
+                seen = self.read("recall", stage, "--brief", "--seen", "merge.align@1", **options)
+                self.assertNotIn("knowledge", seen)
+                self.assertLess(len(json.dumps(seen)), len(json.dumps(compact)))
+        self.assertNotIn("knowledge", self.read("recall", "theme", **options))
+        self.assertIn("isolated", self.cli("recall", "test", "--brief", isolated=True, **options).stderr)
+
+    def test_seen_filtered_before_candidate_budget(self):
+        self.read("record", data=self.note)
+        args = ["search", "align"]
+        for i in range(12):
+            self.read("record", data=dict(self.note, id=f"seen.{i}"))
+            args.extend(["--seen", f"seen.{i}@1"])
+        self.assertEqual([row["knowledge_id"] for row in self.read(*args)], ["merge.align"])
+
+    def test_seen_is_revision_specific_and_not_persisted(self):
+        self.read("record", data=self.note)
+        self.read("record", data=dict(self.note, id="merge.other"))
+        args = ("search", "align", "--seen", "MERGE.ALIGN@1", "--seen", "merge.other@1")
+        self.assertEqual(self.read(*args), [])
+        self.assertEqual(len(self.read("search", "align")), 2)
+        self.read("record", "1", data=dict(self.note, summary="新修订"))
+        self.assertEqual(self.read(*args), [dict(knowledge_id="merge.align", revision=2, summary="新修订")])
+        self.assertIn("ID@REV", self.cli("search", "align", "--seen", "merge.align").stderr)
+        (self.project / "merge.py").write_text("new content")
+        self.assertEqual(self.read(*args), [])
+
     def test_stage_recall_and_handoff_guard(self):
         self.read("record", data=self.note)
         query = {"tags": ["文本块"], "context": {"file": "merge.py"}}

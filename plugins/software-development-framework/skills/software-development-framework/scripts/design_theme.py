@@ -3,6 +3,7 @@
 import json
 import re
 
+from syntax_options import syntax_error
 
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,63}")
 COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -47,7 +48,7 @@ def validate_theme(text: str) -> dict:
 
     def fail(message, *path):
         line = text.count("\n", 0, offsets.get(path, 0)) + 1
-        raise SyntaxError(message, ("", line, 1, ""))
+        raise syntax_error(message, line)
 
     theme = _decode_theme(text, offsets, fail)
     modes = _validate_modes(theme, fail)

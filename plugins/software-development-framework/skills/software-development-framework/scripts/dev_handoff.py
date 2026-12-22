@@ -9,7 +9,8 @@ from design_receipts import verify_artifact_receipts
 from review_io import digest, reject_experience
 
 
-MODES = ("quick", "standard", "rigorous")
+REVIEW_MODES = ("standard", "rigorous")
+MODES = ("quick", *REVIEW_MODES)
 
 
 def add_handoff_options(cli):

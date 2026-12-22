@@ -1,30 +1,16 @@
 """Check upstream evidence across ordinary functions, methods, attributes and tests."""
-import json
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from pm_graph import annotate, graph
 from pm_reading import read_project
 from project_map import coverage, render
 
 
-class ImpactTests(unittest.TestCase):
-    def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-
-    def save(self, name, code):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(code, encoding="utf-8")
-
+class ImpactTests(MapCase):
     def test_plain_functions_distinguish_calls_and_references(self):
         self.save("app.py", """import jobs as queue
 from jobs import save as write
@@ -187,8 +173,7 @@ def good():
         new = graph(self.root)
         annotate(new, [note])
         self.assertIn(key, coverage(new)["missingFunctions"])
-        args = [sys.executable, "-B", str(SCRIPTS / "project_map.py"), "--project", str(self.root), "read"]
-        result = json.loads(subprocess.check_output(args + ["--impact", key]))
+        result = self.read_json("read", "--impact", key)
         self.assertEqual(result["total"], 0)
         for bad in [["--kind", "method"], ["--id", key], ["--query", "finish"]]:
-            self.assertNotEqual(subprocess.run(args+["--impact", key, *bad], capture_output=True).returncode, 0)
+            self.assertNotEqual(self.invoke("read", "--impact", key, *bad).returncode, 0)

@@ -1,37 +1,34 @@
 """End-to-end examples of coordinator planning, with synthetic host usage only."""
 import json
 import os
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
 import unittest
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-TEAM = SKILLS / "software-development-framework/scripts/engineering_team.py"
+if __package__:
+    from .project_cli import SKILLS, run_script, temp_root
+else:
+    from project_cli import SKILLS, run_script, temp_root
+
 MAP = SKILLS / "project-map/scripts/project_map.py"
 
 
 class TokenUsage(unittest.TestCase):
     def setUp(self):
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = temp_root(self)
         self.project = self.root / "project"
         self.project.mkdir()
         (self.project / "buttons.py").write_text("def caption(): return 'save'\n")
         self.history = self.root / "usage.json"
 
     def plan(self, records=None, *, isolated=False, invalid=False, query="caption"):
-        page = subprocess.check_output([sys.executable, "-B", MAP, "--project", self.project, "context",
-                                        "--stage", "dev", "--brief", "--no-save", "--query", query])
-        command = [sys.executable, "-B", TEAM, "--mode", "quick", "--context", "-"]
+        page = run_script(MAP, "--project", self.project, "context", "--stage", "dev",
+                          "--brief", "--no-save", "--query", query, check=True).stdout
+        command = ["engineering_team.py", "--mode", "quick", "--context", "-"]
         if records is not None:
             self.history.write_text(json.dumps(records))
             command += ["--project", self.project, "--model", "fixture", "--workload", "copy",
                         "--usage", self.history]
-        result = subprocess.run(command, input=page, capture_output=True,
-                                env=dict(os.environ, SDF_ISOLATED_REVIEW=str(int(isolated))))
+        result = run_script(*command, input=page,
+                            env=dict(os.environ, SDF_ISOLATED_REVIEW=str(int(isolated))))
         self.assertNotIn(b"private", result.stdout + result.stderr)
         if invalid:
             self.assertNotEqual(result.returncode, 0)

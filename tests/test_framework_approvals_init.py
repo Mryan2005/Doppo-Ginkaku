@@ -1,17 +1,17 @@
 """Exercise the packaged initializer in disposable consumer projects, without GitHub."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
-PLUGIN = ROOT / "plugins/software-development-framework"
-SCRIPTS = PLUGIN / "skills/software-development-framework/scripts"
+if __package__:
+    from .project_cli import PLUGIN, ROOT, SCRIPTS, run_script, temp_root
+else:
+    from project_cli import PLUGIN, ROOT, SCRIPTS, run_script, temp_root
+
 sys.path.insert(0, str(SCRIPTS))
 from approvals import POLICY, WORKFLOW
 from approvals.policy import policy
@@ -19,15 +19,12 @@ from approvals.policy import policy
 
 class ApprovalSetup(unittest.TestCase):
     def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name) / "consumer"
+        self.root = temp_root(self) / "consumer"
         self.root.mkdir()
 
     def init(self, *args, project=None, suite="", error=False):
-        result = subprocess.run([sys.executable, "-B", SCRIPTS / "init_approvals.py",
-                                 "--project", project or self.root, *args],
-                                input=suite, text=True, capture_output=True, cwd=self.root.parent)
+        result = run_script("init_approvals.py", "--project", project or self.root, *args,
+                            input=suite, text=True, cwd=self.root.parent)
         if error:
             self.assertNotEqual(result.returncode, 0)
             return result.stderr

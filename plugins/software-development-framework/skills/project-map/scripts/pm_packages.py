@@ -3,7 +3,6 @@ import ast
 from collections import defaultdict
 from email.parser import BytesHeaderParser
 import json
-import re
 from pathlib import Path
 import urllib.request
 

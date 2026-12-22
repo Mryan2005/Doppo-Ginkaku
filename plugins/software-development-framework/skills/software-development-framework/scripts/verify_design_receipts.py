@@ -6,9 +6,8 @@ import json
 from pathlib import Path
 import sys
 
-from design_intake import read_checkpoint, task_directory, validate_checkpoint
+from design_intake import current_checkpoint
 from design_receipts import verify_design_evidence
-from project_context import check_project_context
 from review_io import read_source
 from syntax_options import add_syntax_options, syntax_checks
 
@@ -41,10 +40,7 @@ def main():
         logic = json.loads(args.logic_receipt.read_bytes())
         syntax = json.loads(args.syntax_receipt.read_bytes())
         artifact_receipts = json.loads(args.artifact_receipts.read_bytes()) if args.artifact_receipts else None
-        check_project_context(args.project, packet)
-        if args.task is not None:
-            checkpoint = read_checkpoint(task_directory(args.project, args.task))
-            validate_checkpoint(packet, checkpoint, args.scope == "complete")
+        current_checkpoint(args.project, args.task, packet, complete=args.scope == "complete")
         source = read_source(args.file)
         verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, artifact=args.artifact,
                                artifact_receipts=artifact_receipts)

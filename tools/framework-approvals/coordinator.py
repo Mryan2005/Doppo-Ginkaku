@@ -201,7 +201,7 @@ def confirm_snapshot(api, pr, state, tests, save):
 
 
 def evaluate(api, pr, event, state, save):
-    base, head, number = pr["base"], pr["head"], pr["number"]
+    base, _head, number = pr["base"], pr["head"], pr["number"]
     if "error" in state:
         return
     checks, deadline, finished = collect_evidence(api, pr, state, save)

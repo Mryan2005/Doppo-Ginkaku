@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Maintain a local, revisioned requirements checklist for /wish and /design."""
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -9,9 +8,9 @@ import sys
 from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
-from project_context import read_context
-from project_state import project_directory
-from review_io import has_text_fields
+from project_context import check_project_context, read_context
+from project_state import project_directory, project_parser
+from review_io import has_text_fields, json_command, run_cli
 
 
 STATUSES = {"confirmed", "pending", "excluded", "deferred"}
@@ -27,6 +26,16 @@ def read_checkpoint(directory):
     if not revisions:
         raise ValueError("task not found for this project")
     return json.loads(revisions[-1].read_text(encoding="utf-8"))
+
+
+def current_checkpoint(project, task, packet, *, complete=True):
+    check_project_context(project, packet)
+    if task is not None:
+        if task and project is None:
+            raise ValueError("provide --project for the sealed handoff's intake task")
+        checkpoint = read_checkpoint(task_directory(project, task))
+        validate_checkpoint(packet, checkpoint, complete)
+        return checkpoint
 
 
 def validate_checkpoint(packet, checkpoint, complete):
@@ -92,9 +101,9 @@ def apply_changes(checkpoint, changes):
     return checkpoint
 
 
+@json_command()
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, required=True, help="project root")
+    parser = project_parser(__doc__, help="project root")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new")
     commands.add_parser("show").add_argument("task")
@@ -103,32 +112,25 @@ def main():
     update.add_argument("revision", type=int)
     update.add_argument("--context", type=Path, help="project-map context --stage wish, stored separately from user items")
     args = parser.parse_args()
-    try:
-        if args.command == "new":
-            task = str(uuid4())
-            directory = task_directory(args.project, task)
-            checkpoint = {"task": task, "revision": 0, "items": []}
+    if args.command == "new":
+        task = str(uuid4())
+        directory = task_directory(args.project, task)
+        checkpoint = {"task": task, "revision": 0, "items": []}
+        write_checkpoint(directory, checkpoint)
+    else:
+        directory = task_directory(args.project, args.task)
+        checkpoint = read_checkpoint(directory)
+        if args.command == "update":
+            if checkpoint["revision"] != args.revision:
+                raise ValueError("checkpoint changed; read the latest revision before updating")
+            changes = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
+            apply_changes(checkpoint, changes)
+            if args.context:
+                checkpoint["wish_context"] = read_context(args.project, args.context, "wish")
+            checkpoint["revision"] += 1
             write_checkpoint(directory, checkpoint)
-        else:
-            directory = task_directory(args.project, args.task)
-            checkpoint = read_checkpoint(directory)
-            if args.command == "update":
-                if checkpoint["revision"] != args.revision:
-                    raise ValueError("checkpoint changed; read the latest revision before updating")
-                changes = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
-                apply_changes(checkpoint, changes)
-                if args.context:
-                    checkpoint["wish_context"] = read_context(args.project, args.context, "wish")
-                checkpoint["revision"] += 1
-                write_checkpoint(directory, checkpoint)
-        print(json.dumps(checkpoint, ensure_ascii=False))
-    except (OSError, ValueError) as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    return 0
+    return checkpoint
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main, stderr=True)

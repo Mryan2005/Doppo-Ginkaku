@@ -4,13 +4,14 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
-import tempfile
-import unittest
 
 
-SKILL = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/train"
+if __package__:
+    from .project_cli import TrainingCliTests, temp_root
+else:
+    from project_cli import TrainingCliTests, temp_root
+
 REPO = "Mryan2005/Doppo-Ginkaku"
 AREA = "plugins/software-development-framework/skills/train/assets/community/"
 FIRST = {"stage": "wish", "title": "续写草稿", "tags": ["评论", "草稿"],
@@ -19,30 +20,21 @@ SECOND = {"stage": "design", "title": "恢复位置", "tags": ["阅读"],
           "prompt": "章节更新后如何恢复上次的阅读位置？", "exception": "原章节被删除了，要如何提示？"}
 
 
-class ContributionTests(unittest.TestCase):
+class ContributionTests(TrainingCliTests):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = temp_root(self)
         self.project = self.root / "empty-project"
         self.project.mkdir()
         self.home = self.root / "codex"
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.env = {**os.environ, "CODEX_HOME": str(self.home), "PATH": str(self.bin)}
-        self.skill = shutil.copytree(SKILL, self.root / "plugin/skills/train")
+        self.skill = shutil.copytree(self.skill, self.root / "plugin/skills/train")
         self.requests = self.root / "requests"
 
     def cli(self, script, *args, data=None, error=False):
-        p = subprocess.run([sys.executable, "-B", self.skill / "scripts" / script, *args],
-                           input=json.dumps(data), text=True, capture_output=True, env=self.env,
-                           cwd=self.project, timeout=10)
-        self.assertEqual(list(self.project.iterdir()), [])
-        self.assertEqual(p.returncode, 2 if error else 0, p.stderr)
-        if error:
-            self.assertEqual(p.stdout, "")
-            return
-        return json.loads(p.stdout)
+        return self.training_command(script, *args, input=json.dumps(data), env=self.env,
+                                     cwd=self.project, error=error)
 
     def create(self, row=FIRST, *args, **kwargs):
         return self.cli("cases.py", "create", *args, data=row, **kwargs)

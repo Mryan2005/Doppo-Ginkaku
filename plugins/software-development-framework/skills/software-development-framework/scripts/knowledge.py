@@ -1,16 +1,14 @@
 """Project-local, source-checked development conclusions. Never execute project code."""
-import argparse
 from contextlib import closing
 import json
-from pathlib import Path
 import re
 import sqlite3
 import sys
 
 from dev_snapshot import snapshot_paths
 from experience_records import label, labels
-from project_state import state_path, write_transaction
-from review_io import unique_keys
+from project_state import project_parser, state_path, write_transaction
+from review_io import json_command, unique_keys
 
 
 ID_PATTERN = re.compile(r"[\w][\w.-]{0,79}")
@@ -187,9 +185,9 @@ def search(project, terms, *, seen=()):
     return results
 
 
+@json_command(sqlite3.Error)
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", required=True, type=Path)
+    parser = project_parser(__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("record").add_argument("revision", type=int, nargs="?", default=0)
     lookup = actions.add_parser("search")
@@ -200,21 +198,14 @@ def main():
     stop.add_argument("id")
     stop.add_argument("revision", type=int)
     args = parser.parse_args()
-    try:
-        if args.action == "record":
-            data = json.load(sys.stdin, object_pairs_hook=unique_keys)
-            result = record(args.project, data, args.revision)
-        elif args.action == "invalidate":
-            result = invalidate(args.project, args.id, args.revision)
-        elif args.action == "show":
-            result = show(args.project, args.id)
-        else:
-            result = search(args.project, args.terms, seen=args.seen)
-        print(json.dumps(result, ensure_ascii=False))
-    except (ValueError, OSError, sqlite3.Error) as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    return 0
+    if args.action == "record":
+        data = json.load(sys.stdin, object_pairs_hook=unique_keys)
+        return record(args.project, data, args.revision)
+    if args.action == "invalidate":
+        return invalidate(args.project, args.id, args.revision)
+    if args.action == "show":
+        return show(args.project, args.id)
+    return search(args.project, args.terms, seen=args.seen)
 
 
 if __name__ == "__main__":

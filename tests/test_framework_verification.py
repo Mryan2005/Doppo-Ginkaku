@@ -1,15 +1,15 @@
 """Verify complete requests from original evidence; a narrow green test is insufficient."""
 import json
 import os
-from pathlib import Path
-import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-SCRIPTS = SKILLS / "software-development-framework/scripts"
+if __package__:
+    from .project_cli import SCRIPTS, SKILLS, run_script, temp_root
+else:
+    from project_cli import SCRIPTS, SKILLS, run_script, temp_root
+
 MAP = SKILLS / "project-map/scripts/project_map.py"
 
 RUN = """from pathlib import Path
@@ -28,9 +28,7 @@ sys.exit(int(report.find(".//failure") is not None))
 
 class Verification(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = temp_root(self)
         self.project = self.root / "app"
         self.project.mkdir()
         self.source = self.project / "orders.py"
@@ -49,8 +47,7 @@ class Verification(unittest.TestCase):
                      "evidence": [{"source": "check.py", "text": "count(2) == 2, count(7) == 4"}]}
 
     def call(self, tool, *args, code=0, changes=None):
-        command = [sys.executable, "-B", str(SCRIPTS / tool), "--project", str(self.project), *args]
-        run = subprocess.run(command, env=self.env, input=json.dumps(changes).encode(), capture_output=True)
+        run = run_script(tool, "--project", self.project, *args, env=self.env, input=json.dumps(changes).encode())
         self.assertEqual(run.returncode, code, (run.stderr, run.stdout))
         return json.loads(run.stdout)
 

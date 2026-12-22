@@ -1,46 +1,26 @@
 """Evidence and revision checks spanning wish, design, implementation and acceptance."""
-import hashlib
 import json
-import os
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-SCRIPTS = SKILLS / "software-development-framework/scripts"
-MAP = SKILLS / "project-map/scripts/project_map.py"
+if __package__:
+    from .map_fixture import MAP, MapCase
+    from .project_cli import digest, write_receipts
+else:
+    from map_fixture import MAP, MapCase
+    from project_cli import digest, write_receipts
 
 
-class ProjectWorkflow(unittest.TestCase):
+class ProjectWorkflow(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.project = self.root / "project"
-        self.project.mkdir()
-        self.env = {**os.environ, "CODEX_HOME": str(self.root / "state")}
+        super().setUp()
         self.save("orders.py", "def create(): return 1\n")
         self.save("api.py", 'from orders import create\n@app.post("/orders")\ndef submit(): return create()\n')
         self.save("test_api.py", "from api import submit\ndef test_order(): assert submit() == 1\n")
         self.save("ui/search.ts", "export const submit = 1;")
         self.save("config.toml", "key = 'do not print this'")
 
-    def save(self, path, text):
-        file = self.project / path
-        file.parent.mkdir(exist_ok=True, parents=True)
-        file.write_text(text)
-        return file
-
     def call(self, tool, *args, ok=True, changes=None):
-        result = subprocess.run([sys.executable, "-B", SCRIPTS / tool, "--project", self.project, *args],
-                                capture_output=True, input=json.dumps(changes).encode(), env=self.env)
-        if ok:
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return json.loads(result.stdout)
-        self.assertNotEqual(result.returncode, 0)
-        return result.stderr.decode()
+        text = self.output(*args, tool=tool, input=json.dumps(changes), ok=ok)
+        return json.loads(text) if ok else text
 
     def page(self, stage, *args, ok=True):
         return self.call(MAP, "context", "--stage", stage, "--file", "config.toml", *args, ok=ok)
@@ -64,8 +44,8 @@ class ProjectWorkflow(unittest.TestCase):
         self.assertEqual(dev["handlerId"], "function:api.py:3")
         self.assertEqual({x["kind"] for x in dev["impact"]["items"]}, {"api", "test"})
         self.assertEqual(self.page("verify", "--query", "search")["matchingFiles"], ["ui/search.ts"])
-        self.assertFalse((self.root / "state").exists())
-        self.assertFalse((self.project / "__pycache__").exists())
+        self.assertFalse((self.work / "state").exists())
+        self.assertFalse((self.root / "__pycache__").exists())
 
     def test_disambiguation_and_non_python_changes(self):
         self.save("other.py", "def create(): pass\n")
@@ -92,7 +72,7 @@ class ProjectWorkflow(unittest.TestCase):
             self.assertTrue(estimate["reasons"])
             self.assertEqual(page["project_context"], overview["project_context"])
         self.assertEqual(self.page("dev", "--query", "search.ts")["tokenEstimate"]["level"], "low")
-        self.assertFalse((self.root / "state").exists())
+        self.assertFalse((self.work / "state").exists())
         for name in ("one", "two"):
             self.save(name + ".py", "def create(): pass\n")
         first = self.page("dev", "--term", "create", "--limit", "1", "--index")
@@ -157,7 +137,7 @@ class ProjectWorkflow(unittest.TestCase):
             estimate = self.page("wish", option, task, "--brief")["tokenEstimate"]
             self.assertEqual(estimate["level"], "high")
             self.assertTrue(estimate["provisional"])
-        checklist = self.root / "checklist.json"
+        checklist = self.work / "checklist.json"
         args = ("wish", "--task", "create", "--requirements", checklist, "--limit", "1")
         rows = [dict(id=str(i), text="private" + str(i), status=status)
                 for i, status in enumerate(("confirmed", "excluded", "deferred"))]
@@ -189,7 +169,7 @@ class ProjectWorkflow(unittest.TestCase):
         self.assertTrue(missing["provisional"])
 
     def test_wish_checkpoint_preserves_original_words_separately(self):
-        page = self.root / "wish"
+        page = self.work / "wish"
         wish = self.page("wish")
         page.write_text(json.dumps(wish))
         task = self.call("design_intake.py", "new")["task"]
@@ -205,25 +185,14 @@ class ProjectWorkflow(unittest.TestCase):
     def test_pre_edit_handoff_detects_new_consumer_and_rejects_stale_seal(self):
         stage = self.page("design")
         packet = {"design": "Order contract", "project_context": stage["project_context"]}
-        design = self.root / "design"
-        design.write_text(packet["design"])
-        packet_file = self.root / "packet"
-        packet_file.write_text(json.dumps(packet))
-
-        def checksum(path):
-            return hashlib.sha256(path.read_bytes()).hexdigest()
-
-        syntax, logic = self.root / "syntax", self.root / "logic"
-        syntax.write_text(json.dumps(dict(verdict="pass", review_thread="syntax", sha256=checksum(design),
-                                          checks=dict(format="markdown", dialect=None, require_tests=True,
-                                                      require_behavior=True))))
-        logic.write_text(json.dumps(dict(verdict="pass", review_thread="logic", sha256=checksum(packet_file),
-                                         design_sha256=checksum(design), require_tests=True)))
+        design, packet_file = self.work / "design", self.work / "packet"
+        syntax, logic = self.work / "syntax", self.work / "logic"
+        write_receipts(design, packet_file, syntax, logic, packet, threads=("syntax", "logic"))
         seal = ("prepare_dev_handoff.py", "seal", design, packet_file, syntax, logic, "--designer", "design",
                 "--authorization-reference", "request", "--mode", "standard")
-        handoff = self.root / "handoff"
+        handoff = self.work / "handoff"
         handoff.write_text(json.dumps(self.call(*seal)))
-        verify = ("prepare_dev_handoff.py", "verify", handoff, "--expected", checksum(handoff), "--developer", "dev")
+        verify = ("prepare_dev_handoff.py", "verify", handoff, "--expected", digest(handoff), "--developer", "dev")
         self.assertEqual(self.call(*verify)["verdict"], "ready")
         self.save("retry.py", "from orders import create\ndef retry(): return create()\n")
         self.assertIn("context changed", self.call(*verify, ok=False))

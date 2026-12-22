@@ -5,7 +5,7 @@
 | `P(sem)` 或 `wait(sem)` | 等待信号量 sem | 原子地取得一个许可。没有可用许可时等待，取得后才进入临界区。 |
 | `V(sem)` 或 `signal(sem)` | 释放信号量 sem | 原子地归还一个许可，让一个等待者有机会取得许可。 |
 
-每个操作占一条语句，接收一个信号量引用，可以是名字、属性或下标。这里的 `wait/signal` 表示信号量操作。用条件变量或事件通知时，按项目接口写明谓词和唤醒条件。许可的等待顺序由目标实现决定，设计若依赖公平性需明确所选实现。[Python 信号量](https://docs.python.org/3/library/threading.html#semaphore-objects)
+这里的 `wait/signal` 表示信号量操作。用条件变量或事件通知时，按项目接口写明谓词和唤醒条件。许可的等待顺序由目标实现决定，设计若依赖公平性需明确所选实现。[Python 信号量](https://docs.python.org/3/library/threading.html#semaphore-objects)
 
 ## 用一个许可保护共享资源
 

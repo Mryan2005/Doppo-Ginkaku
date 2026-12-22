@@ -3,6 +3,8 @@
 import keyword
 import re
 
+from syntax_options import syntax_error as uml_error
+
 
 DECLARATION = re.compile(r"class\s+([^\s(]+)\((Actor|System|UseCase)\):")
 RELATION = re.compile(r"(参与|属于|包含|扩展)\s+(\S+)")
@@ -12,10 +14,6 @@ RELATIONS = {
     "包含": ("UseCase", "UseCase"),
     "扩展": ("UseCase", "UseCase"),
 }
-
-
-def uml_error(message, line):
-    return SyntaxError(message, ("", line, 1, ""))
 
 
 def _declare(statement, line, declarations):

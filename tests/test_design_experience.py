@@ -1,14 +1,12 @@
 from datetime import datetime, timezone
-import sys
 import unittest
-from unittest.mock import patch
 
 if __package__:
-    from .project_cli import ProjectCliTests, SCRIPTS
+    from .project_cli import ProjectCliTests, script_path
 else:
-    from project_cli import ProjectCliTests, SCRIPTS
+    from project_cli import ProjectCliTests, script_path
 
-with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+with script_path():
     from design_experience import check_record, neighbors, rank
 
 

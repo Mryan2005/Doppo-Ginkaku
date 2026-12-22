@@ -5,19 +5,18 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
-import sys
 from xml.etree.ElementTree import ParseError
 
 from design_intake import STATUSES, read_checkpoint, task_directory, validate_checkpoint
-from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from dev_handoff import MODES, add_handoff_options, check_handoff_options, handoff_task, load_handoff
 from dev_junit import read_results
 from dev_snapshot import tracked_change
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                review_participants, validate_changes)
-from review_io import digest, emit_verdict, has_text_fields, nonempty, unique_keys
+from review_io import digest, emit_verdict, has_text_fields, nonempty, read_json, run_cli, unique_keys
 from review_session import validated_verdict
 from verify_dev_coverage import prepare_acceptance, summarize_acceptance
-from verify_independent import evidence_hashes, read_json, run_independent
+from verify_independent import evidence_hashes, run_independent
 
 
 def fingerprint(value):
@@ -212,7 +211,7 @@ def audit(args, report):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, required=True)
-    cli.add_argument("--mode", type=str.lower, choices=("quick", "standard", "rigorous"), required=True)
+    cli.add_argument("--mode", type=str.lower, choices=MODES, required=True)
     cli.add_argument("--packet", type=Path, required=True, help="exact implementation review packet")
     cli.add_argument("--junit", type=Path, help="raw public report saved with --keep-junit")
     cli.add_argument("--map", type=Path, help="same acceptance selector mapping")
@@ -249,5 +248,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

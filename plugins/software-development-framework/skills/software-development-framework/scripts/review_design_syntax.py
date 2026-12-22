@@ -6,8 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from review_io import digest, emit_verdict, read_source
-from review_session import AGENTS, run_reviewer
+from review_io import run_cli
+from review_session import AGENTS, run_design_review, run_reviewer
 from syntax_options import add_syntax_options, parser_arguments, syntax_checks
 
 
@@ -40,16 +40,13 @@ def main():
     cli.add_argument("file", help="draft file or - for standard input")
     args = cli.parse_args()
     checks = syntax_checks(cli, args)
-    receipt = {"verdict": "blocked", "sha256": None, "review_thread": None, "diagnostics": [], "checks": checks}
-    try:
-        source = read_source(args.file)
-        receipt["sha256"] = digest(source)
-        receipt.update(review_syntax(source, checks))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
-        receipt["diagnostics"] = [{"line": 0, "message": str(error)}]
-    return emit_verdict(receipt)
+
+    def review(raw, receipt):
+        receipt.update(review_syntax(raw, receipt["checks"]))
+
+    receipt = dict(verdict="blocked", sha256=None, review_thread=None, diagnostics=[], checks=checks)
+    return run_design_review(args.file, receipt, review)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

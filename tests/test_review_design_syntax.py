@@ -5,17 +5,20 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 
-SCRIPTS = (Path(__file__).resolve().parents[1]
-           / "plugins/software-development-framework/skills/software-development-framework/scripts")
-with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+if __package__:
+    from .project_cli import script_path
+else:
+    from project_cli import script_path
+
+with script_path():
     import review_design_syntax as reviewer
     import review_session
+    import review_design_logic as logic
     from review_design_logic import PROFILE as LOGIC_PROFILE
     from review_dev_change import ROLES
 
@@ -119,6 +122,21 @@ class ReviewSyntaxTests(unittest.TestCase):
         self.assertEqual(receipt["verdict"], "fail")
         self.assertEqual(receipt["sha256"], hashlib.sha256(source).hexdigest())
         self.assertIn("expected ':'", receipt["parser_error"])
+
+    def test_blocked_logic_review_keeps_both_fingerprints(self):
+        design = "## D1 R1\n保留输入"
+        packet = dict(design=design, evidence=[], coverage={"R1": dict(section="D1", tests=[], verification="保留输入")},
+                      requirements=[dict(id="R1", source="用户", text="保留输入", status="confirmed")])
+        raw = json.dumps(packet).encode()
+        output = io.StringIO()
+        with (patch.object(reviewer.sys, "argv", ["review_design_logic.py", "-"]),
+              patch.object(reviewer.sys, "stdin", io.TextIOWrapper(io.BytesIO(raw))),
+              patch.object(logic, "run_reviewer", side_effect=ValueError("offline")), redirect_stdout(output)):
+            self.assertEqual(logic.main(), 2)
+        receipt = json.loads(output.getvalue())
+        self.assertEqual(receipt["verdict"], "blocked")
+        self.assertEqual(receipt["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(receipt["design_sha256"], hashlib.sha256(design.encode()).hexdigest())
 
     def test_unavailable_reviewer_keeps_save_blocked(self):
         output = io.StringIO()

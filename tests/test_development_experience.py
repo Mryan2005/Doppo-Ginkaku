@@ -11,11 +11,11 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .project_cli import ProjectCliTests, SCRIPTS
+    from .project_cli import ProjectCliTests, SCRIPTS, script_path
 else:
-    from project_cli import ProjectCliTests, SCRIPTS
+    from project_cli import ProjectCliTests, SCRIPTS, script_path
 
-with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+with script_path():
     from design_experience import MAX_RECORDS, STAGES, check_record, execute, rank
     from review_io import reject_experience
     from verify_dev_coverage import run_tests

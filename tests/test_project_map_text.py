@@ -1,34 +1,28 @@
 """Round trips through the CLI, with and without existing map knowledge."""
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
-import unittest
 
-MAP = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map"
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
+
 FILES = ("系统架构图.md", "模块职责.md", "接口契约.md")
 
 
-class TextMap(unittest.TestCase):
+class TextMap(MapCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.work = Path(tmp.name)
-        self.root = self.work / "词典 project"
-        self.root.mkdir()
-        self.home = self.work / "codex"
+        super().setUp("词典 project", "codex")
         self.out = self.work / "三份文档"
-        (self.root / "storage.py").write_text("""class History:
+        self.save("storage.py", """class History:
     def remove(self, key: int) -> None:
         self.last_removed = key
 
     def _internal(self):
         pass
 """)
-        (self.root / "main.py").write_text("""from storage import History
+        self.save("main.py", """from storage import History
 raise RuntimeError("the scanner must not import me")
 
 @app.delete("/history/{key}", status_code=204)
@@ -44,22 +38,16 @@ def create():
     request.headers.get('X-Locale')
     return {'created': True}, 201
 """)
-        (self.root / "README.md").write_text(
+        self.save("README.md",
             "本地词典\nDELETE /history/{key} → HTTP 200\nPOST /history HTTP 201\n"
             "POST /history 业务码 410，token=never-publish\n")
-        (self.root / "docs").mkdir()
-        self.design = self.root / "docs/设计.md"
-        self.design.write_text("保留历史\nDELETE /history/{key} HTTP 405")
+        self.design = self.save("docs/设计.md", "保留历史\nDELETE /history/{key} HTTP 405")
         self.project = json.loads(self.run_cli("scan"))
         self.stamp = self.project["architecture"]["stamp"]
 
     def run_cli(self, *args, notes=None, fail=False):
-        cmd = [sys.executable, "-B", MAP / "scripts/project_map.py", "--project", self.root]
-        if notes is not None:
-            cmd.extend(["--notes", "-"])
-        result = subprocess.run([*cmd, *args], cwd=self.work, text=True, encoding="utf-8",
-                                env=dict(os.environ, CODEX_HOME=str(self.home)),
-                                capture_output=True, input=json.dumps(notes))
+        flags = ("--notes", "-") if notes is not None else ()
+        result = self.invoke(*flags, *args, cwd=self.work, input=json.dumps(notes))
         self.assertNotIn("Traceback", result.stderr)
         if fail:
             self.assertNotEqual(result.returncode, 0)
@@ -127,7 +115,7 @@ def create():
         self.assertEqual(self.run_cli(*args), self.run_cli("text", "--no-save"))
         self.assertEqual(before, list(self.root.rglob("*")))
         self.assertFalse(self.home.exists())
-        (self.root / "storage.py").write_text("def changed(): pass\n")
+        self.save("storage.py", "def changed(): pass\n")
         self.assertIn("revision", self.run_cli(*args, fail=True))
         self.assertIn("source changed", self.run_cli("text", "--no-save",
                       notes={"architecture": self.stamp, "knowledge": [{}]}, fail=True))
@@ -154,7 +142,7 @@ def create():
         result = self.run_cli("text", "--no-save")
         self.assertNotIn("DELETE /history", result)
         self.assertIn("尚未识别", result)
-        (self.root / "receiver.py").write_text("""def WndProc(hwnd, uMsg, wp, lp):
+        self.save("receiver.py", """def WndProc(hwnd, uMsg, wp, lp):
     if uMsg == 0x4A:
         return receive()
 def load(term: str, flag='plaintext-secret') -> str:
@@ -178,7 +166,7 @@ def load(term: str, flag='plaintext-secret') -> str:
         self.assertFalse(self.out.exists())
 
     def test_relative_output_and_document_ambiguity(self):
-        (self.root / "docs/routes.md").write_text(
+        self.save("docs/routes.md",
             "POST /history 返回 HTTP 202。\nDELETE /history/{key} HTTP 201 或 HTTP 403\n"
             "GET /other 和 POST /history HTTP 401\n")
         actual = [Path(p) for p in self.run_cli("text", "--output", "docs/模型").splitlines()]

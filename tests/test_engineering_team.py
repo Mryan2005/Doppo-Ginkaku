@@ -15,10 +15,21 @@ except ModuleNotFoundError:
     import tomli as tomllib
 
 with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
-    from engineering_team import GROUPS, check_sessions, schedule
+    from dev_handoff import MODES, REVIEW_MODES
+    from engineering_team import GROUPS, PROFILES, check_sessions, schedule
 
 
 class TeamRouting(unittest.TestCase):
+    def test_mode_contracts_and_role_isolation(self):
+        self.assertEqual(tuple(GROUPS), MODES)
+        self.assertEqual(REVIEW_MODES, ("standard", "rigorous"))
+        self.assertEqual(GROUPS["quick"], [("development",), ("acceptance",)])
+        self.assertEqual(GROUPS["standard"], [("coordination", "requirements", "architecture", "design"),
+                                              ("development",), ("review",), ("acceptance",)])
+        self.assertCountEqual(GROUPS["rigorous"], [(role,) for role in PROFILES])
+        profiles = {p.stem for p in (SCRIPTS.parent / "agents").glob("*.toml")} - {"isolation"}
+        self.assertCountEqual(PROFILES.values(), profiles)
+
     def test_every_role_resolves_and_the_developer_cannot_accept(self):
         for mode in GROUPS:
             roles = schedule(mode)

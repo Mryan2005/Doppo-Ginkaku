@@ -9,6 +9,7 @@ from design_sql import validate_sql, validate_sql_like
 from design_theme import validate_theme
 from design_ui import validate_ui
 from design_uml import validate_uml
+from syntax_options import SQL_FORMATS, syntax_error
 
 
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+)$")
@@ -34,21 +35,21 @@ def markdown_parts(text):
         else:
             body.append(line)
     if opener:
-        raise SyntaxError("unclosed Markdown code fence", ("", opener[2], 1, ""))
+        raise syntax_error("unclosed Markdown code fence", opener[2])
+
+
+PYTHON_FENCES = {"python", "python3", "py"}
+VALIDATORS = {"ui": validate_ui, "uml": validate_uml, "theme": validate_theme}
 
 
 def validate_fragment(language, content, dialect=None, filename="<source>"):
-    if language in {"python", "python3", "py"}:
+    if language in PYTHON_FENCES:
         compile(content, filename, "exec", dont_inherit=True)
-    elif language in {"sql", "sql-like"}:
+    elif language in SQL_FORMATS:
         checker = validate_sql if language == "sql" else validate_sql_like
         checker(content, dialect)
-    elif language == "uml":
-        validate_uml(content)
-    elif language == "ui":
-        validate_ui(content)
-    elif language == "theme":
-        validate_theme(content)
+    elif language in VALIDATORS:
+        VALIDATORS[language](content)
     else:
         raise ValueError(f"unsupported fragment: {language}")
 
@@ -56,14 +57,14 @@ def validate_fragment(language, content, dialect=None, filename="<source>"):
 def validate_fence(info, content):
     """Return whether a non-pseudocode fence counts as a design block."""
     language = info[0].lower() if info else ""
-    if language in {"sql", "sql-like"} and len(info) > 2:
+    if language in SQL_FORMATS and len(info) > 2:
         raise SyntaxError("expected at most one SQL dialect in the code fence")
-    if language in {"ui", "uml", "theme", "sql", "sql-like", "python", "python3", "py"}:
+    if language in VALIDATORS or language in SQL_FORMATS or language in PYTHON_FENCES:
         dialect = info[1].lower() if len(info) == 2 else None
         validate_fragment(language, content, dialect)
-        return language not in {"python", "python3", "py"}
+        return language not in PYTHON_FENCES
     if language and get_close_matches(language, ["pseudocode"], cutoff=0.85):
-        raise SyntaxError("use the pseudocode fence label", ("", 0, 1, ""))
+        raise syntax_error("use the pseudocode fence label", 0)
     return False
 
 
@@ -84,7 +85,7 @@ def design_parts(text):
             try:
                 part.cases, part.behavior = validate_pseudocode(content)
             except SyntaxError as error:
-                raise SyntaxError(error.msg, ("", start + (error.lineno or 1), 1, "")) from error
+                raise syntax_error(error.msg, start + (error.lineno or 1)) from error
         yield part
 
 
@@ -107,7 +108,7 @@ def _validate_document_fence(part):
         return validate_fence(part.info, part.content)
     except SyntaxError as error:
         line = part.start + (1 if error.lineno is None else error.lineno)
-        raise SyntaxError(error.msg, ("", line, 1, "")) from error
+        raise syntax_error(error.msg, line) from error
 
 
 def validate_markdown(parts, *, require_tests=False, require_behavior=False):
@@ -121,7 +122,7 @@ def validate_markdown(parts, *, require_tests=False, require_behavior=False):
             has_behavior |= part.behavior
             for name, line in part.cases.items():
                 if name in cases:
-                    raise SyntaxError(f"duplicate test {name}", ("", part.start + line, 1, ""))
+                    raise syntax_error(f"duplicate test {name}", part.start + line)
                 cases.add(name)
             continue
         has_design |= _validate_document_fence(part)

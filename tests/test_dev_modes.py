@@ -2,14 +2,16 @@
 from contextlib import redirect_stdout
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/software-development-framework/scripts"
+if __package__:
+    from .project_cli import SCRIPTS, temp_root
+else:
+    from project_cli import SCRIPTS, temp_root
+
 sys.path.insert(0, str(SCRIPTS))
 
 import review_dev_change as review
@@ -39,9 +41,7 @@ def store_json(path, value):
 
 class DevelopmentModes(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = temp_root(self)
         self.project = root / "project"
         self.project.mkdir()
         self.source = self.project / "orders.py"

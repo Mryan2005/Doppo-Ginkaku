@@ -1,16 +1,16 @@
 """Exercise the quick-dev design boundary with local receipt fixtures, never a live reviewer."""
-import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-SCRIPTS = SKILLS / "software-development-framework/scripts"
+if __package__:
+    from .project_cli import SCRIPTS, SKILLS, digest, run_script, temp_root, write_receipts
+else:
+    from project_cli import SCRIPTS, SKILLS, digest, run_script, temp_root, write_receipts
+
 HANDOFF = SCRIPTS / "prepare_dev_handoff.py"
 DESIGN = """# 词典搜索
 ## search.retry R001
@@ -32,15 +32,9 @@ def retry(query: str):
 """
 
 
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 class QuickDevelopmentTests(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = temp_root(self)
         self.project = self.root / "词典 project"
         self.project.mkdir()
         self.code = self.project / "search.py"
@@ -58,9 +52,8 @@ class QuickDevelopmentTests(unittest.TestCase):
         self.receipts()
 
     def run_tool(self, script, *args, value=None, ok=True, incomplete=False):
-        p = subprocess.run([sys.executable, "-B", script, "--project", self.project, *args],
-                           env={**os.environ, "CODEX_HOME": str(self.root / "home")},
-                           capture_output=True, input=json.dumps(value).encode())
+        p = run_script(script, "--project", self.project, *args, input=json.dumps(value).encode(),
+                       env={**os.environ, "CODEX_HOME": str(self.root / "home")})
         if incomplete:
             self.assertEqual(p.returncode, 1, p.stderr)
             return json.loads(p.stdout)
@@ -79,13 +72,7 @@ class QuickDevelopmentTests(unittest.TestCase):
         return self.run_tool(SCRIPTS / "design_intake.py", "update", self.task, str(rev), value=[item])
 
     def receipts(self):
-        self.design.write_bytes(self.candidate["design"].encode())
-        self.packet.write_bytes(json.dumps(self.candidate).encode())
-        checks = dict(format="markdown", dialect=None, require_behavior=True, require_tests=True)
-        self.syntax.write_text(json.dumps(dict(verdict="pass", review_thread="syntax", checks=checks,
-                                               sha256=digest(self.design))))
-        self.logic.write_text(json.dumps(dict(verdict="pass", review_thread="logic", require_tests=True,
-                                              sha256=digest(self.packet), design_sha256=digest(self.design))))
+        write_receipts(self.design, self.packet, self.syntax, self.logic, self.candidate, threads=("syntax", "logic"))
 
     def seal(self, *args, ok=True, author="designer"):
         result = self.run_tool(HANDOFF, "--task", self.task, "seal", self.design, self.packet,

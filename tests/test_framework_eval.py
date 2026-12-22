@@ -1,14 +1,14 @@
 """Real behavior checks from external test files, under the same protocol as /eval."""
 import json
-from pathlib import Path
-import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-TOOL = ROOT / "plugins/software-development-framework/skills/software-development-framework/scripts/eval_framework.py"
+if __package__:
+    from .project_cli import run_script, temp_root
+else:
+    from project_cli import run_script, temp_root
+
 DRIVER = """from pathlib import Path
 import runpy, sys, xml.etree.ElementTree as XML
 sys.path.insert(0, '.')
@@ -31,10 +31,9 @@ sys.exit(int(bad))
 
 class EvaluationTests(unittest.TestCase):
     def setUp(self):
-        root = TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        self.suite = Path(root.name) / "suite"
-        self.run_dir = Path(root.name) / "run"
+        root = temp_root(self)
+        self.suite = root / "suite"
+        self.run_dir = root / "run"
         self.case = self.suite / "quota"
         (self.case / "starter").mkdir(parents=True)
         (self.case / "checks").mkdir()
@@ -49,8 +48,8 @@ class EvaluationTests(unittest.TestCase):
         self.command = [sys.executable, "-B", "-c", DRIVER, "{checks}", "{junit}"]
 
     def invoke(self, action, *flags, success=True):
-        result = subprocess.run([sys.executable, "-B", str(TOOL), action, "--suite", str(self.suite),
-                                 "--run", str(self.run_dir), *flags, "--", *self.command], capture_output=True)
+        result = run_script("eval_framework.py", action, "--suite", self.suite,
+                            "--run", self.run_dir, *flags, "--", *self.command)
         self.assertEqual(result.returncode, 0 if success else 2, (result.stdout, result.stderr))
         return json.loads(result.stdout)
 

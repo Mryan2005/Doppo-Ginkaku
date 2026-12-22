@@ -1,9 +1,36 @@
 """Byte-exact review inputs and the shared JSON verdict protocol."""
 
+from functools import wraps
 import hashlib
 import json
 from pathlib import Path
 import sys
+
+
+def run_cli(main, *, stderr=False):
+    sys.stdout.reconfigure(encoding="utf-8")
+    if stderr:
+        sys.stderr.reconfigure(encoding="utf-8")
+    sys.exit(main())
+
+
+def json_command(*errors):
+    """Emit exactly one JSON result or a diagnostic on stderr with exit code 1."""
+    def decorate(command):
+        @wraps(command)
+        def main():
+            try:
+                print(json.dumps(command(), ensure_ascii=False))
+            except (OSError, ValueError, *errors) as error:
+                print(str(error), file=sys.stderr)
+                return 1
+            return 0
+        return main
+    return decorate
+
+
+def read_json(path: Path):
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
 
 
 def read_source(file):

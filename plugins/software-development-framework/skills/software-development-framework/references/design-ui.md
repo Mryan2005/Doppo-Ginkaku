@@ -53,15 +53,7 @@
 </表单>
 ```
 
-| 写法 | 映射 |
-| --- | --- |
-| `页面`、`区域`、`容器`、`表单` | `main`、`section`、`div`、`form` |
-| `标签`、`输入框`、`按钮`、`文本`、`列表`、`列表项` | `label`、`input`、`button`、`p`、`ul`、`li` |
-| `标识`、`类名`、`名称`、`类型`、`对应控件` | `id`、`class`、`name`、`type`、`for` |
-| `关联的函数="filter_orders"` | 在表单上引用提交处理函数，在按钮上引用点击处理函数。 |
-| `传输到的位置="/orders"`、`提交方式="get"` | 分别对应表单的 `action` 和 `method`。 |
-| `布局="相对"`、`布局="绝对"`、`排列="横向"`、`排列="纵向"` | 分别对应 `relative`、`absolute`、`row`、`column`。`间距` 和 `顶部/右侧/底部/左侧` 对应相同的布局属性。 |
-| `位于相对x为1px，相对y为1px地方` | 等同于 `data-layout="relative" data-left="1px" data-top="1px"`。两处「相对」都可换成「绝对」，仍需有已定位的祖先容器。 |
+中文标签、属性和取值按[界面解析器](../scripts/design_ui.py)中的别名表映射。`关联的函数` 在表单上负责提交，在按钮上负责点击。位置短语也可用「绝对」，需有已定位的祖先容器。
 
 `关联的函数=""` 和 `传输到的位置=""` 在中文写法中可以作为草案占位。生成可运行原型前补齐实际行为，或保留提交操作为未启用状态。已填写的函数和目的地按同一套规则检查。JavaScript 负责按既有行为伪代码连接事件，处理函数决定使用原生表单提交还是自行处理。[HTML 表单提交属性](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-attributes)
 

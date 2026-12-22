@@ -2,6 +2,8 @@
 
 import re
 
+from syntax_options import syntax_error
+
 
 IDENTIFIER = r"[^\W\d]\w*"
 TABLE = rf"{IDENTIFIER}(?:\.{IDENTIFIER})*"
@@ -16,10 +18,6 @@ ACTIONS = {
 }
 ACTION = re.compile(r"(删除时|更新时)\s+(" + "|".join(ACTIONS) + r")(?:\s+|$)")
 INLINE_SQL = re.compile(r"^(SQL|类SQL)(?:\[([\w-]+)\])?\s+(.+)$")
-
-
-def syntax_error(message, line=1):
-    return SyntaxError(message, ("", line, 1, ""))
 
 
 def validate_sql(text, dialect=None, *, single=False):

@@ -5,6 +5,8 @@ import keyword
 import operator
 import re
 
+from syntax_options import syntax_error
+
 
 TEST_PREFIX = "_framework_case_"
 PHASE_PREFIX = "_framework_phase_"
@@ -23,10 +25,6 @@ LITERAL_COMPARISONS = {
 }
 BLOCK_EXITS = (ast.Return, ast.Raise, ast.Break, ast.Continue)
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-
-
-def syntax_error(message, line):
-    return SyntaxError(message, ("", line, 1, ""))
 
 
 def normalize_test_line(body, original):

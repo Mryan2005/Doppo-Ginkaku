@@ -4,30 +4,19 @@
 import argparse
 import json
 from pathlib import Path
-import sys
 
 from design_file import save_reviewed_design
-from design_intake import read_checkpoint, task_directory, validate_checkpoint
+from design_intake import current_checkpoint
 from design_receipts import verify_design_evidence
 from dev_handoff import MODES, handoff_task, load_handoff
 from dev_snapshot import approved_test_snapshot
 from project_context import check_project_context, source_context
-from review_io import digest, reject_experience
+from review_io import digest, json_command, reject_experience, run_cli
 from syntax_options import DETAIL_CHECKS
 
 
 def read_json(path):
     return json.loads(path.read_bytes().decode("utf-8-sig"))
-
-
-def current_checkpoint(project, task, packet):
-    check_project_context(project, packet)
-    if task:
-        if project is None:
-            raise ValueError("provide --project for the sealed handoff's intake task")
-        checkpoint = read_checkpoint(task_directory(project, task))
-        validate_checkpoint(packet, checkpoint, complete=True)
-        return checkpoint
 
 
 def seal(args):
@@ -42,7 +31,7 @@ def seal(args):
         raise ValueError("record the designer and the project's development authorization reference")
     if len({args.designer, syntax["review_thread"], logic["review_thread"]}) != 3:
         raise ValueError("design and its reviews need separate agent sessions")
-    checkpoint = current_checkpoint(args.project, args.task, packet)
+    checkpoint = current_checkpoint(args.project, args.task or None, packet)
     handoff = {
         "task": args.task,
         "designer": args.designer,
@@ -71,7 +60,7 @@ def verify(args):
     handoff, _, packet = load_handoff(args.handoff, args.expected, args.developer, project=args.project)
     approved_test_snapshot(packet)
     task = handoff_task(handoff, args.task)
-    checkpoint = current_checkpoint(args.project, task, packet)
+    checkpoint = current_checkpoint(args.project, task or None, packet)
     result = {"designer": handoff["designer"], "developer": args.developer, "mode": handoff.get("mode"),
               "design_sha256": handoff["design_sha256"], "verdict": "ready"}
     if "design_file" in handoff:
@@ -81,6 +70,7 @@ def verify(args):
     return result
 
 
+@json_command(KeyError, TypeError, AttributeError, SyntaxError)
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path)
@@ -107,15 +97,8 @@ def main():
         cli.error("--save-design requires --project, --task and --mode")
     if args.task and args.project is None:
         cli.error("--task requires --project")
-    try:
-        handoff = seal(args) if args.action == "seal" else verify(args)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, SyntaxError) as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    print(json.dumps(handoff, ensure_ascii=False))
-    return 0
+    return seal(args) if args.action == "seal" else verify(args)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

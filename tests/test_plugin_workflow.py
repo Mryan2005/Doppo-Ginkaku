@@ -2,14 +2,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "plugins/software-development-framework/skills/software-development-framework/scripts"
+if __package__:
+    from .project_cli import ROOT, digest, run_script, write_receipts
+else:
+    from project_cli import ROOT, digest, run_script, write_receipts
+
 BEHAVIOR = """## checkout.submit R001
 ```pseudocode
 def submit():
@@ -33,10 +35,12 @@ class 提交订单(UseCase):
 
 class WorkflowTests(unittest.TestCase):
     def run_script(self, name, *args, source=b"", env=None):
-        return subprocess.run(
-            [sys.executable, "-B", str(SCRIPTS / name), *args],
-            input=source, capture_output=True, env=env,
-        )
+        return run_script(name, *args, input=source, env=env)
+
+    def reviewed_design(self, folder, *, threads=("syntax-review", "logic-review"), **details):
+        design, packet, syntax, logic = (folder / name for name in ("design", "packet", "syntax", "logic"))
+        write_receipts(design, packet, syntax, logic, {"design": BEHAVIOR, **details}, threads=threads)
+        return design, packet, syntax, logic, folder / "handoff"
 
     def test_utf8_bom_and_marked_prose_under_ascii_locale(self):
         env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
@@ -192,7 +196,7 @@ class WorkflowTests(unittest.TestCase):
             receipt = {"verdict": "pass", "review_thread": "independent"}
             syntax.write_text(json.dumps({**receipt, "sha256": source_hash, "checks": CHECKS}), encoding="utf-8")
             logic.write_text(json.dumps({
-                **receipt, "sha256": hashlib.sha256(packet.read_bytes()).hexdigest(),
+                **receipt, "sha256": digest(packet),
                 "design_sha256": source_hash,
             }), encoding="utf-8")
 
@@ -237,7 +241,7 @@ class WorkflowTests(unittest.TestCase):
             def verify(candidate, scope):
                 packet.write_text(json.dumps({"design": BEHAVIOR, "requirements": candidate}))
                 logic.write_text(json.dumps({
-                    **receipt, "sha256": hashlib.sha256(packet.read_bytes()).hexdigest(),
+                    **receipt, "sha256": digest(packet),
                     "design_sha256": source_hash,
                 }))
                 return self.run_script(
@@ -259,25 +263,13 @@ class WorkflowTests(unittest.TestCase):
     def test_dev_handoff_binds_the_reviewed_design_and_different_sessions(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
-            design, packet, syntax, logic, handoff = (folder / name for name in
-                                                     ("design", "packet", "syntax", "logic", "handoff"))
-            design.write_text(BEHAVIOR, encoding="utf-8")
-            packet.write_text(json.dumps({"design": BEHAVIOR}), encoding="utf-8")
-            design_hash = hashlib.sha256(design.read_bytes()).hexdigest()
-            syntax.write_text(json.dumps({
-                "verdict": "pass", "sha256": design_hash, "review_thread": "syntax-review",
-                "checks": {**CHECKS, "require_tests": True, "require_behavior": True},
-            }))
-            logic.write_text(json.dumps({
-                "verdict": "pass", "sha256": hashlib.sha256(packet.read_bytes()).hexdigest(),
-                "design_sha256": design_hash, "review_thread": "logic-review", "require_tests": True,
-            }))
+            design, packet, syntax, logic, handoff = self.reviewed_design(folder)
             seal = ["seal", str(design), str(packet), str(syntax), str(logic),
                     "--designer", "design-author", "--authorization-reference", "user request"]
             result = self.run_script("prepare_dev_handoff.py", *seal)
             self.assertEqual(result.returncode, 0, result.stderr)
             handoff.write_bytes(result.stdout)
-            handoff_hash = hashlib.sha256(handoff.read_bytes()).hexdigest()
+            handoff_hash = digest(handoff)
 
             def verify(developer):
                 return self.run_script("prepare_dev_handoff.py", "verify", str(handoff),
@@ -296,36 +288,30 @@ class WorkflowTests(unittest.TestCase):
 
             private = {"design": BEHAVIOR, "experience": {"history": ["author opinion"]}}
             packet.write_text(json.dumps(private))
-            packet_hash = hashlib.sha256(packet.read_bytes()).hexdigest()
+            packet_hash = digest(packet)
             logic.write_text(json.dumps({**json.loads(logic.read_bytes()), "sha256": packet_hash}))
             self.assertIn(b"exclude project experience", self.run_script("prepare_dev_handoff.py", *seal).stderr)
             # Previously sealed packets must meet the same isolation contract on import.
             handoff.write_text(json.dumps({**json.loads(result.stdout), "reviewed_packet": packet.read_text(),
                                            "packet_sha256": packet_hash}))
-            handoff_hash = hashlib.sha256(handoff.read_bytes()).hexdigest()
+            handoff_hash = digest(handoff)
             self.assertIn(b"exclude project experience", verify("dev-author").stderr)
 
             packet.write_text(json.dumps({"design": BEHAVIOR}))
             logic.write_text(json.dumps({**json.loads(logic.read_bytes()),
-                                         "sha256": hashlib.sha256(packet.read_bytes()).hexdigest()}))
+                                         "sha256": digest(packet)}))
             design.write_text(BEHAVIOR + "\nchanged", encoding="utf-8")
             self.assertNotEqual(self.run_script("prepare_dev_handoff.py", *seal).returncode, 0)
 
     def test_external_skeletons_need_receipts_for_the_exact_reviewed_sources(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
-            design, packet, syntax, logic, bundle, saved = (folder / name for name in
-                                                            ("design", "packet", "syntax", "logic", "proof", "handoff"))
+            bundle = folder / "proof"
             python = "def submit():\n    raise NotImplementedError\n"
             native = "class Form {}\n"
-            design.write_text(BEHAVIOR, encoding="utf-8")
-            packet.write_text(json.dumps({"design": BEHAVIOR, "artifacts": {"form.py": python, "Form.java": native}}))
-            design_hash = hashlib.sha256(design.read_bytes()).hexdigest()
-            syntax.write_text(json.dumps({"verdict": "pass", "sha256": design_hash, "review_thread": "design-syntax",
-                                          "checks": {**CHECKS, "require_tests": True, "require_behavior": True}}))
-            logic.write_text(json.dumps({"verdict": "pass", "require_tests": True, "design_sha256": design_hash,
-                                         "sha256": hashlib.sha256(packet.read_bytes()).hexdigest(),
-                                         "review_thread": "logic-reviewer"}))
+            design, packet, syntax, logic, saved = self.reviewed_design(
+                folder, threads=("design-syntax", "logic-reviewer"), artifacts={"form.py": python, "Form.java": native},
+            )
             source = folder / "Form.java"
             source.write_text(native, encoding="utf-8")
             command = (sys.executable, "-c", "import pathlib,sys; assert pathlib.Path(sys.argv[1]).read_text()",
@@ -354,13 +340,13 @@ class WorkflowTests(unittest.TestCase):
                     if tool == "prepare_dev_handoff.py":
                         saved.write_bytes(valid.stdout)
             verified = self.run_script("prepare_dev_handoff.py", "verify", str(saved), "--expected",
-                                       hashlib.sha256(saved.read_bytes()).hexdigest(), "--developer", "developer")
+                                       digest(saved), "--developer", "developer")
             self.assertEqual(verified.returncode, 0, verified.stderr)
             handoff = json.loads(saved.read_bytes())
             handoff["artifact_receipts"]["Form.java"]["exit_code"] = 1
             saved.write_text(json.dumps(handoff))
             rejected = self.run_script("prepare_dev_handoff.py", "verify", str(saved), "--expected",
-                                       hashlib.sha256(saved.read_bytes()).hexdigest(), "--developer", "developer")
+                                       digest(saved), "--developer", "developer")
             self.assertIn(b"successful check", rejected.stderr)
 
     def test_native_syntax_receipt_rejects_a_changed_candidate(self):
@@ -387,22 +373,9 @@ class WorkflowTests(unittest.TestCase):
             )
             self.assertEqual(revision.returncode, 0, revision.stderr)
             requirement = json.loads(revision.stdout)["items"][0]
-            design, packet, syntax, logic, handoff = (folder / name for name in
-                                                     ("design", "packet", "syntax", "logic", "handoff"))
-            design.write_text(BEHAVIOR, encoding="utf-8")
-            packet.write_text(json.dumps({
-                "design": BEHAVIOR, "requirements": [requirement],
-                "coverage": {"R001": {"tests": ["approved-case"]}},
-            }), encoding="utf-8")
-            design_hash = hashlib.sha256(design.read_bytes()).hexdigest()
-            syntax.write_text(json.dumps({
-                "verdict": "pass", "sha256": design_hash, "review_thread": "syntax-review",
-                "checks": {**CHECKS, "require_tests": True, "require_behavior": True},
-            }))
-            logic.write_text(json.dumps({
-                "verdict": "pass", "sha256": hashlib.sha256(packet.read_bytes()).hexdigest(),
-                "design_sha256": design_hash, "review_thread": "logic-review", "require_tests": True,
-            }))
+            design, packet, syntax, logic, handoff = self.reviewed_design(
+                folder, requirements=[requirement], coverage={"R001": {"tests": ["approved-case"]}},
+            )
             sealed = self.run_script(
                 "prepare_dev_handoff.py", *project, "--task", task, "seal", str(design), str(packet),
                 str(syntax), str(logic), "--designer", "design-author", "--authorization-reference", "user request",

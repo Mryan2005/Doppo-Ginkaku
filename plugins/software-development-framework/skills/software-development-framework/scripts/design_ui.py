@@ -5,6 +5,7 @@ from html import escape
 from html.parser import HTMLParser
 import re
 
+from syntax_options import syntax_error
 
 VOID = {"br", "hr", "img", "input"}
 TAGS = VOID | {
@@ -154,7 +155,7 @@ class UiParser(HTMLParser):
         self.has_elements = False
 
     def error(self, message, line=None):
-        raise SyntaxError(message, ("", line or self.getpos()[0], 1, ""))
+        raise syntax_error(message, line or self.getpos()[0])
 
     def handle_starttag(self, tag, attrs):
         if tag not in TAGS:
@@ -265,7 +266,7 @@ def validate_ui(text):
             return match.group()
         if not name.isascii() and name not in TAG_ALIASES:
             line = text.count("\n", 0, match.start()) + 1
-            raise SyntaxError(f"unsupported UI tag <{name}>", ("", line, 1, ""))
+            raise syntax_error(f"unsupported UI tag <{name}>", line)
 
         parts = []
         for part in TAG_TAIL_PART.findall(match["tail"]):
@@ -276,7 +277,7 @@ def validate_ui(text):
                 parts.append(expand_ui_phrases(part))
             except SyntaxError as error:
                 line = text.count("\n", 0, match.start()) + 1
-                raise SyntaxError(error.msg, ("", line, 1, "")) from error
+                raise syntax_error(error.msg, line) from error
         return f"{match['prefix']}{TAG_ALIASES.get(name, name)}{''.join(parts)}>"
 
     parser = UiParser()

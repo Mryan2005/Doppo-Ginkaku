@@ -71,4 +71,4 @@ python3 plugins/software-development-framework/skills/software-development-frame
 python3 plugins/software-development-framework/skills/software-development-framework/scripts/check_design_syntax.py --format sql --dialect postgres migration.sql
 ```
 
-中文类 SQL 先转为 SQL，再用同一个方言解析。缺少解析器、无效语法、未知方言或解析器只能将语句当作不透明命令时，检查失败并阻止保存。评审级联时记录会连带删除或修改的表、受影响的范围及回滚验证。
+[SQL 检查器](../scripts/design_sql.py)按指定方言校验两种写法。评审级联时记录会连带删除或修改的表、受影响的范围及回滚验证。

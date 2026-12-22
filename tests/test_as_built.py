@@ -1,31 +1,18 @@
 """An as-built draft must only claim relationships supported by a single snapshot."""
 from copy import deepcopy
-from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
 import unittest
 
-SKILLS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills"
-CHECK = SKILLS / "software-development-framework/scripts/check_design_syntax.py"
-sys.path.insert(0, str(SKILLS / "project-map/scripts"))
+if __package__:
+    from .map_fixture import MapCase, run_script
+else:
+    from map_fixture import MapCase, run_script
 
 from pm_as_built import render
 from pm_graph import annotate
 from project_map import Snapshot
 
 
-class AsBuiltTests(unittest.TestCase):
-    def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
-    def save(self, name, text):
-        path = self.root / name
-        path.parent.mkdir(exist_ok=True, parents=True)
-        path.write_text(text, encoding="utf-8")
-
+class AsBuiltTests(MapCase):
     def snapshot(self):
         return Snapshot(self.root, set(), None)
 
@@ -43,9 +30,8 @@ class AsBuiltTests(unittest.TestCase):
         self.assertIn(snapshot.data["architecture"]["stamp"], draft)
         self.assertIn("未确认草稿", draft)
         self.assertIn("未运行", draft)
-        check = subprocess.run([sys.executable, "-B", CHECK, "--format", "markdown",
-                                "--require-behavior", "--require-tests", "-"],
-                               input=draft, capture_output=True, text=True)
+        check = run_script("check_design_syntax.py", "--format", "markdown", "--require-behavior",
+                           "--require-tests", "-", input=draft, text=True)
         self.assertEqual(check.returncode, 0, check.stderr)
         return draft
 

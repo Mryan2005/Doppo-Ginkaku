@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Recall project-local development outcomes and compare eligible alternatives."""
 
-import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -12,8 +11,8 @@ from experience_records import FIELDS, TRAINING, check_record, label, status
 from inference_training import hints, rank_topic
 from knowledge import add_seen_argument, search as search_knowledge
 from jitrl import MAX_RESULTS, neighbors, query, rank, similarity
-from project_state import read_state, replace_state, state_path
-from review_io import digest, unique_keys
+from project_state import project_parser, read_state, replace_state, state_path
+from review_io import digest, json_command, run_cli, unique_keys
 
 
 MAX_RECORDS = 128
@@ -182,9 +181,9 @@ def execute(args):
     return {"revision": revision, **result}
 
 
+@json_command(TypeError, sqlite3.Error)
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--project", type=Path, required=True)
+    cli = project_parser(__doc__)
     cli.add_argument("--scope", choices=tuple(FIELDS), help="required except for stage recall")
     commands = cli.add_subparsers(dest="command", required=True)
     lookup = commands.add_parser("recall", help="read tags and context for one stage")
@@ -210,15 +209,8 @@ def main():
         cli.error("--cases-only requires wish, design or dev")
     if args.command == "recall" and args.brief and args.stage not in KNOWLEDGE_STAGES:
         cli.error("--brief requires a stage with indexed knowledge")
-    try:
-        print(json.dumps(execute(args), ensure_ascii=False))
-    except (OSError, ValueError, TypeError, sqlite3.Error) as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    return 0
+    return execute(args)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main, stderr=True)

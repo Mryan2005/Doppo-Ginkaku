@@ -1,30 +1,18 @@
 """Only source-backed data transfers belong in the map."""
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import json
-import sys
-import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/software-development-framework/skills/project-map/scripts"
-sys.path.insert(0, str(SCRIPTS))
+if __package__:
+    from .map_fixture import MapCase
+else:
+    from map_fixture import MapCase
 
 from pm_graph import annotate, graph
 from pm_index import SourceIndex
 from pm_sources import inventory
 
 
-class TransferTests(unittest.TestCase):
-    def setUp(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
-    def save(self, file, text):
-        path = self.root / file
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
+class TransferTests(MapCase):
     def test_single_value_notes_require_evidence_and_distinguish_views_from_responses(self):
         self.save("app.py", """@app.delete('/images/{id}')
 def delete_image(image_key):

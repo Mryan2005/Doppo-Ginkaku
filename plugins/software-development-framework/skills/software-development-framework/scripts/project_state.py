@@ -1,5 +1,6 @@
 """Local, revision-checked documents for a project's preferences and development feedback."""
 
+import argparse
 from contextlib import closing, contextmanager
 import json
 import os
@@ -7,6 +8,12 @@ from pathlib import Path
 import sqlite3
 
 from review_io import digest
+
+
+def project_parser(description, *, help=None):
+    cli = argparse.ArgumentParser(description=description)
+    cli.add_argument("--project", type=Path, required=True, help=help)
+    return cli
 
 
 def project_directory(project, area):

@@ -2,20 +2,7 @@
 
 由协调者调用宿主可用的独立会话能力。先读当期任务、项目指令和授权。下表的角色文件是该角色的指令模板，脚本列出分组和校验身份，实际会话由宿主启动。不要把整段开发对话传给下一阶段。
 
-| 职责 | 输入与产出 |
-| --- | --- |
-| [需求](../agents/requirements.toml) | 用户原句、修订、例外与确认状态。维护清单，不写实现 |
-| [架构](../agents/architecture.toml) | 从当前项目定位入口、调用方、表、复用与回归风险。只读生产代码 |
-| [设计](../agents/design.toml) | 把确认范围转为设计、伪代码、骨架和公开验收。不得自审 |
-| [开发](../agents/implementation.toml) | 按有效契约最小化修改，运行公开测试，不能改变验收标准 |
-| [测试](../agents/dev-hidden-tester.toml) | 依据需求、接口和夹具独立构造反例。隐藏测试在开发前固定，与实现方隔离 |
-| [审查](../agents/dev-code-reviewer.toml) | 从差异和真实调用点检查逻辑、技术债和回归。[需求审查](../agents/dev-requirements-reviewer.toml)另核对原句 |
-| [验收](../agents/acceptance.toml) | 自主读取源码，确认断言能检出错误，运行当前程序及关联测试，报告实际行为 |
-| [协调](../agents/coordination.toml) | 安排交接，核对来源、会话和证据，不能替任何人签发通过 |
-
-- Quick 由开发者做定位、修改和针对性检查。独立验收者只复查相关差异和目标行为，可使用短会话，不必生成完整文档或启动设计评审。
-- Standard 的协调、需求、架构、简要设计可在同一会话完成。开发、需求审查和最终验收各自独立。已有详细设计继续遵守封存交接要求。
-- Rigorous 按[严格流程](rigorous.md)隔离所有职责。单独进行设计语法、逻辑、需求与源码审查。隐藏测试作者不向开发者披露题目或结果细节。
+按 [分工脚本](../scripts/engineering_team.py) 返回的 `groups` 打开各角色指令。每组可复用一个会话，组间保持隔离。Quick 做针对性检查，Standard 另做需求审查，Rigorous 按[严格流程](rigorous.md)组织独立审查和隐藏测试。已有详细设计继续遵守封存交接要求。
 
 ## 按预计用量安排 Agent
 
@@ -41,6 +28,4 @@ python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context "$CONTEXT"
 
 用户询问预估时默认只报告档位。仅协调者在有可核实的同类任务实测时加 `--usage "$USAGE" --project "$ROOT" --model "$MODEL" --workload "$WORKLOAD"`。脚本只读指定的脱敏 JSON 数组，不搜集本机聊天记录。每一项对应一次完整任务。
 
-- `source` 为 `usage`，`complete` 为 `true`。`project` 为项目根目录的规范绝对路径，`workload` 为同一任务类别及交付范围，`mode` 为小写开发模式。
-- 主会话与平铺的 `subagents` 数组中每项都要有唯一 `session`、可追溯且不重复的 `evidence`、实际 `model`、`budget`（实际推理强度）和独占 `tokens`。按[评测计数口径](eval.md)计入工具和返工，已复用会话合并计一次。缺测填 `null`，不补零或推测值。
-- 只比较同项目、同任务类别、同模式、同模型和推理强度的完整记录。至少两次才用 `measuredRange` 报历史最小值、最大值和样本数。范围待核实或无法验证来源时只报档位。区间不承诺本次用量，禁止写回实测记录。
+使用[用量校验器](../scripts/token_usage.py)筛选可比记录。按[计数口径](eval.md)覆盖全部子会话、工具和返工，缺测不补零。仅在返回 `measuredRange` 时展示区间及样本数。区间不承诺本次用量，禁止写回实测记录。

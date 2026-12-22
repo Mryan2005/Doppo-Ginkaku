@@ -5,9 +5,8 @@ import argparse
 import json
 from pathlib import Path
 import re
-import sys
 
-from review_io import digest
+from review_io import digest, run_cli
 
 
 def read_receipt(path):
@@ -71,5 +70,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    run_cli(main)

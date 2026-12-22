@@ -1,14 +1,12 @@
 /* Run with Playwright and Chrome. Only synthetic data and a loopback echo endpoint are used. */
-const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
-const {execFileSync}=require("node:child_process");
-const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const fs=require("node:fs"),path=require("node:path");
+const {runBrowser,tempRoot,python,cli}=require("./browser-check.cjs");
 const {pathToFileURL}=require("node:url");
 const http=require("node:http");
 const {once}=require("node:events");
 
-const root=fs.mkdtempSync(path.join(os.tmpdir(),"map-view-"));
-const cli=path.resolve(__dirname,"../../plugins/software-development-framework/skills/project-map/scripts/project_map.py");
+const root=tempRoot("map-view-");
 const requests=[];
 const server=http.createServer(async(req,res)=>{
   res.setHeader("Access-Control-Allow-Origin","*");
@@ -90,10 +88,10 @@ class Loader:
         book.pages.append("private-entry")
 `);
   }
-  const direct=execFileSync(process.env.PYTHON||"python3",["-B",cli,"html","--output","direct map.html"],
+  const direct=python([cli,"html","--output","direct map.html"],
     {cwd:root,encoding:"utf8"}).trim();
   assert.equal(direct,path.join(root,"direct map.html"));
-  const scan=JSON.parse(execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"scan"]));
+  const scan=JSON.parse(python([cli,"--project",root,"scan"]));
   const book=scan.nodes.find(n=>n.id==="local:book");
   const notes=path.join(root,"classes.json");
   const step=(line,title,extra={})=>({file:"api.py",line,title,text:title,...extra});
@@ -111,7 +109,7 @@ class Loader:
     members:{"book.py:7:get_page":"返回指定页的 <em>正文</em>。","book.py:6:pages":"保存全部页面。"}}]}));
   function page(name,...extra){
     const out=path.join(root,name+".html");
-    execFileSync(process.env.PYTHON||"python3",["-B",cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
+    python([cli,"--project",root,"--notes",notes,"export","--output",out,...extra]);
     return pathToFileURL(out).href;
   }
   return {direct:pathToFileURL(direct).href,plan:page("plan","--view","2d"),url:page("pinned","--github","example/demo@"+"a".repeat(40)),offline:page("offline")};
@@ -718,20 +716,12 @@ async function exercise(browser,{url,offline}){
   await context.close();
 }
 
-(async()=>{
-  let browser;
-  try{
-    const url=fixture();
-    await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-    browser=await chromium.launch({executablePath:process.env.CHROME||undefined,headless:true,
-      args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
-    await exerciseDirect(browser,url.direct);
-    await exercisePlan(browser,url);
-    await exerciseSearch(browser,url.url);
-    await exercise(browser,url);
-    console.log("Direct offline HTML, 2D plans, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API validation, echo, cancellation and retry, export privacy, mobile and WebGL fallback passed.");
-  }finally{
-    if(browser)await browser.close();
-    server.close();fs.rmSync(root,{recursive:true,force:true});
-  }
-})().catch(e=>{console.error(e);process.exitCode=1});
+runBrowser({root,server},async browser=>{
+  const url=fixture();
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  await exerciseDirect(browser,url.direct);
+  await exercisePlan(browser,url);
+  await exerciseSearch(browser,url.url);
+  await exercise(browser,url);
+  console.log("Direct offline HTML, 2D plans, project-wide search, 3D, room navigation, business flowcharts, class details, source locations, window and library interfaces, SQL clipboard, API validation, echo, cancellation and retry, export privacy, mobile and WebGL fallback passed.");
+});

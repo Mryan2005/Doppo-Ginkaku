@@ -1,8 +1,13 @@
 """Keep the parser CLI, independent syntax checks and save receipts in sync."""
 
-FORMATS = ("markdown", "pseudocode", "python", "sql", "sql-like", "ui", "uml", "theme")
+SQL_FORMATS = ("sql", "sql-like")
+FORMATS = ("markdown", "pseudocode", "python", *SQL_FORMATS, "ui", "uml", "theme")
 DETAIL_CHECKS = {"format": "markdown", "dialect": None, "require_tests": True, "require_behavior": True}
 NATIVE_CHECKS = {"format": "native", "dialect": None, "require_tests": False, "require_behavior": False}
+
+
+def syntax_error(message: str, line: int = 1) -> SyntaxError:
+    return SyntaxError(message, ("", line, 1, ""))
 
 
 def add_syntax_options(cli, *, allow_native=False):
@@ -13,7 +18,7 @@ def add_syntax_options(cli, *, allow_native=False):
 
 
 def syntax_checks(cli, args):
-    if args.dialect and args.format not in {"sql", "sql-like"}:
+    if args.dialect and args.format not in SQL_FORMATS:
         cli.error("--dialect applies to --format sql or sql-like")
     if args.format not in {"markdown", "pseudocode"}:
         if args.require_tests:

@@ -1,4 +1,4 @@
 interface:
   display_name: "软件开发助手"
-  short_description: "直接说目标，自动衔接需求、设计、开发、排查和验收"
-  default_prompt: "用 $software-development-framework 按我接下来的描述处理任务。可以边聊边设计。讨论中的调整先更新方案，明确要求实施时再开发并验证。"
+  short_description: "问进度、找代码、聊设计、改功能，直接说就行"
+  default_prompt: "用 $software-development-framework 处理我接下来的请求。沿用当前任务和限制，问题直接回答，讨论时先改方案，明确要求动手再开发并验证。"

@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: "Doppo-Ginkaku 的自然语言自动路由入口。支持直接 @ 插件边聊边设计，逐轮修订同一方案。用户直接描述软件目标、故障、疑问、修改、验收或交付，补充上一轮、说继续或要求跨阶段处理时，按意图衔接本插件的技能。也支持命令、用法咨询和预估任务 Token 消耗。"
+description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码、问进度、接着做、排错、改功能和边聊边设计。用户直接描述软件目标、故障、疑问、修改、验收或交付，补充上一轮、说继续或要求跨阶段处理时，按意图衔接本插件的技能。也支持命令、用法咨询和预估任务 Token 消耗。"
 ---
 
 # Software Development Framework
@@ -18,9 +18,11 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。支持直接 @ �
 
 进入项目任务时核对根目录、项目指令、分支及已有改动，同一快照复用已核实的证据。案例创建、上传、浏览及插件反馈直接交专属技能。按[任务 Token 预估](references/project-context.md#任务-token-预估)在内部选择 Less Token 或 More Token 并[安排 Agent](references/engineering-team.md#按预计用量安排-agent)。仅问预估时只读，咨询用法、示例和训练题跳过。默认简述实际进展、结果、验证与限制，不逐项播报路由、档位或分工。
 
-## 对话中的设计意图
+## 日常对话
 
-单独 @Software Development Framework 时，有明确的设计上下文就承接当前方案，否则只问「你想设计什么，或者想改善哪个使用场景？」不展示命令表。带任务时以用户原话为准。
+单独 @Software Development Framework 时，有明确上下文就用一句话接上当前任务或方案，问想从哪一步继续。没有上下文只问「想让我帮你做什么？」不展示命令表，不自动扫描项目或开工。带任务时直接处理。
+
+日常追问先沿用同一项目里能唯一确定的对象、已确认限制和最近修改。只问位置、原因或进度就只读回答，先给结论和可点击的位置，按需展开。明确要求动手时只改指定范围。缺少会影响结果的关键信息才追问，别让用户重述已知内容或先选流程。
 
 「我在想做个……」「先聊聊怎么设计」或围绕当前草案补充、否定、比较方案时，直接按[边聊边设计](../design/SKILL.md#边聊边设计)推进。尚在讨论的「加个入口」「改成弹窗」默认改草案。独立的明确实现请求仍走开发。仅问原理、排查问题或明确只做需求分析时按原意处理。
 
@@ -37,14 +39,14 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。支持直接 @ �
 | 给我看看现在做出来的页面 · `/preview` | [预览](../preview/SKILL.md) |
 | 按最初的要求逐条验一下，看看漏了什么 · `/verify` | [验收](../verify/SKILL.md) |
 | 比较两个版本的完成率、返工和用量 · `/eval` | [对照评估](../eval/SKILL.md) |
-| 查一下为什么闪退、找隐患或优化机会 · `/analyze` | [只读体检](../analyze/SKILL.md) |
+| 这个按钮在哪改、谁调用它、为什么闪退、找隐患或优化机会 · `/analyze` | [只读体检](../analyze/SKILL.md) |
 | 生成可交互架构图、平面图或三份架构文本 · `/project-map`、`/project-map html`、`/project-map 2d`、`/project-map text` | [项目地图与三份架构文本](../project-map/SKILL.md) |
 | 预览暗色方案或设置项目主题 · `/theme`、`/theme show`、`/theme preview`、`/theme set`、`/theme reset`、`$theme-design` | [主题设计](../theme-design/SKILL.md) |
 | 给所有协作代理制定工作规则 · `$agent-rules` | [工作规则](../agent-rules/SKILL.md) |
 | 教你以后怎么判断、练习、创建或投稿案例 · `/train`、`/train wish`、`/train design`、`/train dev`、`/train cases`、`/train case`、`/train create`、`/train upload` | [训练](../train/SKILL.md) |
 | 查询开发结论索引、查看、更正或停用已有项目经验 · `/experience` | [项目经验](../experience/SKILL.md) |
-| 上次做到哪了，还剩什么 · `/status` | [状态](../status/SKILL.md) |
-| 帮我找回上次的任务和上下文 · `/resume` | [恢复](../resume/SKILL.md) |
+| 昨天做到哪了、刚改了什么、还剩什么 · `/status` | [状态](../status/SKILL.md) |
+| 接着上次的任务做、找回之前的上下文 · `/resume` | [恢复](../resume/SKILL.md) |
 | 现在什么版本、规划下一版目标 · `/version`、`/version plan`、`/version goal` | [版本查询与规划](../version/SKILL.md) |
 | 这个 PR 能合吗、还缺谁审批或明确要求合并 · `/merge`、`/merge check`、`/merge review`、`/merge status`、`/merge policy` | [按目标项目规则合并](../merge/SKILL.md) |
 | 写发布说明、打标签或部署指定版本 · `/release` | [发布](../release/SKILL.md) |

@@ -14,6 +14,27 @@ runMemoryMap("android",{width:1300,height:920},async({page,url,errors,find})=>{
   await page.keyboard.press("Escape");
   await find(".android-preview img").waitFor();
   assert.match(await find(".android-content small").textContent(),/search.xml .*<\/script>/);
+  await page.getByLabel("预览布局").selectOption("alerts");
+  const inbox=find(".android-inbox"),state=page.getByLabel("通知状态");
+  assert.equal(await inbox.locator("article").count(),2);
+  assert.equal(await inbox.locator("i").count(),1);
+  assert.equal(await inbox.locator("i").getAttribute("aria-label"),"Unread");
+  assert.equal(await inbox.locator("b").first().textContent(),"Build <img src=x>");
+  assert.match(await inbox.innerText(),/Unread: 1/);
+  await state.selectOption("read");
+  assert.equal(await inbox.locator("i").count(),0);
+  assert.match(await inbox.innerText(),/Unread: 0/);
+  await find(".android-preview button").click();
+  await page.getByLabel("预览语言").selectOption("zh");
+  assert.match(await inbox.innerText(),/0 条未读/);
+  await state.selectOption("empty");
+  assert.equal(await inbox.innerText(),"收件箱为空");
+  await page.keyboard.press("Escape");
+  await find(".android-preview .android-inbox").waitFor();
+  assert.equal(await state.inputValue(),"empty");
+  await page.getByLabel("预览布局").selectOption("search");
+  assert.equal(await state.isVisible(),false);
+  await page.getByLabel("预览语言").selectOption("en");
   const open=async selector=>{
     await find(selector).click({button:"right"});
     await find('#node-menu [data-action="transfer"]').click();

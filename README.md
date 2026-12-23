@@ -226,7 +226,7 @@ The handle room appears only with evidence of a window message receiver or a lib
 
 [Multi-project maps](plugins/software-development-framework/skills/project-map/references/multiple-projects.md) keep each project's rooms, namesakes, and source locations distinct. Select a project in the sidebar for cross-project relationships or a box for its direct links. In 3D, railways connect project stations and arrows connect objects inside a building. Double-click a building name to focus, click a track for evidence, or open Data Transfer to animate a verified cross-project path. In 2D, arrows point from consumer to dependency, such as a frontend file calling a backend API. Click empty space or press Esc to hide links. Ambiguous method and path matches stay unlinked until verified.
 
-For [Android maps](plugins/software-development-framework/skills/project-map/references/android-map.md), select an L4 screen to switch between available layouts and locales or enlarge a preview. L3 shows business flows, L2 collects SQLite, JSON, and localization resources, and L1 contains non-UI Java or Kotlin code. Previews use local static resources and explain missing materials.
+For [Android maps](plugins/software-development-framework/skills/project-map/references/android-map.md), select an L4 screen to switch between available layouts and locales or enlarge a preview. Notification previews can show unread, all-read and empty states using offline sample messages. L3 shows business flows, L2 collects SQLite, JSON, and localization resources, and L1 contains non-UI Java or Kotlin code. Previews use local static resources and explain missing materials.
 
 ### Find code and follow a flow
 

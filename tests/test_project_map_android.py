@@ -68,7 +68,38 @@ def transfer_fixture():
     return data
 
 
+def inbox_fixture():
+    data = transfer_fixture()
+    android = data["android"]
+    locales = {}
+    for lang, count, empty, clear in [("zh", "{count} 条未读", "收件箱为空", "清空"),
+                                      ("en", "Unread: {count}", "Empty inbox", "Clear")]:
+        locales[lang] = dict(count=count, empty=empty, clear=clear, unreadLabel="Unread" if lang == "en" else "未读", rows=[
+            dict(title="Build <img src=x>", body="</script> & " + lang, unread=True),
+            dict(title="Archive", body="Draft", unread=False)])
+    android["screens"]["alerts"] = dict(title="Alerts", source="alerts.xml", note="Example",
+        inbox=dict(itemSource="card.xml", bindingSource="Feed.kt:12", accent="#2356ba", locales=locales,
+                   icon=android["screens"]["home"]["images"]["en"]))
+    for layouts in android["maps"].values():
+        layouts.append("alerts")
+    return data
+
+
 class AndroidTests(unittest.TestCase):
+    def test_notification_preview(self):
+        page = render(inbox_fixture())
+        self.assertNotIn("Build <img src=x>", page)
+        for bad in (dict(icon="https://example.invalid/icon"), dict(accent="url(x)"),
+                    dict(bindingSource=""), dict(locales={}), dict(itemSource=None)):
+            data = inbox_fixture()
+            data["android"]["screens"]["alerts"]["inbox"].update(bad)
+            with self.assertRaises(ValueError):
+                render(data)
+        data = inbox_fixture()
+        data["android"]["screens"]["alerts"]["inbox"]["locales"]["en"]["rows"][0]["unread"] = "false"
+        with self.assertRaisesRegex(ValueError, "notification row"):
+            render(data)
+
     def test_transfer_flow_must_resolve_to_a_business_node(self):
         data = transfer_fixture()
         pm_android.validate(data)
@@ -127,4 +158,4 @@ class AndroidTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    print(render(transfer_fixture(), view="2d"))
+    print(render(inbox_fixture(), view="2d"))

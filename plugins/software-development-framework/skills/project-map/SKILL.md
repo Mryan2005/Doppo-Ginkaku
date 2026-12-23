@@ -19,7 +19,7 @@ description: "Doppo-Ginkaku · /project-map 导出单项目或多项目的离线
 
 先遵守 `no-save` 和只读要求。用户明确要求 Android 地图，或项目的 Gradle、Manifest 与源集表明存在 Android 模块时，先读[Android 项目架构地图标准](references/android-map.md)。对 `/project-map`、`html`、`2d` 和带讲解的地图均适用。Android 部分按该标准静态整理后导出，保留用户指定的视图和路径。通用扫描器只补充部分证据，不能直接用它的 HTML 代替 Android 地图。
 
-L4 界面与导航在详情侧栏预览，L3 只放业务流程，L2 放 SQLite、JSON 和多语言资源，L1 收纳非界面的 Java/Kotlin 实现。源码引证不改变对象归属。缺少预览依据时明确标出原因。
+通知列表按[行布局与绑定逻辑](references/android-map.md#通知列表预览)展示手机界面和状态，禁止使用真实通知数据。L4 界面与导航在详情侧栏预览，L3 只放业务流程，L2 放 SQLite、JSON 和多语言资源，L1 收纳非界面的 Java/Kotlin 实现。源码引证不改变对象归属。缺少预览依据时明确标出原因。
 
 ## 直接创建 HTML
 

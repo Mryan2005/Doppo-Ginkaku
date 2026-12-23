@@ -38,7 +38,7 @@
 
 以本次实际核对的版本为准。仅从可信 Skill 的 `scripts/` 导入模块。用 `data = project_map.graph(Path(ROOT))` 初始化后整理数据，再执行下面的渲染步骤。
 
-以下 Python 片段演示如何把已核对的节点与预览关联。图片由代理按资源生成或取自用户提供的脱敏材料。内置侧栏只接收内嵌 PNG、JPEG、WebP。复用同一页面时共享键。无法还原的 L4 对象在 `missing` 中逐一注明原因。
+以下 Python 片段演示如何把已核对的节点与预览关联。图片由代理按资源生成或取自用户提供的脱敏材料。图片只接收内嵌 PNG、JPEG、WebP。通知列表还可使用下方的结构化预览。复用同一页面时共享键。无法还原的 L4 对象在 `missing` 中逐一注明原因。
 
 ```python
 import pm_android, project_map
@@ -58,6 +58,37 @@ data["android"] = {
 # home_by_locale 等是 {语言或限定符: "data:image/png;base64,..."}，默认项排第一。
 page = project_map.render(data, view="2d")
 ```
+
+## 通知列表预览
+
+发现通知列表时，从页面追到 RecyclerView、ListView 或 Compose 列表的行布局与绑定逻辑。核对未读标记、计数、清空操作、空状态和本地化。不能只展示控件名。已有可靠手机截图时优先使用。需要模拟时，把下列结构放到 `project_map.render` 调用前。将示例键、相对路径、语言和文案换为当前项目核实的内容。页面和实际承载该页面的类可复用同一份预览。保留其他布局与已有预览。
+
+```python
+android = data["android"]
+android["screens"]["inbox-demo"] = {
+    "title": "通知列表", "source": "res/layout/feed.xml", "note": "按绑定逻辑模拟，样式近似",
+    "inbox": {
+        "itemSource": "res/layout/row.xml", "bindingSource": "FeedAdapter.kt:42",
+        "accent": "#1767C4",
+        "locales": {
+            "简体中文": {
+                "count": "{count} 条未读", "empty": "没有新消息", "unreadLabel": "未读", "clear": "清空",
+                "rows": [
+                    {"title": "导出完成", "body": "示例文档已生成", "unread": True},
+                    {"title": "同步完成", "body": "已同步示例项目", "unread": False},
+                ],
+            },
+        },
+    },
+}
+node_id = "source:layout/feed"
+android["maps"].setdefault(node_id, []).insert(0, "inbox-demo")
+android.get("missing", {}).pop(node_id, None)
+```
+
+- 按实际资源为每种语言提供一组 `locales`，默认语言排首位。每组至少有一条未读的虚构消息。禁止读取或内嵌用户收件箱、账号或令牌。只展示本地静态模拟，不运行应用或触发清空操作。
+- `accent` 和内嵌图片 `icon` 可选，无清空操作时省略 `clear`。查看器由 `unread` 计算计数，在已读状态隐藏未读点，在空列表隐藏行和清空文案。预览可切换语言与状态。与这些行为不符时，改用单独的静态布局图片。缺少绑定依据时说明缺口。
+- `inbox` 与 `images` 互斥。保留 XML 层级图时单独设为次选布局。核对断网、切换语言、放大再关闭和三个列表状态。
 
 ## 验收
 

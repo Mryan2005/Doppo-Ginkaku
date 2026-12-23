@@ -79,6 +79,8 @@ class DesignPart:
 
 def design_parts(text):
     """Parse pseudocode once. Other fences are checked only for a full syntax review."""
+    if "\x00" in text or text.removeprefix("\ufeff").lstrip().startswith("%PDF-"):
+        raise syntax_error("expected plain Markdown text, not PDF or binary data", 1)
     for start, info, content in markdown_parts(text):
         part = DesignPart(start, info, content)
         if info and info[0].lower() == "pseudocode":

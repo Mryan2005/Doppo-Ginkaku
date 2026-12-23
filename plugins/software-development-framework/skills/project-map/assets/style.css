@@ -653,3 +653,11 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .project-route>small{display:block;padding:3px 5px 0;font-size:11px}
 .project-route svg{color:var(--blue);width:21px;height:21px}
 .project-route.in svg{color:#087f85}
+
+.flow-modes{display:flex;align-self:flex-start;gap:3px;background:#edf2fa;padding:3px;border-radius:10px;margin:10px 0}
+.flow-modes button{flex:1 1 auto;justify-content:center;color:#506787;font-size:12px;padding:7px 9px;border-radius:7px;white-space:nowrap}
+.flow-modes button[aria-pressed=true]{background:white;color:#2056cc;box-shadow:0 1px 4px #294e9024;font-weight:650}
+#flow-dialog .flow-modes{margin:10px 18px}
+.flow-members{display:grid;gap:5px;margin:10px 0}
+.flow-members button{justify-content:flex-start}
+.flow-members svg{margin-left:auto;flex:none}

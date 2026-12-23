@@ -25,6 +25,16 @@ class ProjectWorkflow(MapCase):
     def page(self, stage, *args, ok=True):
         return self.call(MAP, "context", "--stage", stage, "--file", "config.toml", *args, ok=ok)
 
+    def test_dev_json_preserves_evidence_and_spaces_in_values(self):
+        self.save("order labels.py", "def label(): return '订单'\n")
+        for flags in ((), ("--brief",)):
+            output = self.output("context", "--stage", "dev", "--no-save", "--query", "label", *flags)
+            page = json.loads(output)
+            self.assertIn("order labels.py", output)
+            self.assertIn("tokenEstimate", page)
+            self.assertIn("revision" if flags else "project_context", page)
+            self.assertLess(len(output), len(json.dumps(page, ensure_ascii=False)))
+
     def test_wish_to_impact_does_not_execute_or_save_code(self):
         wish = self.page("wish", "--query", "/orders")
         self.assertEqual(wish["items"][0]["handler"], "submit")

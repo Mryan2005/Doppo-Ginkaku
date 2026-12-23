@@ -69,9 +69,38 @@ function layoutFlow(steps){
   return {nodes,edges,width,height};
 }
 
+// Contract only unconditional chains. Keep the original step IDs for search and source jumps.
+function flowOverview(steps){
+  const incoming=Array(steps.length+1).fill(0),owner=[],groups=[],joined=new Set();
+  for(const step of steps)for(const edge of step.next)incoming[edge.to]++;
+  function successor(id){
+    const paths=steps[id-1].next;
+    if(id===1||paths.length!==1||paths[0].label||incoming[id]>1)return;
+    const to=paths[0].to;
+    if(to===1||incoming[to]!==1||steps[to-1].next.length>1)return;
+    return to;
+  }
+  for(let id=1;id<=steps.length;id++)joined.add(successor(id));
+  for(let id=1;id<=steps.length;id++){
+    if(joined.has(id))continue;
+    const members=[];
+    groups.push(members);
+    for(let at=id;at;at=successor(at)){
+      members.push(at);owner[at]=groups.length;
+    }
+  }
+  const stages=groups.map(members=>{
+    const first=steps[members[0]-1],last=steps[members.at(-1)-1];
+    const title=members.length>1&&!last.next.length?first.title+" · "+last.title:first.title;
+    return {...last,title,members,role:members.map(id=>steps[id-1].title).join(" → "),
+      next:last.next.map(edge=>({...edge,to:owner[edge.to]}))};
+  });
+  return {stages,owner};
+}
+
 function createFlowView(esc,icon){
   const dialog=document.getElementById("flow-dialog"),positions=new WeakMap();
-  let slot,chart,viewport,board,graph,selected,scale,flow,objects;
+  let slot,chart,viewport,board,graph,selected,scale,flow,objects,overview,steps;
   const shorten=(s,limit)=>Array.from(s).length>limit?Array.from(s).slice(0,limit-1).join("")+"…":s;
   const observer=new ResizeObserver(()=>fit());
 
@@ -110,23 +139,53 @@ function createFlowView(esc,icon){
 
   function choose(id,scroll=false){
     selected=id;
-    positions.set(flow,id);
-    const step=flow.evidence[id-1];
+    const step=steps[id-1],members=step.members;
+    const previous=positions.get(flow);
+    const original=members?(members.includes(previous?.original)?previous.original:members[0]):id;
+    positions.set(flow,{original,general:!!members});
     for(const b of board.querySelectorAll("[data-step]"))b.setAttribute("aria-pressed",Number(b.dataset.step)===id);
     for(const edge of board.querySelectorAll(".flow-edge")){
       edge.classList.toggle("current",Number(edge.dataset.from)===id);
     }
-    const choices=step.next.map(({to,label})=>`<button data-go-step="${to}">${label?`<b>${esc(label)}</b>`:""}${icon("arrow")}${esc(flow.evidence[to-1].title)}</button>`);
-    const links=step.links.map(key=>`<button data-pick="${esc(key)}">${esc(objects.get(key).name)}${icon("right")}</button>`);
-    const site=esc(step.file+":"+step.line);
-    chart.querySelector(".flow-info").innerHTML=`<div class="row"><b>步骤 ${id} / ${flow.evidence.length}</b>
-      <span class="grow"></span><button class="flow-site" title="定位 ${site}" data-jump-site="${site}">${icon("file")}${esc(step.file.split("/").pop())} · L${step.line}</button></div>
-      <strong>${esc(step.title)}</strong>${step.title!==step.role?`<p>${esc(step.role)}</p>`:""}
-      ${choices.length?`<div class="flow-options">${choices.join("")}</div>`:""}
-      ${links.length?`<div class="flow-targets">${links.join("")}</div>`:""}`;
+    const choices=step.next.map(({to,label})=>`<button data-go-step="${to}">${label?`<b>${esc(label)}</b>`:""}${icon("arrow")}${esc(steps[to-1].title)}</button>`);
+    const details=members?stageInfo(step,id):stepInfo(step,id);
+    chart.querySelector(".flow-info").innerHTML=details+
+      (choices.length?`<div class="flow-options">${choices.join("")}</div>`:"");
     if(scroll){
       const current=board.querySelector('[aria-pressed="true"]');
       current.focus({preventScroll:true});current.scrollIntoView({block:"nearest",inline:"nearest"});
+    }
+  }
+
+  function stageInfo(step,id){
+    const list=step.members.map(n=>`<button data-detail-step="${n}"><b>${n}</b>${esc(flow.evidence[n-1].title)}${icon("right")}</button>`);
+    return `<div class="row"><b>阶段 ${id} / ${steps.length} · ${list.length} 个步骤</b></div>
+      <strong>${esc(step.title)}</strong><div class="flow-members">${list.join("")}</div>`;
+  }
+
+  function stepInfo(step,id){
+    const links=step.links.map(key=>`<button data-pick="${esc(key)}">${esc(objects.get(key).name)}${icon("right")}</button>`);
+    const site=esc(step.file+":"+step.line);
+    return `<div class="row"><b>步骤 ${id} / ${steps.length}</b>
+      <span class="grow"></span><button class="flow-site" title="定位 ${site}" data-jump-site="${site}">${icon("file")}${esc(step.file.split("/").pop())} · L${step.line}</button></div>
+      <strong>${esc(step.title)}</strong>${step.title!==step.role?`<p>${esc(step.role)}</p>`:""}
+      ${links.length?`<div class="flow-targets">${links.join("")}</div>`:""}`;
+  }
+
+  function display(general,original){
+    steps=general?overview.stages:flow.evidence;
+    graph=layoutFlow(steps);scale=null;
+    for(const button of chart.querySelectorAll("[data-flow-mode]")){
+      const active=(button.dataset.flowMode==="general")===general;
+      button.setAttribute("aria-pressed",active);
+    }
+    viewport.innerHTML=draw();
+    board=viewport.querySelector(".flow-board");
+    choose(general?overview.owner[original]:original);
+    const ratio=fit(),current=graph.nodes[selected-1];
+    if(ratio){
+      viewport.scrollTop=current.y*ratio-viewport.clientHeight/2;
+      viewport.scrollLeft=current.x*ratio-viewport.clientWidth/2;
     }
   }
 
@@ -147,8 +206,8 @@ function createFlowView(esc,icon){
     if(dialog.open)dialog.close();
     dialog.replaceChildren();
     slot=panel.querySelector("#flow-slot");chart=null;
-    if(!slot){flow=graph=board=viewport=objects=null;return}
-    flow=node;objects=byId;graph=layoutFlow(node.evidence);scale=null;
+    if(!slot){flow=graph=board=viewport=objects=steps=overview=null;return}
+    flow=node;objects=byId;overview=flowOverview(node.evidence);
     chart=document.createElement("section");
     chart.className="flow-chart";
     chart.innerHTML=`<div class="row flow-head"><h2 class="row">${icon("flow")}<span>业务流程图</span><strong>${esc(node.name)}</strong></h2>
@@ -156,23 +215,24 @@ function createFlowView(esc,icon){
       <div class="row flow-tools"><button data-zoom="out" aria-label="缩小流程图">${icon("minus")}</button>
         <button data-zoom="fit" title="适应窗口" aria-label="适应窗口"></button><button data-zoom="in" aria-label="放大流程图">${icon("zoom")}</button>
         <button data-close-flow aria-label="关闭流程图">${icon("close")}</button></div></div>
+      <div class="flow-modes" role="group" aria-label="流程层级">
+        <button data-flow-mode="general">泛流程图 · ${overview.stages.length} 阶段</button>
+        <button data-flow-mode="detail">细节流程图 · ${flow.evidence.length} 步</button>
+      </div>
       <div class="flow-body"><p class="flow-summary">${esc(node.summary)}</p>
-        <div class="flow-viewport" role="group" aria-label="${esc(node.name)}流程图">${draw()}</div>
+        <div class="flow-viewport" role="group" aria-label="${esc(node.name)}流程图"></div>
         <div class="flow-info" aria-live="polite"></div></div>`;
     slot.append(chart);
-    viewport=chart.querySelector(".flow-viewport");board=chart.querySelector(".flow-board");
-    choose(positions.get(flow)||1);
+    viewport=chart.querySelector(".flow-viewport");
+    const saved=positions.get(flow);
+    display(saved?.general??(flow.evidence.length>8&&overview.stages.length<flow.evidence.length),saved?.original||1);
     observer.observe(viewport);
-    const ratio=fit();
-    if(ratio){
-      const current=graph.nodes[selected-1];
-      viewport.scrollTop=current.y*ratio-viewport.clientHeight/2;
-      viewport.scrollLeft=current.x*ratio-viewport.clientWidth/2;
-    }
     chart.onclick=event=>{
       const b=event.target.closest("button");
       if(!b)return;
       const d=b.dataset;
+      if(d.flowMode)display(d.flowMode==="general",positions.get(flow).original);
+      if(d.detailStep){display(false,Number(d.detailStep));board.querySelector('[aria-pressed="true"]').focus({preventScroll:true})}
       if(d.step)choose(Number(d.step));
       if(d.goStep)choose(Number(d.goStep),true);
       if("expandFlow" in d)resize(true);
@@ -183,5 +243,5 @@ function createFlowView(esc,icon){
       }
     };
   }
-  return {bind,focus:(node,step)=>positions.set(node,step),collapse:()=>{if(dialog.open)resize(false)}};
+  return {bind,focus:(node,step)=>positions.set(node,{original:step,general:false}),collapse:()=>{if(dialog.open)resize(false)}};
 }

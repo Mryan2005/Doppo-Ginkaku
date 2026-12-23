@@ -86,6 +86,13 @@ class QuickDevelopmentTests(unittest.TestCase):
         return self.run_tool(HANDOFF, "verify", self.bundle, "--expected", digest(self.bundle),
                              "--developer", developer, ok=ok)
 
+    def test_renamed_pdf_or_binary_cannot_be_saved_as_markdown(self):
+        for header in ("%PDF-1.7", "\ufeff  %PDF-2.0", "draft\x00"):
+            self.candidate["design"] = header + "\n" + DESIGN
+            self.receipts()
+            self.seal("--save-design", ok=False)
+            self.assertFalse((self.project / self.default).exists())
+
     def test_design_saved_and_rechecked_before_development(self):
         stage = self.run_tool(SKILLS / "project-map/scripts/project_map.py", "context", "--stage", "design")
         self.candidate["project_context"] = stage["project_context"]
@@ -188,7 +195,7 @@ def retry(query: str):
         target.write_text("user draft")
         self.seal("--save-design", "设计 稿/搜索.md", ok=False)
         self.assertEqual(target.read_text(), "user draft")
-        for arg in ("../out.md", str(self.root / "out.md"), "x.py", ".git/out.md"):
+        for arg in ("../out.md", str(self.root / "out.md"), "x.py", "docs/design/plan.pdf", ".git/out.md"):
             with self.subTest(path=arg):
                 self.seal("--save-design", arg, ok=False)
         self.assertFalse((self.root / "out.md").exists())

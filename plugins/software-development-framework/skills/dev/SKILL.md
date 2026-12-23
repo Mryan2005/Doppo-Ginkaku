@@ -13,6 +13,8 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)。节省 Token 仅去重，不降档、不缩减功能、检索或验收。仅同权限、同任务且内容与依赖未变时复用仍可见的原文，缺失或冲突就补读。脚本直传完整数据，长日志保留原件，先读计数、失败和警告，按需展开。
 
+所有模式含敏捷开发都先按用户原意、指定做法和验收条件筛选方案。按[方案取舍](../software-development-framework/references/quality.md#方案取舍)简化控制流和状态，减少重复计算、查询与分配。性能敏感路径先取基线再改，验证结果一致后比较耗时和资源开销。
+
 ## 敏捷开发
 
 `/agile <需求>`、「敏捷开发，……」和明确要求直接实现时，沿用当前项目与最新有效需求。仅说命令时，已有唯一明确的待办就继续，否则只问要实现什么。用法咨询、引用、示例和 `/agile no-save` 均只读。
@@ -34,7 +36,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 核对项目指令、仓库、分支、基线和已有改动。用 [project_map.py](../project-map/scripts/project_map.py) 定位入口与调用方，核实源码、复用点和测试，扫描失败则手查。按影响、风险和相关模块复杂度选开发模式，另按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)确定推理强度和[Agent 分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)。默认在内部完成选档与分工，用户问起时再解释。仅问预估时只读。
 
-- **Quick** 仅限局部、低风险、依赖清楚的文案、小修复或简单调整。用 `context --stage dev --brief --limit 2 --query <符号或路径>` 取摘要。做最小修改，运行能检出原问题的检查并核对差异。另由验收者针对性独立复核，不建档、不启动设计或源码评审。
+- **Quick** 仅限局部、低风险、依赖清楚的文案、小修复或简单调整。用 `context --stage dev --brief --limit 2 --query <符号或路径>` 取摘要。在局部解决根因，运行能检出原问题的检查并核对差异。另由验收者针对性独立复核，不建档、不启动设计或源码评审。
 - **[Standard](../software-development-framework/references/delivery.md)** 用于其余普通功能及影响尚不明确的任务。确认需求，简述入口、复用、失败行为和用例。开发、独立需求审查、最终验收各用不同会话。
 - **[Rigorous](../software-development-framework/references/rigorous.md)** 用于核心业务、权限、数据库读写或结构、并发控制、大规模重构及高耦合跨系统联动。隔离各角色，完整设计经独立语法和逻辑审查后封存。开发前固定隐藏测试，公开验证后对同一快照运行隐藏测试，再独立审查需求和源码，最后另行验收。
 

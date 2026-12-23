@@ -14,6 +14,9 @@ Select **Software Development Framework** in Codex and describe the task. The pl
 
 | You say | What happens |
 | --- | --- |
+| “Where did we leave off yesterday?” | Checks dated progress and remaining work without changing files. |
+| “Where would I change this button?” | Locates the file, line and click handler. |
+| “Rename just that button to Favorite.” | Uses the previous location, limits the edit to that button and verifies it. |
 | “My favorites disappear when I refresh. Find out why. Leave the code alone for now.” | Investigates without editing and reports evidence and possible fixes. |
 | “Go ahead and fix that. Leave the database unchanged.” | Picks up the same issue, works within the constraint, and verifies the fix. |
 | “Write up the favorites flow before you implement it.” | Reviews the design, saves it, reads it back, then proceeds to implementation and verification. |

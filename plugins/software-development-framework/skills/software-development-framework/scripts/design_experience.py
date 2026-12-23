@@ -132,7 +132,31 @@ def _list_feedback(history, retired, now):
     return result
 
 
+def wording_hint(path, stage, request, phrase):
+    """Only explicit, unambiguous interpretations for this project and situation."""
+    _, context = query(request)
+    if stage not in TRAINING.values() or context.get("stage", stage) != stage:
+        raise ValueError("phrase requires a matching wish, design or dev stage")
+    phrase = label(phrase, "phrase")
+    if context.get("phrase", phrase) != phrase:
+        return {"conflict": True}
+    context.update(stage=stage, phrase=phrase)
+    _, records, _ = load_history(path, "wording")
+    now = datetime.now(timezone.utc)
+    hint = None
+    for record in reversed(records):
+        if status(record, now) != "active" or not record["applies_to"].items() <= context.items():
+            continue
+        if hint is None:
+            hint = record
+        elif hint["details"] != record["details"]:
+            return {"conflict": True}
+    if hint:
+        return {"id": hint["id"], **hint["details"]}
+
+
 def recall_stage(args, path, data):
+    phrase = data.pop("phrase", None) if isinstance(data, dict) else None
     if args.brief and not args.cases_only:
         tags, _ = query(data)
         result = {}
@@ -141,6 +165,9 @@ def recall_stage(args, path, data):
     else:
         result = recall(path, args.stage, data, datetime.now(timezone.utc),
                         cases_only=args.cases_only, no_cases=args.no_cases)
+    if phrase is not None and not args.cases_only:
+        if hint := wording_hint(path, args.stage, data, phrase):
+            result["wording"] = hint
     if not args.cases_only and args.stage in KNOWLEDGE_STAGES:
         terms = [*data["tags"], *(v for k, v in data["context"].items() if k.strip() != "stage")]
         try:
@@ -164,6 +191,8 @@ def execute(args):
     revision, history, retired = load_history(path, args.scope)
     now = datetime.now(timezone.utc)
     if args.command == "rank":
+        if args.scope == "wording":
+            raise ValueError("use stage recall with phrase for exact wording matches")
         if args.scope in TRAINING:
             result = rank_topic(history, TRAINING[args.scope], data, now)
         else:
@@ -190,7 +219,7 @@ def main():
     lookup.add_argument("stage", choices=STAGES)
     add_seen_argument(lookup)
     flags = lookup.add_mutually_exclusive_group()
-    lookup.add_argument("--brief", action="store_true", help="only case prompts and indexed summaries")
+    lookup.add_argument("--brief", action="store_true", help="case prompts, indexed summaries and optional wording hints")
     flags.add_argument("--cases-only", action="store_true", help="skip all project history")
     flags.add_argument("--no-cases", action="store_true", help="omit practice prompts during training")
     commands.add_parser("rank", help="read tags, context and optional eligible candidates from stdin")

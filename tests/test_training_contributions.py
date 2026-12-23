@@ -8,9 +8,9 @@ import sys
 
 
 if __package__:
-    from .project_cli import TrainingCliTests, temp_root
+    from .project_cli import TrainingCliTests, run_script, temp_root
 else:
-    from project_cli import TrainingCliTests, temp_root
+    from project_cli import TrainingCliTests, run_script, temp_root
 
 REPO = "Mryan2005/Doppo-Ginkaku"
 AREA = "plugins/software-development-framework/skills/train/assets/community/"
@@ -54,6 +54,25 @@ class ContributionTests(TrainingCliTests):
         self.assertEqual([p.name for p in files], [key + ".json"])
         self.assertEqual(json.loads(files[0].read_text()), FIRST)
         self.assertFalse(self.requests.exists())
+
+    def test_local_wording_is_never_a_contribution(self):
+        draft = self.create()["id"]
+        before = self.cli("upload.py", "preview", draft)
+        local = {"id": "dev-0123456789ab", "tags": ["sidebar"], "choice": "interpret",
+                 "source": {"kind": "user", "ref": "R1"}, "outcome": "accepted", "evidence": "confirmed",
+                 "applies_to": {"stage": "dev", "module": "sidebar", "phrase": "私有示例短语"},
+                 "details": {"meaning": "折叠侧栏", "boundary": "保留内容"}}
+        result = run_script("design_experience.py", "--project", self.project, "--scope", "wording",
+                            "record", "0", env=self.env, input=json.dumps(local), text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.cli("cases.py", "list", "--drafts"), {draft: FIRST["title"]})
+        self.create(local, error=True)
+        self.cli("upload.py", "preview", local["id"], error=True)
+        self.cli("upload.py", "plan", draft, local["id"], "--approved", before["digest"], error=True)
+        self.assertEqual(self.cli("upload.py", "preview", draft), before)
+        calls = self.cli("upload.py", "plan", draft, "--approved", before["digest"])
+        self.assertEqual(json.loads(calls["create_file"]["content"]), [FIRST])
+        self.assertNotIn(local["id"], json.dumps(calls))
 
     def test_fresh_inputs_only_and_no_secrets(self):
         for bad in (None, [], [FIRST, SECOND], {**FIRST, "source": "project"},

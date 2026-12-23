@@ -39,6 +39,21 @@ JSON
 
 两类实测均需 `workload` 说明相同环境、任务与负载，`before`、`after` 为同口径非负有限数，`quality_preserved` 是布尔值。只有目标严格改善且质量未下降才填 `passed`。未改善或损害质量填 `failed`，缺测时跳过。性能记录保留指标和单位。Token 用同模型、同预算、同任务的完整会话实际用量整数，只改变待验证的上下文。用相同验收比较需求覆盖和返工情况，在 `evidence` 中说明。禁止估算或用插件开关的差异归因单个上下文。
 
+## 记录说法
+
+复用上面的 `record`，类别用 `--scope wording`。只记录用户明确确认的解释及不可扩大的边界。用同一项目、阶段、模块、短语和限定条件查找已有条目，修正时沿用 ID 和最新修订，含义不变不重复记。仅有否定、没有明确新含义时，停用已明确否定的旧解释，不猜替代项。单次例外只用于本轮。反馈只存当前项目本机，不投稿、不写入项目文档或全局记忆。
+
+以下是格式示例，不是用户偏好。按真实情况替换来源、模块与必要限定。只保留脱敏短语，不保存对话。
+
+```json
+{"id":"dev-sidebar-fold","tags":["侧栏"],"choice":"interpret","outcome":"accepted",
+ "source":{"kind":"user","ref":"R2/rev3"},"evidence":"用户确认侧栏术语的含义",
+ "applies_to":{"stage":"dev","module":"map.sidebar","phrase":"收起来"},
+ "details":{"meaning":"折叠侧栏","boundary":"保留内容和重新展开的入口"}}
+```
+
+阶段限 `wish`、`design`、`dev`。按阶段 `recall` 精确匹配，不用 `rank` 近似猜测。可用 `list`、`invalidate`、`forget` 和有效期管理，停用和删除遵守下文规则。
+
 ## 更正与失效
 
 按解析后的项目根目录隔离，链接到同一路径时共用，独立克隆或工作树分开。状态在 `$CODEX_HOME/software-development-framework/design/<路径摘要>/state.sqlite3`，未设置时使用 `~/.codex`。每类单独计修订，保留最近 128 条。已失效或已到期的记录被挤出后仅留 ID 摘要，防止旧编号重新启用。`list` 的 `retired_count` 表示这类摘要数量，`forget` 或 `clear` 也会删除相应摘要。主题偏好与反馈独立。

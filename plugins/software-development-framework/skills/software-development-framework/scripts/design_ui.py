@@ -161,6 +161,7 @@ class UiParser(HTMLParser):
         if tag not in TAGS:
             self.error(f"unsupported UI tag <{tag}>")
         values, placeholders = self.normalize_attributes(tag, attrs)
+        self.check_nesting(tag, values)
         self.check_form(tag, values, placeholders)
         layout = self.check_layout(values)
         self.check_attributes(values, placeholders, layout)
@@ -190,6 +191,17 @@ class UiParser(HTMLParser):
             if is_placeholder:
                 placeholders.add(name)
         return values, placeholders
+
+    def check_nesting(self, tag, values):
+        if tag == "form" and any(parent.tag == "form" for parent in self.elements):
+            self.error("nested forms can submit the wrong action")
+        interactive = ("tabindex" in values or tag in {"button", "label", "select", "textarea"}
+                       or (tag == "a" and "href" in values)
+                       or (tag == "input" and (values.get("type") or "").lower() != "hidden"))
+        if interactive or tag == "a":
+            for parent in reversed(self.elements):
+                if parent.tag == "a" or (parent.tag == "button" and interactive):
+                    self.error(f"nested interactive controls: <{tag}> inside <{parent.tag}>")
 
     def check_form(self, tag, values, placeholders):
         if "action" in values and (

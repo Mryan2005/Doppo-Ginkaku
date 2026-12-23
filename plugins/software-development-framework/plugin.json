@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.8.24",
+  "version": "0.8.25",
   "description": "Choose focused skills for requirements, software design, implementation, independent verification, project maps and delivery. Preserve user decisions across stages.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",

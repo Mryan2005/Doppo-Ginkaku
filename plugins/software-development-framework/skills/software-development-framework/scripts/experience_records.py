@@ -12,6 +12,7 @@ FIELDS = {
     **{scope: ("example", "topic", "detail") for scope in TRAINING},
     "design": (), "theme": (),
     "requirements": ("omission", "correction"),
+    "wording": ("meaning", "boundary"),
     "architecture": ("duplication", "cause"),
     "coding": ("pitfall",),
     "debugging": ("symptom", "cause", "fix"),
@@ -144,6 +145,13 @@ def check_record(data, scope="design", *, stored=False):
         record["applies_to"] = constraints(data["applies_to"], "applies_to")
     if scope in TRAINING:
         _check_training(record, scope)
+    if scope == "wording":
+        where = record["applies_to"]
+        if record["choice"] != "interpret" or outcome != "accepted":
+            raise ValueError("wording requires an explicitly accepted user interpretation")
+        if (where.get("stage") not in TRAINING.values() or not {"module", "phrase"} <= where.keys()
+                or "*" in where.values()):
+            raise ValueError("wording needs an exact stage, module and phrase")
     if "details" in data:
         record["details"] = details(data["details"], scope, outcome)
     if "expires_at" in data:

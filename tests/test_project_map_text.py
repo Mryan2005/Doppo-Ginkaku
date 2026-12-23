@@ -83,6 +83,27 @@ def create():
         self.assertNotIn("README.md:4", contracts)
         self.assertNotIn("405", contracts.replace(self.stamp, ""))
 
+    def test_mermaid_views_preserve_labels_loops_outcomes_and_source(self):
+        def step(line, title, **extra):
+            return dict(file="main.py", line=line, text=title, **extra)
+
+        steps = [step(4, "进入"), step(5, "有效？", next=[dict(to=3, label="是"), dict(to=5, label="否")]),
+                 step(6, '写入 "编号"'), step(6, "完成", next=[], outcome="success"),
+                 step(5, "重试？", next=[dict(to=2, label="继续"), dict(to=6, label="取消")]),
+                 step(6, "``` <script> |", outcome="failure")]
+        notes = dict(architecture=self.stamp, business=[dict(name="清理", room="历史", summary="删除", steps=steps)])
+        text = self.run_cli("text", "--no-save", notes=notes)
+        self.assertEqual(text.count("```mermaid"), 2)
+        overview, detail = [chunk.split("```")[0] for chunk in text.split("```mermaid")[1:]]
+        self.assertIn('N4 -->|"继续"| N2', overview)
+        self.assertIn('N5 -->|"继续"| N2', detail)
+        for diagram in (overview, detail):
+            self.assertIn("成功", diagram)
+            self.assertIn("失败", diagram)
+            self.assertNotIn("<script>", diagram)
+            self.assertIn("#34;", diagram)
+        self.assertIn("main.py:6", text)
+
     def test_notes_and_confirmed_design_with_discrepancy(self):
         nodes = {n["id"]: n for n in self.project["nodes"]}
         api = next(k for k in nodes if nodes[k]["name"].startswith("DELETE "))
@@ -106,6 +127,19 @@ def create():
         self.design.write_text("撤回")
         self.assertIn("changed", self.run_cli("text", "--output", self.out, notes=notes, fail=True))
         self.assertFalse(self.out.exists())
+
+    def test_legacy_graph_prose_uses_order_and_rejects_broken_transitions(self):
+        graph = self.work / "legacy.json"
+        steps = [dict(file="main.py", line=i, role=title) for i, title in [(5, "请求"), (6, "删除")]]
+        self.project["nodes"].append(dict(id="flow:0", kind="flow", name="清理", evidence=steps))
+        graph.write_text(json.dumps(self.project))
+        args = "text", "--graph", graph, "--no-save"
+        doc = self.run_cli(*args)
+        self.assertIn("N1 --> N2", doc)
+        self.assertEqual(doc.count("```mermaid"), 1)
+        steps[0]["next"] = [{"to": 99}]
+        graph.write_text(json.dumps(self.project))
+        self.assertIn("targets", self.run_cli(*args, fail=True))
 
     def test_graph_source_match_no_save_and_stale_notes(self):
         f = self.work / "project.json"

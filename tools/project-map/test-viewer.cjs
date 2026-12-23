@@ -588,6 +588,9 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find("#flow-dialog[open] .flow-node").count(),5);
   await find('[data-flow-mode="general"]').click();
   assert.equal(await find(".flow-node").count(),4);
+  await find("[data-mermaid]").click();
+  await find('[data-mermaid]:has-text("已复制")').waitFor();
+  assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).includes('N2 -->|"无"| N3'));
   assert.equal(await find(".flow-edge.current").count(),2);
   await find("[data-go-step='4']").click();
   assert.equal(await find(".flow-node.success").getAttribute("aria-pressed"),"true");
@@ -720,10 +723,17 @@ async function exercise(browser,{url,offline}){
   await search("合流示例");
   assert.equal(await find('[data-flow-mode="general"]').getAttribute("aria-pressed"),"true");
   assert.equal(await find(".flow-node").count(),6);
+  await find("[data-mermaid]").click();
+  const general=await find(".flow-source").inputValue();
+  assert.ok(general.startsWith("```mermaid\nflowchart TD"));
+  assert.ok(general.includes('N2 -->|"是"| N3'));
+  assert.equal(general.match(/--> N5/g).length,2);
   assert.equal(await find('.flow-edge[data-to="5"]').count(),2);
   await find('[data-step="3"]').click();
   await find('[data-detail-step="4"]').click();
   assert.equal(await find(".flow-node").count(),9);
+  await find("[data-mermaid]").click();
+  assert.ok((await find(".flow-source").inputValue()).includes("N4 --> N7"));
   assert.equal(await find(".flow-info strong").textContent(),"核对版本");
   await find('[data-go-step="7"]').click();
   assert.equal(await find(".flow-info strong").textContent(),"汇总结果");
@@ -731,6 +741,8 @@ async function exercise(browser,{url,offline}){
   await find("[data-expand-flow]").click();
   await find('[data-flow-mode="general"]').click();
   assert.equal(await find(".flow-edge.loop[data-to='1']").count(),1);
+  await find("[data-mermaid]").click();
+  assert.ok((await find(".flow-source").inputValue()).includes('N2 -->|"继续"| N1'));
   await find("[data-step='2']").click();
   await find("[data-go-step='1']").click();
   assert.equal(await find(".flow-info strong").textContent(),"检查");

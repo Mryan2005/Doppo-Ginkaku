@@ -57,6 +57,16 @@ def validate_fragment(language, content, dialect=None, filename="<source>"):
 def validate_fence(info, content):
     """Return whether a non-pseudocode fence counts as a design block."""
     language = info[0].lower() if info else ""
+    if language == "mermaid":
+        # Check the Framework flowchart header here. Full rendering is a separate check.
+        body = [line.strip() for line in content.splitlines() if line.strip() and not line.strip().startswith("%%")]
+        if not body or any(line.lstrip().startswith("%%{") for line in content.splitlines()):
+            raise SyntaxError("expected a Mermaid diagram without initialization directives")
+        if re.match(r"^(flowchart|graph)\b", body[0]):
+            if not re.match(r"^(flowchart|graph)\s+(TD|TB|LR|RL|BT)\b", body[0]) or len(body) < 2:
+                raise SyntaxError("expected a Mermaid flowchart direction and body")
+            return True
+        return False
     if language in SQL_FORMATS and len(info) > 2:
         raise SyntaxError("expected at most one SQL dialect in the code fence")
     if language in VALIDATORS or language in SQL_FORMATS or language in PYTHON_FENCES:

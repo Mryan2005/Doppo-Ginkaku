@@ -17,6 +17,7 @@ try:
     from pm_packages import Version
     from pm_reading import catalog, read_project
     from pm_search import FIELDS, GROUPS
+    from pm_mermaid import charts
     from pm_context import add_context, change_context
     from pm_workspace import manifest
     from pm_index import SourceIndex, map_directory
@@ -39,6 +40,8 @@ def report_data(data):
     if inner:
         report["nodes"] = [dict(n, innerFunctions=inner[n["id"]]) if n["id"] in inner else n
                            for n in data["nodes"]]
+    report["nodes"] = [dict(n, diagrams=charts(n["evidence"])) if n["kind"] == "flow" else n
+                       for n in report["nodes"]]
     report["searchSpec"] = dict(groups=GROUPS, fields=FIELDS)
     for key in ("transferObjects", "transfers"):
         report[key] = data["architecture"].get(key, [])

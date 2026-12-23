@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 
+from pm_arch import validate_flow
 from pm_index import map_directory
 from pm_text import documents
 from pm_text_knowledge import knowledge_sections
@@ -15,6 +16,15 @@ def check_graph(data, current):
     if len(ids) != len(data["nodes"]):
         raise ValueError("duplicate graph node")
     for node in data["nodes"]:
+        if node["kind"] == "flow":
+            steps = node.get("evidence", [])
+            if steps:
+                # Older source graphs can carry ordered prose without titles or transitions.
+                normalized = [dict(step, title=step.get("title", step.get("role")),
+                                   next=step.get("next", [{"to": i+1}] if i < len(steps) else []))
+                              for i, step in enumerate(steps, 1)]
+                node["evidence"] = validate_flow(node["id"], normalized, current["lines"], ids)
+            continue
         for row in node.get("evidence", []):
             if type(row["line"]) is not int or not 1 <= row["line"] <= current["lines"].get(row["file"], 0):
                 raise ValueError("graph evidence is outside the current source")

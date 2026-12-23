@@ -4,6 +4,7 @@ import re
 
 from pm_text_contracts import code, contracts, names, note, prose, relative, site
 from pm_transfer_notes import KINDS
+from pm_mermaid import charts
 
 NAMES = ("系统架构图.md", "模块职责.md", "接口契约.md")
 
@@ -275,6 +276,13 @@ def architecture(model):
         rows.extend(["", "### " + model.labels[flow["id"]], ""])
         if flow.get("summary"):
             rows.extend([prose(flow["summary"]), ""])
+        if flow.get("evidence"):
+            diagrams = charts(flow["evidence"])
+            if diagrams["general"] == diagrams["detail"]:
+                rows.extend(["#### 泛流程图与细节流程图（相同）", "", diagrams["detail"], ""])
+            else:
+                rows.extend(["#### 泛流程图", "", diagrams["general"], "",
+                             "#### 细节流程图", "", diagrams["detail"], ""])
         rows.extend(flow_steps(model, flow))
     return rows
 

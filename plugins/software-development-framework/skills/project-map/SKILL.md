@@ -25,7 +25,7 @@ L4 界面与导航在详情侧栏预览，L3 只放业务流程，L2 放 SQLite�
 
 - 用户单独输入 `/project-map`、`/project-map html`、`$project-map`，或要求直接创建项目地图网页时，默认扫描当前项目，指定项目时按指定根目录扫描。非 Android 项目直接执行下方命令。无需用户提供解释文件、选择格式或启动服务。
 - `no-save` 和只读请求优先。只问用途、源码位置或影响范围时按下文检索，直接回答问题。`no-save` 不写文件、不安装依赖、不启动服务。
-- 要求完整讲解、业务流程图或定制「快速了解」时，按[带讲解的地图](references/annotated-map.md)核实源码并导出。仅需实时预览时将下方 `html` 替换为 `serve --port 0`。用户同时要文件时另行导出。
+- 业务流程图使用 Markdown 内嵌 Mermaid，保留泛流程图与细节流程图。要求完整讲解、业务流程图或定制「快速了解」时，按[带讲解的地图](references/annotated-map.md)核实源码并导出。仅需实时预览时将下方 `html` 替换为 `serve --port 0`。用户同时要文件时另行导出。
 
 ```sh
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html

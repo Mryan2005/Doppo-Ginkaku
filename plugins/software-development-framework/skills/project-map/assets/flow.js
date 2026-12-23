@@ -69,26 +69,9 @@ function layoutFlow(steps){
   return {nodes,edges,width,height};
 }
 
-// Contract only unconditional chains. Keep the original step IDs for search and source jumps.
-function flowOverview(steps){
-  const incoming=Array(steps.length+1).fill(0),owner=[],groups=[],joined=new Set();
-  for(const step of steps)for(const edge of step.next)incoming[edge.to]++;
-  function successor(id){
-    const paths=steps[id-1].next;
-    if(id===1||paths.length!==1||paths[0].label||incoming[id]>1)return;
-    const to=paths[0].to;
-    if(to===1||incoming[to]!==1||steps[to-1].next.length>1)return;
-    return to;
-  }
-  for(let id=1;id<=steps.length;id++)joined.add(successor(id));
-  for(let id=1;id<=steps.length;id++){
-    if(joined.has(id))continue;
-    const members=[];
-    groups.push(members);
-    for(let at=id;at;at=successor(at)){
-      members.push(at);owner[at]=groups.length;
-    }
-  }
+function flowOverview(steps,groups){
+  const owner=[];
+  groups.forEach((group,i)=>group.forEach(id=>owner[id]=i+1));
   const stages=groups.map(members=>{
     const first=steps[members[0]-1],last=steps[members.at(-1)-1];
     const title=members.length>1&&!last.next.length?first.title+" · "+last.title:first.title;
@@ -179,6 +162,8 @@ function createFlowView(esc,icon){
       const active=(button.dataset.flowMode==="general")===general;
       button.setAttribute("aria-pressed",active);
     }
+    chart.querySelector("[data-mermaid]").textContent="复制 Mermaid";
+    chart.querySelector(".flow-source").hidden=true;
     viewport.innerHTML=draw();
     board=viewport.querySelector(".flow-board");
     choose(general?overview.owner[original]:original);
@@ -207,7 +192,7 @@ function createFlowView(esc,icon){
     dialog.replaceChildren();
     slot=panel.querySelector("#flow-slot");chart=null;
     if(!slot){flow=graph=board=viewport=objects=steps=overview=null;return}
-    flow=node;objects=byId;overview=flowOverview(node.evidence);
+    flow=node;objects=byId;overview=flowOverview(node.evidence,node.diagrams.groups);
     chart=document.createElement("section");
     chart.className="flow-chart";
     chart.innerHTML=`<div class="row flow-head"><h2 class="row">${icon("flow")}<span>业务流程图</span><strong>${esc(node.name)}</strong></h2>
@@ -218,7 +203,9 @@ function createFlowView(esc,icon){
       <div class="flow-modes" role="group" aria-label="流程层级">
         <button data-flow-mode="general">泛流程图 · ${overview.stages.length} 阶段</button>
         <button data-flow-mode="detail">细节流程图 · ${flow.evidence.length} 步</button>
+        <button data-mermaid>复制 Mermaid</button>
       </div>
+      <textarea class="flow-source" hidden readonly aria-label="Mermaid Markdown"></textarea>
       <div class="flow-body"><p class="flow-summary">${esc(node.summary)}</p>
         <div class="flow-viewport" role="group" aria-label="${esc(node.name)}流程图"></div>
         <div class="flow-info" aria-live="polite"></div></div>`;
@@ -227,10 +214,22 @@ function createFlowView(esc,icon){
     const saved=positions.get(flow);
     display(saved?.general??(flow.evidence.length>8&&overview.stages.length<flow.evidence.length),saved?.original||1);
     observer.observe(viewport);
-    chart.onclick=event=>{
+    chart.onclick=async event=>{
       const b=event.target.closest("button");
       if(!b)return;
       const d=b.dataset;
+      if("mermaid" in d){
+        const activeSteps=steps,source=flow.diagrams[steps===flow.evidence?"detail":"general"];
+        const field=chart.querySelector(".flow-source");
+        try{
+          await navigator.clipboard.writeText(source);
+          if(field.isConnected&&steps===activeSteps)b.textContent="已复制";
+        }catch{
+          if(!field.isConnected||steps!==activeSteps)return;
+          field.value=source;field.hidden=false;field.select();
+        }
+        return;
+      }
       if(d.flowMode)display(d.flowMode==="general",positions.get(flow).original);
       if(d.detailStep){display(false,Number(d.detailStep));board.querySelector('[aria-pressed="true"]').focus({preventScroll:true})}
       if(d.step)choose(Number(d.step));

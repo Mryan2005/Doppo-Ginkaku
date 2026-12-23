@@ -395,9 +395,11 @@ def run(args, roots):
 
 def main():
     try:
-        result = run(*parse_args())
+        args, roots = parse_args()
+        result = run(args, roots)
         if result is not None:
-            print(json.dumps(result, ensure_ascii=False))
+            compact = args.command == "context" and args.stage == "dev"
+            print(json.dumps(result, ensure_ascii=False, separators=(",", ":") if compact else None))
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError) as exc:

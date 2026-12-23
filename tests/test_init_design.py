@@ -326,6 +326,8 @@ def test_check_R002():
 
     def test_reject_outside_or_linked_destination(self):
         self.run_cli("--output", "docs/other.md", error=True)
+        self.run_cli("--output", "docs/design/plan.pdf", error=True)
+        self.assertFalse((self.root / "docs/design/plan.pdf").exists())
         self.run_cli("--output", "docs/design/../../file.md", error=True)
         (self.root / "docs").symlink_to(self.work, target_is_directory=True)
         self.run_cli(error=True)

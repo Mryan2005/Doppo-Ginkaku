@@ -103,6 +103,11 @@ class Loader:
     step(9,"保存成功",{outcome:"success"})
   ]},{room:"笔记",name:"循环示例",summary:"测试回边",steps:[
     step(1,"检查"),step(2,"还有？",{next:[{to:1,label:"继续"},{to:3,label:"完成"}]}),step(3,"结束")
+  ]},{room:"笔记",name:"合流示例",summary:"两路合流后返回",steps:[
+    step(1,"进入"),step(2,"已缓存？",{next:[{to:3,label:"是"},{to:5,label:"否"}]}),
+    step(3,"读取缓存"),step(4,"核对版本",{next:[{to:7}]}),
+    step(5,"加载记录"),step(6,"更新缓存"),step(7,"汇总结果"),
+    step(8,"编码响应"),step(9,"成功返回",{outcome:"success"})
   ]}];
   fs.writeFileSync(notes,JSON.stringify({architecture:scan.architecture.stamp,business,notes:[{id:book.id,stamp:book.stamp,what:"书本",role:"记录页面",
     classes:{"book.py:1":"保存记录的主键。","book.py:4":"按页码查阅 <b>正文</b>。"},
@@ -581,6 +586,16 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".flow-edge.current").count(),2);
   await find("[data-expand-flow]").click();
   assert.equal(await find("#flow-dialog[open] .flow-node").count(),5);
+  await find('[data-flow-mode="general"]').click();
+  assert.equal(await find(".flow-node").count(),4);
+  assert.equal(await find(".flow-edge.current").count(),2);
+  await find("[data-go-step='4']").click();
+  assert.equal(await find(".flow-node.success").getAttribute("aria-pressed"),"true");
+  assert.equal(await find(".flow-members button").count(),2);
+  await find("[data-detail-step='4']").click();
+  assert.equal(await find(".flow-info strong").textContent(),"写入笔记");
+  assert.equal(await find(".flow-node").count(),5);
+  await find(".flow-node.decision").click();
   const zoom=await find("[data-zoom=fit]").textContent();
   await find("[data-zoom=in]").click();
   assert.notEqual(await find("[data-zoom=fit]").textContent(),zoom);
@@ -593,6 +608,10 @@ async function exercise(browser,{url,offline}){
   assert.equal(await attr("selected"),"flow:0");
   await find(".flow-node.decision").press("Enter");
   await find("[data-go-step='4']").click();
+  await find('[data-flow-mode="general"]').click();
+  assert.equal(await find(".flow-node.success").getAttribute("aria-pressed"),"true");
+  await find('[data-flow-mode="detail"]').click();
+  assert.equal(await find(".flow-info strong").textContent(),"写入笔记");
   await find(".flow-targets button").click();
   assert.equal(await attr("selected"),"table:notes");
   await find("[data-back]").click();
@@ -698,8 +717,19 @@ async function exercise(browser,{url,offline}){
   assert.equal(await find(".code-site a").count(),0);
   await find("[data-copy-site]").first().click();
   assert.equal(await find(".code-site input").inputValue(),"api.py:8");
+  await search("合流示例");
+  assert.equal(await find('[data-flow-mode="general"]').getAttribute("aria-pressed"),"true");
+  assert.equal(await find(".flow-node").count(),6);
+  assert.equal(await find('.flow-edge[data-to="5"]').count(),2);
+  await find('[data-step="3"]').click();
+  await find('[data-detail-step="4"]').click();
+  assert.equal(await find(".flow-node").count(),9);
+  assert.equal(await find(".flow-info strong").textContent(),"核对版本");
+  await find('[data-go-step="7"]').click();
+  assert.equal(await find(".flow-info strong").textContent(),"汇总结果");
   await search("循环示例");
   await find("[data-expand-flow]").click();
+  await find('[data-flow-mode="general"]').click();
   assert.equal(await find(".flow-edge.loop[data-to='1']").count(),1);
   await find("[data-step='2']").click();
   await find("[data-go-step='1']").click();

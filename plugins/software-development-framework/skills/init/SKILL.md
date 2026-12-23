@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /init 初始化目标项目，默认从当前源�
 
 # 初始化开发流程
 
+需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。
+
 用 `/init` 检查指定项目如何开发和验收。先确认项目根目录、当前分支、未提交变更和生效的项目指令。只问怎么接入时给最短建议。只要求审批、检查、反推设计等单项时，限于指定范围。
 
 1. 查找 README、构建清单、测试配置、CI、需求与版本记录。沿用项目的包管理器和目录布局，记录各项依据。空项目保留未知项，别预设技术栈。

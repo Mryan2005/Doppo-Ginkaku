@@ -313,7 +313,7 @@ Framework 借鉴 [JitRL](https://arxiv.org/html/2601.18510v1) 的相似经验检
 /project-map 生成带业务流程图和「快速了解」导读的 HTML
 ```
 
-**[多项目地图](plugins/software-development-framework/skills/project-map/references/multiple-projects.md)** 保留各项目的房间、同名对象和源码位置。地图打开时隐藏关系线。点击侧栏的项目名查看跨项目关联，点击箱子只看该对象的直接关联。箭头从使用方指向依赖方，例如前端调用文件 → 后端 API。点空白处或按 Esc 收起。方法和路径匹配多个 API 时标出歧义，待核实后再补线。
+**[多项目地图](plugins/software-development-framework/skills/project-map/references/multiple-projects.md)** 保留各项目的房间、同名对象和源码位置。地图打开时隐藏关系线。点击侧栏的项目名查看跨项目关联，点击箱子只看该对象的直接关联。3D 视图中，楼间地铁连接项目车站，楼内箭头连接对象。双击楼名聚焦，点击轨道查看依据。右键选择「数据传输」，跨项目路径可播放列车演示。2D 箭头从使用方指向依赖方，例如前端调用文件 → 后端 API。点空白处或按 Esc 收起。方法和路径匹配多个 API 时标出歧义，待核实后再补线。
 
 Android 模块采用[Android 项目架构地图标准](plugins/software-development-framework/skills/project-map/references/android-map.md)。Codex 核对页面、流程、数据与实现后整理地图。选择 L4 页面，在详情侧栏切换已有布局和语言、放大查看。L3 只展示业务流程。L2 集中展示 SQLite、JSON 和多语言资源。非界面的 Java/Kotlin 实现归 L1。预览使用本地静态材料，缺失时注明原因。
 

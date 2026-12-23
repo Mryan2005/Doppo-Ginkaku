@@ -154,7 +154,7 @@ function createApiView(dialog,a,esc,icon){
   dialog.innerHTML=`<div class="api-shell">
     <div class="api-heading row">
       <span class="api-symbol">${icon("interface")}</span><h2>API 调试</h2>
-      <code title="${esc(a.handler)}()">${esc(a.handler)}()</code><span class="grow"></span>
+      ${a.handler?`<code title="${esc(a.handler)}()">${esc(a.handler)}()</code>`:""}<span class="grow"></span>
       ${transferButton(icon)}
       <button data-api-expand aria-label="最大化" title="最大化">${icon("expand")}</button>
       <button data-api-close aria-label="关闭 API 调试" title="关闭 (Esc)">${icon("close")}</button>

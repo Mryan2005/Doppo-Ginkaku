@@ -29,8 +29,8 @@ function createProjectView(data,nodes,esc,icon){
   }
   function overview(active,current){
     const rows=Array.from(groups.values(),g=>
-      `<button data-project="${g.id}" aria-pressed="${g.id===active}" ${!g.edges.length?"disabled":""}>
-        ${icon("cube")}<b>${esc(g.name)}</b><small>${g.count} 个对象</small><span>${g.edges.length} 条</span></button>`);
+      `<button data-project="${g.id}" ${g.count?"":"disabled"} aria-pressed="${g.id===active}">
+        ${icon("cube")}<b>${esc(g.name)}</b><small title="${esc(g.languages?.join(" / "))}">${esc(g.languages?.join(" / "))}</small><small>${g.count} 个对象</small><span>${g.edges.length} 条</span></button>`);
     return `<section class="project-groups">
       <h2 class="row">跨项目关联<span class="grow"></span>${active?'<button data-home>查看全部</button>':`<small>${pairs.size} 条</small>`}</h2>
       ${rows.join("")}
@@ -44,5 +44,5 @@ function createProjectView(data,nodes,esc,icon){
         ${edges.slice(0,4).map(e=>route(e,n.projectId)).join("")}
         ${edges.length>4?"<small>全部位置见下方「相关代码」</small>":""}</section>`;
   }
-  return {count:pairs.size,overview,detail,slice,has:id=>!!groups.get(id)?.edges.length};
+  return {count:pairs.size,route,overview,detail,slice,has:id=>groups.has(id)};
 }

@@ -665,3 +665,11 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .flow-modes{flex-wrap:wrap}
 .flow-modes [data-mermaid]{color:#2056cc}
 .flow-source{width:100%;min-height:84px;box-sizing:border-box;font:12px/1.5 monospace}
+#badges{overflow:hidden}
+.station{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;padding:6px 12px;background:#203854;color:white;font-weight:600;letter-spacing:.04em;box-shadow:0 3px 9px #162e5226;border-radius:6px;max-width:17vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.station:hover,.station[aria-pressed=true]{background:#2156d9;color:white}
+.rail-key{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin:14px 0;color:#526886}
+.rail-key span:before{content:"";display:inline-block;width:14px;height:4px;border-radius:4px;background:var(--color);vertical-align:middle;margin-right:4px}
+.rail-info{padding:12px;background:#f4f8ff;border-radius:10px;overflow-wrap:anywhere}
+.rail-info>button,.tx-ride,.project-groups>button[data-home]{background:#e1f5ee;color:#076850;border-radius:6px;padding:7px 10px;flex:none}
+.project-groups>button[data-project] small[title]{overflow:hidden;text-overflow:ellipsis;max-width:32%}

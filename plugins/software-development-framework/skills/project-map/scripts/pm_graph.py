@@ -11,8 +11,9 @@ from pm_reading import add_guide
 from pm_index import SourceIndex
 from pm_impact import mark_entries
 from pm_packages import Requirement, InvalidRequirement, canon, read_catalog, requirement_status
-from pm_sources import CLIENTS, NATIVE, OTHER, SOURCES, inventory, resolve
+from pm_sources import CLIENTS, NATIVE, OTHER, OTHER_SOURCES, SOURCES, inventory, resolve
 from pm_clients import link_clients
+from pm_languages import extend_graph, relative_imports
 
 FRAMEWORKS = {"flask", "scrapy", "django", "fastapi", "tornado", "starlette", "twisted",
               "pyqt5", "pyqt6", "pyside2", "pyside6", "pyramid", "sanic", "streamlit",
@@ -28,9 +29,8 @@ def manifests(files, warn):
     for file in files:
         name = Path(file).name
         if name in OTHER:
-            message = "仅提取 JPA 表映射，未分析 Java 包依赖" if name == "pom.xml" else f"已识别 {OTHER[name]}，未分析非 Python 依赖"
-            warn(file, 0, message)
-        elif (not file.endswith(SOURCES + CLIENTS) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
+            warn(file, 0, f"已识别 {OTHER[name]}，未解析该清单的包版本和间接依赖")
+        elif (not file.endswith(SOURCES + CLIENTS + OTHER_SOURCES) or name == "setup.py") and name not in ("RECORD", "top_level.txt"):
             yield file
 
 
@@ -193,9 +193,17 @@ def graph(root, *, files=None, allowed=(), cache=None, index=None, browser=True)
         link_clients(root, files, nodes, architecture, definitions, digests, warn)
     mark_entries(nodes.values())
     summarize_nodes(nodes, edges, definitions, digests)
-    return dict(project=root.name, layers=LAYERS, kinds=KINDS, nodes=list(nodes.values()), edges=edges,
+    data = dict(project=root.name, layers=LAYERS, kinds=KINDS, nodes=list(nodes.values()), edges=edges,
                 warnings=warnings, files=len(units), nativeFiles=sum(f.endswith(NATIVE) for f in files),
                 architecture=architecture)
+    # A Python map only adds browser clients proven by DTOs. Native export-only
+    # maps keep their existing handle view when there are no implementation files.
+    headers_only = nodes and data["nativeFiles"] and all(f.endswith((".h", ".hh", ".hpp", ".hxx")) for f in files)
+    if not browser or (not units and not headers_only):
+        extend_graph(root, files, data)
+        if browser:
+            relative_imports(data, [root])
+    return data
 
 
 def explanation_links(data):

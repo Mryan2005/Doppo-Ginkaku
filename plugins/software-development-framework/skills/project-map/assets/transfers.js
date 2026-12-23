@@ -82,7 +82,7 @@ function transferIndex(data,nodes){
   return {choices,sites:id=>adjacency.get(id)||[]};
 }
 
-function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
+function createTransfers({canPlay,play,esc,icon,tones,boxAt,closePop,locate,locationsFor}){
   const details=createTransferDetails(esc,icon);
   const menu=document.getElementById("node-menu"),dialog=document.getElementById("transfer-dialog");
   const stage=document.getElementById("stage"),tip=document.getElementById("tip");
@@ -309,7 +309,8 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
       <small>${esc(p.fn?[n.projectName,owner(p)].filter(Boolean).join(" · "):n.room)}</small></button>`;
   }
   function lane(edges,i){
-    return `<div class="tx-path row">${card(edges[0].from)}${edges.map((edge,j)=>{
+    const ride=canPlay()&&edges.some(e=>e.from.node.projectId!==e.to.node.projectId);
+    return `<div class="tx-path row">${ride?'<button class="tx-ride" data-ride="'+i+'">▶ 轨道演示</button>':""}${card(edges[0].from)}${edges.map((edge,j)=>{
       const label=edge.label||edge.items[0].label;
       return `<button class="tx-arrow" data-row="${i}" data-edge="${j}" aria-pressed="${active===edge}"
         aria-label="${esc(title(edge.from))} → ${esc(title(edge.to))} · ${esc(label)}">
@@ -482,6 +483,13 @@ function createTransfers({esc,icon,tones,boxAt,closePop,locate,locationsFor}){
       return;
     }
     const d=button.dataset;
+    if("ride" in d){
+      const row=lanes[page*pageSize+Number(d.ride)];
+      const steps=row.map(e=>e.returned||e);
+      if(row[0].returned)steps.reverse();
+      const edges=steps.filter(e=>e.from.node.id!==e.to.node.id).map(({items:[site]})=>({...site,kind:"transfer"}));
+      close();play(edges,schema.name);return;
+    }
     if("close" in d){close();return}
     if(button.matches(".tx-point")){
       if(!graph.length)dialog.querySelector(".tx-bottom").scrollIntoView({block:"nearest"});

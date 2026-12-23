@@ -109,7 +109,7 @@ def render(data, live=False, *, github=None, view="3d"):
         styles += "\n" + asset("android.css")
         page = page.replace("/*UI*/", asset("android.js") + "\n/*UI*/")
     page = page.replace("/*STYLE*/", styles)
-    for key in ("THREE", "INTERIORS", "HOUSE", "MODEL", "PLAN", "API-VIEW", "API-REQUEST",
+    for key in ("THREE", "INTERIORS", "HOUSE", "CITY", "MODEL", "PLAN", "API-VIEW", "API-REQUEST",
                 "INSPECTOR", "LOCATIONS", "CLASSES",
                 "FLOW", "READING", "IMPACT", "SEARCH", "TRANSFER-DETAILS", "TRANSFERS", "PROJECTS", "UI"):
         file = "three.min.js" if key == "THREE" else key.lower() + ".js"

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
+import re
 
 from pm_sources import CLIENTS
 
@@ -192,14 +193,29 @@ def client_sites(tree, routes, contracts, schemas, *, on_request=None):
             yield api, key, kind, name, node.start_point.row + 1
 
 
-def parse_clients(root, clients, warn):
+def script_source(file, raw):
+    """Keep original offsets in component files. Skip markup, comments and external scripts."""
+    if not file.endswith((".vue", ".svelte")):
+        return raw
+    result = bytearray(re.sub(rb"[^\r\n]+", lambda m: b" " * len(m[0]), raw))
+    blocks = re.compile(rb"<!--.*?-->|<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
+    for match in blocks.finditer(raw):
+        if match[1] is not None and not re.search(rb"\bsrc\s*=", match[1]):
+            result[match.start(2):match.end(2)] = match[2]
+    return bytes(result)
+
+
+def parse_clients(root, clients, warn, *, modules=False):
     try:
         from tree_sitter import Language, Parser
         import tree_sitter_typescript as ts
     except ImportError:
-        warn("JS / TS", 0, "缺少前端解析依赖，已跳过浏览器调用。请安装 requirements-map.txt。")
-        return
-    parsers = {True: Parser(Language(ts.language_typescript())), False: Parser(Language(ts.language_tsx()))}
+        warn("JS / TS", 0, "缺少前端解析依赖，已跳过脚本解析。请安装 requirements-map.txt。")
+        if not modules:
+            return
+        parsers = {}
+    else:
+        parsers = {True: Parser(Language(ts.language_typescript())), False: Parser(Language(ts.language_tsx()))}
     for file in clients:
         try:
             with (root / file).open("rb") as source:
@@ -210,9 +226,12 @@ def parse_clients(root, clients, warn):
         if len(raw) > 2 * 1024 * 1024:
             warn(file, 0, "跳过超过 2 MiB 的前端文件")
             continue
-        if b"fetch" not in raw and b"axios" not in raw:
+        if not modules and b"fetch" not in raw and b"axios" not in raw:
             continue
-        tree = parsers[file.endswith(".ts")].parse(raw)
+        if modules and (not parsers or not re.search(rb"\b(?:class|interface|enum|import|export|require)\b", raw)):
+            yield file, raw, None
+            continue
+        tree = parsers[file.endswith((".ts", ".mts", ".cts"))].parse(script_source(file, raw))
         yield file, raw, tree
 
 

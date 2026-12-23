@@ -1,6 +1,6 @@
 ---
 name: project-map
-description: "Doppo-Ginkaku · /project-map 导出单项目或多项目的离线 HTML、2D 或 3D 地图，点击查看跨项目调用箭头。/project-map text 输出系统架构图、模块职责与接口契约。追踪 API、DTO、类、表、依赖和调用链，支持 Android 界面预览。"
+description: "Doppo-Ginkaku · /project-map 导出单项目或多项目的离线 HTML、2D 或 3D 地图，按需查看楼间地铁与楼内箭头。/project-map text 输出系统架构图、模块职责与接口契约。追踪 API、DTO、类、表、依赖和调用链，支持 Android 界面预览。"
 ---
 
 # 项目地图
@@ -43,7 +43,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" html
 python3 -B "$MAP/scripts/project_map.py" --project "$WEB" --project "$API" --project "$LIB" html --view 2d
 ```
 
-初始隐藏箭头。点概览的项目看它与其他项目之间的关联，点箱子只看该对象的直接关联。箭头从使用方指向被调用方。核对调用位置、目标和歧义，未确认的关系不连线。`no-save` 用相同项目组合执行 `read` 或 `scan`，不导出网页。
+3D 中每个项目独立成楼，地铁只连接不同楼的车站，同楼对象用箭头连接。2D 保留对象间箭头。初始隐藏所有连线。点概览的项目看它与其他项目之间的关联，点箱子只看该对象的直接关联。箭头从使用方指向被调用方。核对调用位置、目标和歧义，未确认的关系不连线。`no-save` 用相同项目组合执行 `read` 或 `scan`，不导出网页。
 
 ## 2D 和 3D 视图
 

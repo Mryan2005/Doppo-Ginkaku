@@ -7,7 +7,7 @@ description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review�
 
 从 [`/wish` 的需求分析](../wish/SKILL.md)和需求 ID 出发，先建立系统边界和模型，再细化实现。按需求选择用例、领域对象及关系、对象生命周期、状态转换、调用顺序与数据流。用文本列清职责、约束和失败后的状态。涉及角色和用例时使用[文本 UML](../software-development-framework/references/design-uml.md)，不强制画图。
 
-`/design`、`$design` 按[设计流程](../software-development-framework/references/planning.md)起草或修订方案。先核对仓库、分支、已有改动和项目指令。每轮沿用[愿望](../wish/SKILL.md)的项目根目录与任务 UUID，读取最新[需求清单](../software-development-framework/references/intake.md)。直接进入设计时从当前请求整理清单。按 ID 修正，新增要求另列，保留全部选择、限制与例外。推断单列，依据不足只暂停受影响的小节。
+`/design`、`$design` 按[设计流程](../software-development-framework/references/planning.md)起草或修订方案。先核对仓库、分支、已有改动和项目指令。每轮沿用[愿望](../wish/SKILL.md)的项目根目录与任务 UUID，读取最新[需求清单](../software-development-framework/references/intake.md)。接手已有需求文档时按[旧稿需求编号](../software-development-framework/references/intake.md#旧稿需求编号)核对，缺号先问处理方式。直接进入设计时从当前请求整理清单。按 ID 修正，新增要求另列，保留全部选择、限制与例外。推断单列，依据不足只暂停受影响的小节。
 
 仅问预估时只读，不建档或起草。仅评审时直接进入下方评审步骤，不执行起草、建档或写入。
 

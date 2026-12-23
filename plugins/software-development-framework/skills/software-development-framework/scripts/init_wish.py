@@ -17,15 +17,25 @@ def wish_part(text):
     return text
 
 
-def wish_rows(text, errors):
+def unnumbered_item(raw):
+    item = re.match(r"^ {0,3}(?:[-*+]|\d+[.)、])\s+(.+)", raw)
+    return item and not re.match(r"[`\[]?[A-Za-z]+(?:[-_.][A-Za-z]+)*[-_.]?\d+", item[1])
+
+
+def wish_rows(text, errors, *, advice=None):
+    gaps = []
+    last_id = 0
     active = False
     wishes = {}
     for number, info, raw in markdown_parts(text):
         if info is not None:
             continue
         line = raw.strip()
+        if advice is not None:
+            for digits in re.findall(r"(?<![A-Za-z0-9])R([0-9]{1,18})(?![0-9])", line):
+                last_id = max(last_id, int(digits))
         if line.startswith("## "):
-            if active:
+            if active and advice is None:
                 break
             active = line == WISH
         elif active and (match := ROW.fullmatch(line)):
@@ -34,10 +44,17 @@ def wish_rows(text, errors):
                 errors.append(f"{key} 第 {number} 行重复需求编号")
             else:
                 wishes[key] = claim
-        elif active and re.match(r"[-*]\s+R\d", line):
+        elif active and re.match(r"(?:[-*+]|\d+[.)、])\s+R\d", line):
             errors.append(f"第 {number} 行需求格式应为 - R001 · 内容 · 来源")
+        elif advice is not None and active and unnumbered_item(raw):
+            gaps.append(number)
     if not wishes:
         errors.append("未识别到 /wish 编号条目，请人工对照原文，不能据此判断需求缺失")
+    if advice is not None and (gaps or errors):
+        candidates = "、".join(f"第 {line} 行 → R{last_id + i:03}" for i, line in enumerate(gaps[:8], 1))
+        if candidates:
+            advice.append(f"待核对的编号候选（共 {len(gaps)} 处，仅按本稿预排）{candidates}")
+        advice.append("请先核对项目编号约定和原文，确有缺号或冲突再询问用户：需求编号要补入原文、另建对照表，还是暂不处理？可自定规则。")
     return wishes
 
 
@@ -70,9 +87,9 @@ def check_claim(key, body, errors, notes):
         notes.append(f"{key} 未识别例外条件，核对失败、权限或重复操作是否适用")
 
 
-def audit(root, files, data, text, cases):
+def audit(root, files, data, text, cases, *, existing=False):
     errors, notes, rows = [], [], []
-    wishes = wish_rows(text, errors)
+    wishes = wish_rows(text, errors, advice=notes if existing else None)
     changes, evidence = documented_items(root, files, data, wishes, errors)
     for key, claim in wishes.items():
         body = REFERENCE.sub("", claim).strip(" ·。")

@@ -40,7 +40,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 ## 实施与核验
 
-按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
+接手已有需求文档时按[旧稿需求编号](../software-development-framework/references/intake.md#旧稿需求编号)核对，缺号先问处理方式。按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
 
 涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，从新旧入口验证状态一致。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
 

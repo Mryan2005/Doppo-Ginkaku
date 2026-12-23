@@ -121,6 +121,26 @@ def listing():
             self.assertEqual(manual.read_text(), original)
         self.assertFalse(self.home.exists())
 
+    def test_numbering_choice_for_existing_requirements_is_read_only(self):
+        manual = self.root / "docs/design.md"
+        manual.parent.mkdir()
+        numbered = "## 需求分析（/wish）\n- R009 · 收藏 · 来源 `app.py:1`\n"
+        for text, expected in [
+            ("# 需求\n支持收藏", "补入原文"),
+            (numbered + "- 取消收藏\n", "第 3 行 → R010"),
+            (numbered + "- REQ-9 收藏\n - 取消收藏\n", "第 4 行 → R010"),
+            (numbered + "1. R010 已有编号\n- 新功能\n## 设计\n关联 R011", "第 4 行 → R012"),
+            (numbered + "- R009 · 删除 · 来源 `app.py:1`", "重复需求编号"),
+        ]:
+            manual.write_text(text)
+            result = self.run_cli("--check-wish")
+            for item in (expected, "另建对照表", "暂不处理"):
+                self.assertIn(item, result)
+            self.assertEqual(manual.read_text(), text)
+        manual.write_text(numbered + "```md\n- 示例\n```\n")
+        self.assertNotIn("另建对照表", self.run_cli("--no-save"))
+        self.assertFalse(self.home.exists())
+
     def test_check_wish_flags_duplicate_and_conflict_before_design(self):
         draft = self.reviewed_input()
         draft["design"] = """## 需求分析（/wish）

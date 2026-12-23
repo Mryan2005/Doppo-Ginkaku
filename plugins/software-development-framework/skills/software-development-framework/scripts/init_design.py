@@ -143,10 +143,10 @@ def wish_preview(root, files, data, text, cases, existing):
     if text:
         result.append(report(*audit(root, files, data, text, cases)[-2:]))
     if existing:
-        result.append(f"保留已有设计 {existing}，未覆盖。以下检查沿用旧稿编号，按来源核对。")
+        result.append(f"保留已有设计 {existing}，未覆盖。以下按原文和来源核对旧稿。")
         try:
             prior = (root / existing).read_text(encoding="utf-8-sig")
-            result.append(report(*audit(root, files, data, prior, cases)[-2:]))
+            result.append(report(*audit(root, files, data, prior, cases, existing=True)[-2:]))
         except (SyntaxError, UnicodeError) as exc:
             result.append(f"旧稿 Markdown 格式异常，请人工核对。{exc}")
     return "\n\n".join(result)

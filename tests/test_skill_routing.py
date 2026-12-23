@@ -148,6 +148,18 @@ class SkillRoutingTests(unittest.TestCase):
             self.assertIn(clause, agile)
         self.assertIn("写入设计文稿 → 开发", (SKILLS / "quick-dev/SKILL.md").read_text(encoding="utf-8"))
 
+    def test_daily_edits_preserve_explicit_full_workflow(self):
+        dev = (SKILLS / "dev/SKILL.md").read_text(encoding="utf-8")
+        entry, rest = dev.split("## 日常小改", 1)
+        self.assertIn("「用满血版开发」等同 `/dev rigorous`", entry)
+        self.assertIn("即使任务很小也执行完整流程", entry)
+        self.assertIn("仅提及、否定或询问满血版不切档", entry)
+        daily = rest.split("## 敏捷开发", 1)[0]
+        for clause in ("风险低", "已有正式交接", "无需建任务", "独立复核", "自动走 Rigorous",
+                       "`no-save` 不进入修改循环"):
+            self.assertIn(clause, daily)
+        self.assertIn("开发前固定隐藏测试", rest)
+
     def test_packaged_design_examples_parse(self):
         scripts = SKILLS / ROUTER / "scripts"
         examples = ("acceptance", "example", "pseudocode", "semaphore", "sql", "theme", "ui", "uml")

@@ -99,7 +99,7 @@ def regression_candidates(report):
 
 
 def dev_test_plan(args, load, report):
-    """Suggest a first development run. Independent verification always uses its own full plan."""
+    """Plan development checks without changing the independent verification scope."""
     required = {project_relative_file(name).as_posix() for name in args.required_test}
     policy, reason = TEST_POLICIES[load]
     mandatory_full = args.full_tests or args.mode == "rigorous" or args.verification
@@ -121,8 +121,12 @@ def dev_test_plan(args, load, report):
             or any(tier not in ("direct", "via-caller", "indirect") for tier in scope.values())):
         return full("Missing direct tests or incomplete dependency evidence")
     keep = required | candidates.intersection(report["regression"]["changed"])
-    keep.update(test for test in candidates if scope[test] in ("direct", policy))
-    return dict(policy=policy, reason=reason, complete=True, selected=sorted(keep), deferred=sorted(candidates - keep))
+    keep.update(test for test in candidates if scope[test] == "direct")
+    # Keep selected backward-compatible. Only optional caller checks can wait for a stable batch.
+    later = {test for test in candidates - keep if scope[test] == policy}
+    selected = keep | later
+    return dict(policy=policy, reason=reason, complete=True, selected=sorted(selected),
+                afterBatch=sorted(later), deferred=sorted(candidates - selected))
 
 
 def execution_steps(mode, sessions, parallel):

@@ -19,7 +19,7 @@ description: "Doppo-Ginkaku 的 /wish 需求分析。用户希望梳理问题、
 
 1. 接手已有需求文档时按[旧稿需求编号](../software-development-framework/references/intake.md#旧稿需求编号)核对，缺号先问处理方式。按[需求清单](../software-development-framework/references/intake.md)沿用项目根目录和任务 UUID。允许保存时用[清单脚本](../software-development-framework/scripts/design_intake.py)的 `new` 建档，续办先 `show`。每轮按预期修订号 `update` 并回读，冲突时重读再合并。更正沿用条目 ID，补充另编 ID，保留未改的多选结果、否定条件、例外、数值和单位。延期和排除注明依据。用户明确的实现方式、性能目标和资源上限也要保留。未指定的取舍不变成验收条件。
 2. 用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage wish --task` 查现有入口、能力和限制。允许保存时加 `--index`，已有清单可用 `--requirements` 查重和冲突。回读源码核对，扫描不可用时查项目说明和相关文件。保留版本与位置，版本变化时重查受影响的事实。
-3. 每次需求分析与修订时，协调者按[通用案例与项目提示](../software-development-framework/references/design-experience.md#训练提示)用一两个操作词运行 `recall wish`。用户禁用经验时跳过。从 `case_prompts` 提取本次可能漏掉的场景，按用户原意核实，案例本身不算需求。沿主场景核对操作者、结果、失败和重复操作。无匹配也可提出有依据的建议，单列理由。推断和预选项不计入确认需求或验收条件，训练文本与分数不进清单。合并询问仍会影响目标、主要场景或范围的疑点，标为 `pending`，用户确认后用其原句更新。
+3. 每次需求分析与修订时，协调者按[通用案例与项目提示](../software-development-framework/references/design-experience.md#训练提示)用一两个操作词运行 `recall wish`。遇到惯用表达时在同次检索中核对[项目说法](../software-development-framework/references/design-experience.md#项目说法)，用户明确纠正的可复用含义按该节处理。用户禁用经验时跳过。从 `case_prompts` 提取本次可能漏掉的场景，按用户原意核实，案例本身不算需求。沿主场景核对操作者、结果、失败和重复操作。无匹配也可提出有依据的建议，单列理由。推断和预选项不计入确认需求或验收条件，训练文本与分数不进清单。合并询问仍会影响目标、主要场景或范围的疑点，标为 `pending`，用户确认后用其原句更新。
 
 ## 交付
 

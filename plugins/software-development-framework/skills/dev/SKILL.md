@@ -26,7 +26,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 ## 开发中检索知识库
 
-每次开工或续办，协调者核对项目、任务和权限后，在扩大源码阅读范围前按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)运行一次 `recall dev`。Quick 加 `--brief`。同一任务衔接设计或续办时，对当前上下文里仍有效的摘要传 `--seen 编号@修订`。先用 `knowledge` 摘要定位复用点和已知问题，结合 `case_prompts` 核对回归边界，只读相关源码验证。自然语言修改、敏捷开发和已交接的任务均适用。
+每次开工或续办，协调者核对项目、任务和权限后，在扩大源码阅读范围前按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)运行一次 `recall dev`。遇到惯用表达时在同次检索中核对[项目说法](../software-development-framework/references/design-experience.md#项目说法)，用户明确纠正的可复用含义按该节处理。Quick 加 `--brief`。同一任务衔接设计或续办时，对当前上下文里仍有效的摘要传 `--seen 编号@修订`。先用 `knowledge` 摘要定位复用点和已知问题，结合 `case_prompts` 核对回归边界，只读相关源码验证。自然语言修改、敏捷开发和已交接的任务均适用。
 
 切换到新模块、遇到新报错、测试失败或性能瓶颈时，先复用有效结论。缺线索再按[增量检索](../software-development-framework/references/knowledge.md#开发中增量检索)查询新路径、符号或症状，已读项用 `--seen 编号@修订` 跳过。不要每次编辑、重试或运行测试都重新查询。复用须有当前代码依据，不减少必要的验证。
 
@@ -46,7 +46,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 
 接手已有需求文档时按[旧稿需求编号](../software-development-framework/references/intake.md#旧稿需求编号)核对，缺号先问处理方式。按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
 
-涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，从新旧入口验证状态一致。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
+涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，按[界面取舍](../software-development-framework/references/design-ui.md#界面取舍)先核对并保留彩蛋及其触发链，再清理本轮冗余按钮、菜单、步骤和无用绑定，修复失效操作。从保留入口验证功能、权限与状态。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
 
 仅在 `/dev` 实际实现界面且用户明确要求借鉴现有 App 时，才按需查找参考。需求分析、设计、主题配置、只读预览和评审均不触发此检索。
 
@@ -54,7 +54,7 @@ description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提�
 - 优先使用用户给出的截图、版本和链接。材料不足时，可在 [UI Notes 截图库](https://uinotes.com/pin) 用公开的 App 名和页面功能搜索，也可用浏览器筛选、打开大图并对照相邻页面。禁止联网时跳过，不上传项目截图、源码或内部需求。
 - 只采用实际看见的布局和视觉细节，复用项目组件并保持跨页连续性。遵守已批准的设计和业务契约。交付时注明参考页面链接和采用的细节。无法查看时说明限制，不把搜索摘要当成已核实的截图。
 
-对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。Less Token 和 More Token 均可[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，失败或影响扩大时追加回归。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
+对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。各模式[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)。优先复用现有用例，按行为分批，先测直接影响和必测项，稳定后补调用方。避免重复运行已覆盖的套件，失败或范围不明时扩大检查。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
 
 ## 开发收尾
 

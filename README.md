@@ -292,6 +292,8 @@ Ask to review an exercise after answering to see the reasoning behind the refere
 /train upload <draft-id> no-save
 ```
 
+**Wording preferences stay local to each project.** They never appear in the contribution list and cannot be submitted to GitHub via `/train upload`. Use `/experience` to inspect, correct or forget them.
+
 `/train create` saves the case locally and returns an ID. `/train upload` lists drafts or accepts one or more IDs. Preview the selected drafts and confirm before opening a PR against [Mryan2005/Doppo-Ginkaku](https://github.com/Mryan2005/Doppo-Ginkaku). Upload skips project training records, leaves the current project untouched, and never merges automatically. `no-save` previews only. After review, merge, and a plugin update, the case appears in `/train cases`. See [contributing cases](plugins/software-development-framework/skills/train/references/contribute.md).
 
 ### Give feedback on decisions

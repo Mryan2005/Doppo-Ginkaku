@@ -245,6 +245,18 @@ class DesignSyntaxTests(unittest.TestCase):
             ('<section>Results', "unclosed UI tag"),
         ))
 
+    def test_ui_separates_menu_actions_and_form_submissions(self):
+        self.assertInvalidUi((
+            ('<nav><a href="/edit"><span><按钮>删除</按钮></span></a></nav>', "nested interactive"),
+            ('<按钮><a href="/help">帮助</a></按钮>', "nested interactive"),
+            ('<button><span><button>重复</button></span></button>', "nested interactive"),
+            ('<button><label for="del">保存</label></button><input id="del">', "nested interactive"),
+            ('<a href="/edit"><span tabindex="0">删除</span></a>', "nested interactive"),
+            ('<表单><div><form></form></div></表单>', "nested forms"),
+        ))
+        self.assertValid('~~~ui\n<nav><a href="/edit">编辑</a><按钮 点击时调用 remove>'
+                         '<span>删除</span></按钮></nav><label>名称<input></label>\n~~~\n', "markdown")
+
     def test_ui_diagnostics_point_to_the_markdown_line(self):
         result = self.check(
             '# Results\n```ui\n<main data-layout="relative">\n'

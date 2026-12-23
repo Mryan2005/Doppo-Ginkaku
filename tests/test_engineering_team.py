@@ -102,6 +102,7 @@ class TokenRouting(ProjectCliTests):
         self.assertEqual(plan["policy"], "direct")
         self.assertTrue(plan["complete"])
         self.assertEqual(plan["selected"], ["test_z.py"])
+        self.assertEqual(plan["afterBatch"], [])
         self.assertEqual(plan["deferred"], ["test_b.py"])
         self.assertTrue(plan["reason"])
         project = self.project.parent / "mapped"
@@ -118,7 +119,11 @@ class TokenRouting(ProjectCliTests):
         self.assertEqual(plan["policy"], "via-caller")
         self.assertTrue(plan["complete"])
         self.assertEqual(plan["selected"], ["test_b.py", "test_edited.py", "test_z.py"])
+        self.assertEqual(plan["afterBatch"], ["test_b.py"])
         self.assertEqual(plan["deferred"], ["test_a.py"])
+        early = self.route("standard", "--context", "-", "--required-test", "test_b.py", content=data)["testPlan"]
+        self.assertEqual(early["afterBatch"], [])
+        self.assertEqual(early["selected"], plan["selected"])
         required = ("--required-test", "test_a.py", "--required-test", "checks/public.js")
         pinned = self.route("standard", "--context", "-", *required, content=data)["testPlan"]
         self.assertEqual(pinned["selected"], ["checks/public.js", *high["regression"]["tests"]])
@@ -139,6 +144,7 @@ class TokenRouting(ProjectCliTests):
                 plan = self.route(mode, "--context", "-", *args, content=json.dumps(report))["testPlan"]
                 self.assertEqual(plan["policy"], "full")
                 self.assertEqual(plan["selected"], report["regression"]["tests"])
+                self.assertFalse(plan.get("afterBatch"))
                 self.assertEqual(plan["deferred"], [])
                 self.assertTrue(plan["reason"])
         # A directly tested file cannot hide another change with no direct test.

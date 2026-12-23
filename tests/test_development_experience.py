@@ -112,6 +112,45 @@ class DevelopmentExperienceTests(ProjectCliTests):
     def recall(self, stage, **kwargs):
         return self.invoke_json(SCRIPT, "recall", stage, value=QUERY, **kwargs)
 
+    def test_wording_is_local_exact_and_never_guesses_through_conflict(self):
+        event = dict(EVENT, choice="interpret", outcome="accepted", source={"kind": "user", "ref": "R2/rev3"},
+                     applies_to={"stage": "dev", "module": "history", "phrase": "收起来"},
+                     details={"meaning": "折叠侧栏", "boundary": "保留内容和入口"})
+        request = dict(QUERY, phrase="收起来")
+
+        def lookup(*flags, stage="dev", value=request, **kwargs):
+            return self.invoke_json(SCRIPT, "recall", stage, *flags, value=value, **kwargs).get("wording")
+
+        self.call("wording", "record", "0", value=event)
+        expected = dict(event["details"], id=event["id"])
+        self.assertEqual(lookup(), expected)
+        self.assertEqual(lookup("--brief"), expected)
+        self.assertIsNone(lookup("--cases-only"))
+        self.assertIsNone(lookup(project=self.other))
+        self.assertIsNone(lookup(stage="design"))
+        self.assertIsNone(lookup(value=dict(request, context={"module": "editor"})))
+        self.assertIsNone(lookup(value=dict(request, phrase="不要收起来")))
+        conflict = dict(request, context=dict(QUERY["context"], phrase="不要收起来"))
+        self.assertEqual(lookup(value=conflict), {"conflict": True})
+        self.assertIsNone(lookup(value=QUERY))
+        changed = dict(event, id="new", details=dict(event["details"], meaning="折叠历史分组"))
+        self.call("wording", "record", "1", value=changed)
+        self.assertEqual(lookup(), {"conflict": True})
+        self.call("wording", "invalidate", "2", "new", "纠正")
+        self.assertEqual(lookup(), expected)
+        self.call("wording", "forget", "3", event["id"])
+        self.assertIsNone(lookup())
+
+    def test_wording_needs_explicit_user_feedback_and_scope(self):
+        event = dict(EVENT, details={"meaning": "折叠", "boundary": "不删除"}, choice="interpret",
+                     applies_to={"stage": "dev", "module": "sidebar", "phrase": "收起来"})
+        self.call("wording", "record", "0", value=event, error="accepted")
+        event.update(source={"kind": "user", "ref": "R1"}, outcome="accepted")
+        self.call("wording", "record", "0", value=dict(event, applies_to={"stage": "dev"}), error="module")
+        self.call("wording", "record", "0", value=dict(event, expires_at="2020-01-01T00:00:00Z"))
+        result = self.invoke_json(SCRIPT, "recall", "dev", value=dict(QUERY, phrase="收起来", context={"module": "sidebar"}))
+        self.assertNotIn("wording", result)
+
     def test_stage_routing_bounded_and_scoped(self):
         for stage in STAGES:
             self.assertEqual(self.recall(stage)["observations"], [])

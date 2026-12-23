@@ -121,6 +121,8 @@ codex plugin add software-development-framework@mryan2005-framework
 /train upload <草稿编号> no-save
 ```
 
+**说法习惯仅保存在本机，按项目隔离。** 它们不会出现在投稿草稿列表中，不能通过 `/train upload` 提交到 GitHub PR。可用 `/experience` 查看、更正或忘记记录。
+
 `/train create` 不会上传内容。`/train upload` 只为选定的草稿向 [Mryan2005/Doppo-Ginkaku](https://github.com/Mryan2005/Doppo-Ginkaku) 发起 PR，不会读取项目训练记录、自动合并或修改当前项目。加 `no-save` 可只看预览。审核合并并更新插件后，案例会出现在 `/train cases`。详见[案例贡献流程](plugins/software-development-framework/skills/train/references/contribute.md)。
 
 ### 通过反馈调整推断

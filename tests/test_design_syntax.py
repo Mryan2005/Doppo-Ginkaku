@@ -99,6 +99,12 @@ class DesignSyntaxTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(message, result.stderr)
 
+    def test_mermaid_flow_header(self):
+        valid = '```mermaid\nflowchart TD\n    A["进入"] --> B["结束"]\n```'
+        self.assertEqual(self.check(valid, "markdown").returncode, 0)
+        for header in ("flowchart typo", "%%{init: {}}%%\nflowchart TD"):
+            self.assertNotEqual(self.check(valid.replace("flowchart TD", header), "markdown").returncode, 0)
+
     def test_markdown_checks_python_and_reports_document_line(self):
         result = self.check(
             "# Design\n```pseudocode\n检查库存。\n```\n"

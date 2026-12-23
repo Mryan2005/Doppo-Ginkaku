@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 # 快速开发
 
-需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。
+需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 
 `/quick-dev <需求>`、`$quick-dev <需求>` 和「快速开发，……」授权按本次要求连续完成 **提要求 → 写入设计文稿 → 开发 → 验收**。需求明确时直接做完，不要求用户逐步输入 `/wish`、`/design`、`/approve` 或 `/dev`。
 

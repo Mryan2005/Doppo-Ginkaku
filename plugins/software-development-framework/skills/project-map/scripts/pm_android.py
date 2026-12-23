@@ -2,29 +2,11 @@
 import base64
 import re
 
-from pm_arch import chart_steps
+from pm_arch import validate_flow
 
 LAYERS = ["界面与导航", "业务逻辑", "数据与存储", "基础设施"]
 KINDS = {"local": "项目代码", "source": "项目资源", "stdlib": "标准库", "framework": "框架"}
 IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})")
-
-
-def validate_flow(key, steps, lines, nodes):
-    # Reuse the existing branch and reachability checks on normalized steps.
-    if any("next" not in step or not isinstance(step.get("file"), str) for step in steps):
-        raise ValueError(f"{key}: each step needs source and explicit transitions")
-    raw_steps = []
-    for step in steps:
-        if not step["file"] or type(step.get("line")) is not int or not step.get("title"):
-            raise ValueError(f"{key}: each step needs a title and source location")
-        if any(target not in nodes for target in step.get("links", [])):
-            raise ValueError(f"{key}: unresolved flow reference")
-        raw = dict(step, text=step.get("role"))
-        # chart_steps normalizes an omitted outcome to None, including intermediate steps.
-        if raw.get("outcome") is None:
-            raw.pop("outcome", None)
-        raw_steps.append(raw)
-    chart_steps(raw_steps, lines)
 
 
 def _validate_layer(key, node, data, nodes):

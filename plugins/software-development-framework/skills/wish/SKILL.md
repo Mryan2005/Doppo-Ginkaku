@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku 的 /wish 需求分析。用户希望梳理问题、
 
 # 需求分析
 
-需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。
+需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 
 从参与者的角度说明谁在什么条件下遇到什么问题，希望完成什么、看到什么结果。按场景拆出功能、业务约束、非功能要求、范围和例外。区分用户目标和实现手段，接口结构、类的分工与算法留给 [`/design`](../design/SKILL.md)。
 

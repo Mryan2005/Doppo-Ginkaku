@@ -23,35 +23,37 @@ from pm_workspace import check_context, manifest, sources
 from project_map import Snapshot
 from init_design_sections import WISH, split_parts, verified_excerpts
 from design_markdown import markdown_parts
-from init_wish import audit, report, wish_part
+from init_wish import ROW, audit, report, wish_part
 from pm_as_built import inventory, knowledge, render, requirements
 
-DESIGNS = {"现状设计", "现状设计稿", "设计", "设计文档", "系统设计", "软件设计", "design", "as-built"}
+DESIGNS = {"现状设计", "现状设计稿", "设计", "设计稿", "详细设计", "设计文档", "系统设计", "软件设计", "design", "as-built"}
 MARKER = "<!-- /init · /wish + /design -->"
 REVISION_NAME = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-r[1-9]\d*\.md", re.I)
 
 
-def baseline(root):
-    for path in (root, root / "docs", root / "docs/design"):
-        if not path.is_dir() or path.resolve() != path:
+def design_files(root):
+    extensions = (".md", ".mdx", ".rst")
+    docs = sources(root, scopes=(Path("docs"),), extra=extensions)
+    files = sorted(root.iterdir()) + [root / name for name in sorted(docs)]
+    for file in files:
+        if file.suffix.lower() not in extensions or file.is_symlink() or not file.is_file():
             continue
-        for file in sorted(path.iterdir()):
-            if file.stem.lower() in DESIGNS and file.suffix.lower() in {".md", ".mdx", ".rst"}:
-                return file.relative_to(root).as_posix()
-            if path == root / "docs/design" and is_design(file):
-                return file.relative_to(root).as_posix()
+        rel = file.relative_to(root)
+        stem = file.stem.lower()
+        if (stem in DESIGNS or stem.endswith(("-design", "设计稿", "详细设计", "设计文档"))
+                or (rel.is_relative_to("docs/design") and is_design(file))):
+            yield rel.as_posix()
 
 
 def is_design(file):
-    if file.suffix.lower() != ".md" or file.is_symlink() or not file.is_file():
-        return False
     if REVISION_NAME.fullmatch(file.name):
         return True
     with file.open("rb") as stream:
         if MARKER.encode() in stream.read(2048):
             return True
     try:
-        return any(info is None and line.strip() == WISH
+        index = file.stem.lower() in {"readme", "index", "目录", "索引"}
+        return any(info is None and (line.strip() == WISH if index else line.strip())
                    for _, info, line in markdown_parts(file.read_text(encoding="utf-8-sig")))
     except (UnicodeError, SyntaxError):
         return False
@@ -70,7 +72,7 @@ def existing_design(root, output):
             return name
     except FileNotFoundError:
         pass
-    return baseline(root) if output is None else None
+    return next(design_files(root), None) if output is None else None
 
 
 def scan(root, notes, existing, brief):
@@ -152,22 +154,83 @@ def wish_preview(root, files, data, text, cases, existing):
     return "\n\n".join(result)
 
 
-def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False):
+def rewrite_target(root, source, output):
+    path = Path(source)
+    if (path.is_absolute() or ".." in path.parts or path.as_posix() != source
+            or path.suffix.lower() not in {".md", ".mdx", ".rst"}
+            or (root / path).resolve() != root / path or not (root / path).is_file()
+            or any(c in source for c in "\r\n`")):
+        raise ValueError("请选择项目内已有的设计文稿，不能使用链接或项目外路径")
+    target = output if output is not None else f"docs/design/{path.stem}-rewrite.md"
+    if source == target:
+        raise ValueError("重写必须另存新稿，不能覆盖原稿")
+    return target
+
+
+def check_mapping(source, original, prose):
+    citations = {}
+    for line in prose:
+        for number in re.findall(rf"`{re.escape(source)}:([0-9]+)`", line):
+            citations.setdefault(number, set()).update(re.findall(r"(?<![A-Za-z0-9])R[0-9]{3,}(?![0-9])", line))
+    active = False
+    missing = []
+    for number, info, line in markdown_parts(original):
+        if info is not None:
+            continue
+        line = line.strip()
+        if line.startswith("## "):
+            active = line == WISH
+        elif active and (item := ROW.fullmatch(line)) and item[1] not in citations.get(str(number), ()):
+            missing.append(f"{item[1]} `{source}:{number}`")
+    if missing:
+        raise ValueError("请在旧稿引用行逐项对照原需求编号：" + "、".join(missing))
+
+
+def rewrite_intro(root, source, pin, excerpts, text, supplied):
+    if source not in pin["files"]:
+        raise ValueError("重写时请用 --file 将原稿纳入 project_context")
+    if supplied:
+        # verified_excerpts has already checked these locations against the pinned project.
+        locations = {e["source"] for e in excerpts if e["source"].rpartition(":")[0] == source}
+        prose = [line for _, info, line in markdown_parts(text) if info is None]
+        if not any(f"`{site}`" in line for line in prose for site in locations):
+            raise ValueError("重写稿须在正文引用旧稿位置，并在 evidence 附对应的已核实摘录")
+        original = (root / source).read_text(encoding="utf-8-sig")
+        check_mapping(source, original, prose)
+    kind = "按新版架构重写自" if supplied else "重写预览骨架，待逐项核对原稿"
+    return f"{kind} `{source}`，原稿保留。"
+
+
+def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False,
+               rewrite_from=None):
     root = project.resolve(strict=True)
     if project.is_symlink() or not root.is_dir():
         raise ValueError("请指定实际目标项目目录")
+    if rewrite_from is not None:
+        if check_wish:
+            raise ValueError("--check-wish 仅检查需求，不能同时重写设计稿")
+        output = rewrite_target(root, rewrite_from, output)
     existing = existing_design(root, output)
+    if rewrite_from and existing:
+        return f"保留已有设计 {existing}，未覆盖。请核对新版内容后再决定是否另建修订。"
     brief = check_wish or bool(existing)
     pin, files, data, text, excerpts, cases = (supplied_draft(root, draft) if draft
-                                             else scan(root, notes, existing, brief))
+                                             else scan(root, notes, rewrite_from or existing, brief))
     if brief:
         result = wish_preview(root, files, data, text, cases, existing if not draft else None)
         check_context(root, pin)
+        if existing and not check_wish and not output:
+            names = "、".join(design_files(root))
+            result += f"\n\n已有文稿 {names}。请选择：保留原稿并检查、只补缺失部分，或按新版架构重写并另存。"
         return (f"保留已有设计 {existing}，未覆盖。\n" if existing and draft else "") + result
     if not text:
         return "缺少可核实的实现依据，未创建设计稿。若有未识别的源码，请按模块补读后提供补充稿。"
     if not no_save and not draft:
         raise ValueError("静态骨架仅供预览。请核对源码，按 /wish 和 /design 补全后用 --draft - 送审")
+    if rewrite_from:
+        intro = rewrite_intro(root, rewrite_from, pin, excerpts, text, bool(draft))
+        title, _, body = text.partition("\n")
+        text = f"{title}\n\n{intro}\n\n{body}"
     task = None if no_save else str(uuid4())
     checked = audit(root, files, data, text, cases)
     checkpoint, packet = candidate(pin, text, excerpts, task, checked, scaffold=not draft)
@@ -197,6 +260,7 @@ def publish(root, output, pin, task, checkpoint, packet):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", required=True, type=Path)
+    cli.add_argument("--rewrite-from", metavar="SOURCE", help="rewrite an explicitly selected document into a new Markdown file")
     cli.add_argument("--output", help="optional project-relative Markdown file under docs/design/")
     inputs = cli.add_mutually_exclusive_group()
     inputs.add_argument("--notes", help="project-map notes JSON or -")

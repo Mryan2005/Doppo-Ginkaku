@@ -257,6 +257,67 @@ def test_check_R002():
         self.assertEqual(manual.read_text(), "已有人工设计")
         self.assertFalse((self.work / "syntax.json").exists())
 
+    def test_existing_design_choice_and_reviewed_rewrite(self):
+        old = "docs/design/favorites.md"
+        original = "# 收藏需要持久化"
+        manual = self.save(old, original)
+        args = ("--rewrite-from", old)
+        target = manual.with_name("favorites-rewrite.md")
+        self.assertIn("按新版架构重写", self.run_cli())
+        self.assertNotIn("按新版架构重写", self.run_cli("--check-wish"))
+        self.assertIn("重写预览骨架", self.run_cli(*args, "--no-save"))
+        draft = self.reviewed_input()
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", old, tool=MAP))["project_context"]
+        self.assertIn("引用旧稿", self.run_cli(*args, "--draft", "-", data=draft, error=True))
+        draft["evidence"].append(dict(source=old + ":1", text=original))
+        draft["design"] = draft["design"].replace("是否持久化待确认。", f"旧稿 `{old}:1` 要求持久化，当前未实现。")
+        self.assertIn("当前未实现", self.run_cli(*args, "--draft", "-", "--no-save", data=draft))
+        self.assertFalse(target.exists())
+        self.assertFalse((self.work / "logic.json").exists())
+        self.run_cli(*args, "--draft", "-", data=draft)
+        saved = target.read_text()
+        self.assertIn(f"按新版架构重写自 `{old}`", saved)
+        self.assertIn("当前未实现", saved)
+        self.assertTrue((self.work / "logic.json").exists())
+        self.assertIn("未覆盖", self.run_cli(*args))
+        self.assertEqual(target.read_text(), saved)
+        self.assertEqual(manual.read_text(), original)
+
+    def test_nested_design_requires_old_ids_in_mapping(self):
+        old = "docs/design/store/orders.md"
+        row = "- R008 · 收藏应持久化"
+        self.save(old, "## 需求分析（/wish）\n" + row)
+        self.save("docs/design/index.md", "# 目录")
+        result = self.run_cli()
+        self.assertIn(old, result)
+        self.assertNotIn("index.md", result)
+        draft = self.reviewed_input()
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", old, tool=MAP))["project_context"]
+        draft["evidence"].append(dict(source=old + ":2", text=row))
+        draft["design"] = draft["design"].replace("是否持久化待确认。", f"旧稿 `{old}:2` 要求持久化。")
+        args = ("--rewrite-from", old, "--draft", "-", "--no-save")
+        self.assertIn("R008", self.run_cli(*args, data=draft, error=True))
+        draft["design"] = draft["design"].replace("旧稿", "R008 → R002 旧稿")
+        self.assertIn("R008 → R002", self.run_cli(*args, data=draft))
+
+    def test_rewrite_rejects_unsafe_or_stale_source(self):
+        old = "docs/design.md"
+        manual = self.save(old, "# 收藏")
+        manual.with_name("link.md").symlink_to(manual)
+        for source in ("../design.md", "docs/link.md", "docs/absent.md"):
+            self.run_cli("--rewrite-from", source, error=True)
+        args = ("--rewrite-from", old)
+        self.run_cli(*args, "--check-wish", error=True)
+        self.run_cli(*args, "--output", old, error=True)
+        draft = self.reviewed_input()
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", old, tool=MAP))["project_context"]
+        manual.write_text("# 已修改")
+        self.assertIn("修订已变", self.run_cli(*args, "--draft", "-", data=draft, error=True))
+        self.assertFalse((self.root / "docs/design").exists())
+
     def test_stop_on_review_failure_reused_thread_and_changed_source(self):
         draft = self.reviewed_input()
         for mode in ("syntax", "logic", "shared", "mutate"):

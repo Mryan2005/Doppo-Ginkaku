@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku 的 /design 建模、详细设计和 /design review�
 
 # 建模、详细设计与评审
 
-需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。
+需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 
 从 [`/wish` 的需求分析](../wish/SKILL.md)和需求 ID 出发，先建立系统边界和模型，再细化实现。按需求选择用例、领域对象及关系、对象生命周期、状态转换、调用顺序与数据流。用文本列清职责、约束和失败后的状态。涉及角色和用例时使用[文本 UML](../software-development-framework/references/design-uml.md)，不强制画图。
 

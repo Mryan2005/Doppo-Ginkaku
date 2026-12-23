@@ -227,6 +227,24 @@ def chart_steps(steps, lines):
     return result
 
 
+def validate_flow(key, steps, lines, nodes):
+    # Reuse the existing branch and reachability checks on normalized steps.
+    if any("next" not in step or not isinstance(step.get("file"), str) for step in steps):
+        raise ValueError(f"{key}: each step needs source and explicit transitions")
+    raw_steps = []
+    for step in steps:
+        if not step["file"] or type(step.get("line")) is not int or not step.get("title"):
+            raise ValueError(f"{key}: each step needs a title and source location")
+        if any(target not in nodes for target in step.get("links", [])):
+            raise ValueError(f"{key}: unresolved flow reference")
+        raw = dict(step, text=step.get("role"))
+        # chart_steps normalizes an omitted outcome to None, including intermediate steps.
+        if raw.get("outcome") is None:
+            raw.pop("outcome", None)
+        raw_steps.append(raw)
+    return chart_steps(raw_steps, lines)
+
+
 def _business_edges(key, steps, nodes):
     for s in steps:
         for target in s["links"]:

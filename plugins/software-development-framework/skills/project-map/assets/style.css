@@ -661,3 +661,7 @@ pre{margin:9px 0 0;padding:14px 13px;border-radius:10px;background:#172b46;color
 .flow-members{display:grid;gap:5px;margin:10px 0}
 .flow-members button{justify-content:flex-start}
 .flow-members svg{margin-left:auto;flex:none}
+
+.flow-modes{flex-wrap:wrap}
+.flow-modes [data-mermaid]{color:#2056cc}
+.flow-source{width:100%;min-height:84px;box-sizing:border-box;font:12px/1.5 monospace}

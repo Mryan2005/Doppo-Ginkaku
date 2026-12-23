@@ -2,9 +2,11 @@
 
 **English** · [简体中文](README.zh.md)
 
-Software Development Framework is a Codex plugin for working in large codebases. It helps Codex find the relevant code, trace each requirement from the original request through implementation, and check that existing behavior still works.
+**Tell Codex what to change. It finds the code, makes the edit and checks the result.**
 
-Start with a plain-language request. The plugin follows the relevant entry points, dependencies, and tests. An independent verifier can look for missed requirements, and controlled comparisons can measure accuracy and token use across an entire task.
+Try “The save button stays disabled after a failed request. Fix it and keep my draft.” For a small, local fix, the plugin checks the affected behavior and gets an independent second look. No setup questionnaire, design document or command sequence is required.
+
+For a full design, separate reviews, hidden tests and independent acceptance, use `/dev rigorous`. Automatic mode selects this path for high-risk changes. Project rules still apply.
 
 [Install](#installation) · [Choose a skill](#choose-a-skill) · [Development modes](#development-modes) · [Project maps](#project-maps) · [Documentation](#documentation)
 

@@ -43,6 +43,8 @@ runBrowser({root},async browser=>{
   await f("#threeD").click();
   assert.equal(await canvas.getAttribute("data-selected"),api);
   assert.equal(await canvas.getAttribute("data-edges"),"2");
+  assert.equal(await canvas.getAttribute("data-rails"),"1"); // one inter-building railway and one ordinary local arrow
+  assert.equal(await canvas.getAttribute("data-local-arrows"),"1");
   await page.keyboard.press("Escape");
   assert.equal(await canvas.getAttribute("data-edges"),"0");
   await f('[data-project="p2"]').click();
@@ -51,17 +53,43 @@ runBrowser({root},async browser=>{
   await page.waitForFunction(()=>document.querySelector("canvas")?.width>200);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await shot("model");
-  // The first client is in the upper left room of this two-storey projection.
+  assert.equal(await canvas.getAttribute("data-buildings"),"3");
+  assert.equal(await canvas.getAttribute("data-rails"),"2");
+  assert.equal(await canvas.getAttribute("data-local-arrows"),"0");
+  const station=f('[data-building="p1"]');
   const frame=await canvas.boundingBox();
-  for(let y=.40;y<.53;y+=.02){
-    await page.mouse.move(frame.x+frame.width*.29,frame.y+frame.height*y);
-    if(await f("#tip").isVisible()&&(await f("#tip").textContent()).includes("favorites.ts"))break;
+  // Use actual WebGL hit testing. Look around the left station rather than relying on a single pixel.
+  async function findHit(x,y,dx,dy,re){
+    for(let i=0;i<=10;i++){
+      await page.mouse.move(frame.x+frame.width*(x+i*dx),frame.y+frame.height*(y+i*dy));
+      if(await f("#tip").isVisible()&&re.test(await f("#tip").textContent()))return;
+    }
+    assert.fail("No visible hit for "+re);
   }
-  assert.match(await f("#tip").innerText(),/favorites\.ts/);
+  await findHit(.32,.56,0,.016,/→/);
+  await page.mouse.down();await page.mouse.up();
+  assert.match(await f(".rail-info").innerText(),/HTTP.*\.ts:\d/s);
+  assert.equal(await f(".rail-info .project-route").count(),2);
+  await page.keyboard.press("Escape");
+  await station.dblclick();
+  assert.equal(await canvas.getAttribute("data-focus"),"p1");
+  await page.keyboard.press("Escape");
+  assert.equal(await canvas.getAttribute("data-focus"),"");
+  await findHit(.17,.45,0,.012,/favorites\.ts/);
   await page.mouse.down();await page.mouse.up();
   assert.equal(await canvas.getAttribute("data-selected"),client);
   assert.equal(await canvas.getAttribute("data-edges"),"1");
+  await f("#details [data-transfers]").first().click();
+  await f("[data-ride]").first().click();
+  assert.equal(await canvas.getAttribute("data-train"),"true");
+  assert.equal(await canvas.getAttribute("data-edges"),"2");
+  assert.equal(await canvas.getAttribute("data-rails"),"1");
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  if(process.env.MAP_SCREENSHOTS)await page.waitForTimeout(850);
+  await shot("train");
   await page.keyboard.press("Escape");
+  assert.equal(await canvas.getAttribute("data-rails"),"0");
+  assert.equal(await canvas.getAttribute("data-train"),"false");
   await f('[data-project="p2"]').click();
   await f("#twoD").click();
   assert.equal(await lines.count(),3);

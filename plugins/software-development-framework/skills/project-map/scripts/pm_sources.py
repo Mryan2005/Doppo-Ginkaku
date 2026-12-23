@@ -9,7 +9,8 @@ SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", "build", "dist", "
         "target", ".next", ".nuxt", ".gradle", "coverage", ".turbo"}
 NATIVE = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx")
 SOURCES = (".py", ".java", ".sql", *NATIVE)
-CLIENTS = (".js", ".jsx", ".mjs", ".ts", ".tsx")
+CLIENTS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte")
+OTHER_SOURCES = (".kt", ".kts", ".go", ".cs", ".rs", ".php", ".swift", ".rb", ".dart")
 MANIFESTS = {"pyproject.toml", "uv.lock", "poetry.lock", "setup.py"}
 OTHER = {"package.json": "JS / TS", "pom.xml": "Java"}
 
@@ -33,7 +34,7 @@ def inventory(root, *, exclude=()):
         dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder) / d).is_symlink()
                          and (not exclude or Path(folder) / d not in exclude))
         for name in files:
-            if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES + CLIENTS)
+            if (name in MANIFESTS or name in OTHER or name.endswith(SOURCES + CLIENTS + OTHER_SOURCES)
                     or (name.startswith("requirements") and name.endswith(".txt"))):
                 add_file(root, Path(folder) / name, result)
         add_environment_metadata(root, Path(folder), result)

@@ -192,7 +192,7 @@ function createFlowView(esc,icon){
     dialog.replaceChildren();
     slot=panel.querySelector("#flow-slot");chart=null;
     if(!slot){flow=graph=board=viewport=objects=steps=overview=null;return}
-    flow=node;objects=byId;overview=flowOverview(node.evidence,node.diagrams.groups);
+    flow=node;objects=byId;overview=flowOverview(node.evidence,node.diagrams?.groups??node.evidence.map((_,i)=>[i+1]));
     chart=document.createElement("section");
     chart.className="flow-chart";
     chart.innerHTML=`<div class="row flow-head"><h2 class="row">${icon("flow")}<span>业务流程图</span><strong>${esc(node.name)}</strong></h2>
@@ -203,7 +203,7 @@ function createFlowView(esc,icon){
       <div class="flow-modes" role="group" aria-label="流程层级">
         <button data-flow-mode="general">泛流程图 · ${overview.stages.length} 阶段</button>
         <button data-flow-mode="detail">细节流程图 · ${flow.evidence.length} 步</button>
-        <button data-mermaid>复制 Mermaid</button>
+        <button data-mermaid ${node.diagrams?"":"hidden disabled"}>复制 Mermaid</button>
       </div>
       <textarea class="flow-source" hidden readonly aria-label="Mermaid Markdown"></textarea>
       <div class="flow-body"><p class="flow-summary">${esc(node.summary)}</p>

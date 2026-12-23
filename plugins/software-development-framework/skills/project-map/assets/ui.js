@@ -7,7 +7,7 @@ let data=initial.data, connected=false, selected=null, view="overview", tab="use
 let projection=document.documentElement.dataset.mapView;
 let inside=null,trail=null,slice,ordered;
 let quickIndex=null,mapDirty=true;
-let projects,activeProject=null;
+let projects,activeProject=null,journey=null;
 let levels=new Set([0,1,2,3]), kinds=new Set(Object.keys(data.kinds)), back=[], byId, links, conflicts, model;
 const tones={source:"#307d96",api:"#2467d9",handle:"#6194bd",flow:"#eb9541",table:"#1aab91",framework:"#7257c8",library:"#6397b8",local:"#4973a7",stdlib:"#94a6be",unknown:"#9677c5"};
 const paths={
@@ -50,9 +50,40 @@ const flowView=createFlowView(esc,icon);
 const reading=createReadingView(esc,icon,tones);
 const android=initial.data.android?createAndroidPreview():null;
 const searchPanel=createProjectSearch(esc,icon,summary,!!android);
-const pickObject=(id,edge)=>select(id,edge,true);
+function pickObject(id,edge){
+  if(!edge?.crossProject&&edge?.kind!=="transfer")return select(id,edge,true);
+  if(document.body.classList.contains("wide"))wide();
+  const panel=$("details");
+  panel.querySelector(".rail-info")?.remove();
+  panel.insertAdjacentHTML("afterbegin",`<section class="project-groups rail-info"><h2>线路依据</h2>
+    ${(edge.services||[edge]).map(serviceInfo).join("")}</section>`);
+  panel.parentElement.scrollTop=0;
+}
+function serviceInfo(edge){
+  const a=byId.get(edge.source),b=byId.get(edge.target);
+  const api=a.api||b.api;
+  const objects=new Set((data.transfers||[]).filter(t=>t.source===a.id&&t.target===b.id).map(t=>t.objectId));
+  const types=(data.transferObjects||[]).filter(o=>objects.has(o.id)).map(o=>o.name);
+  return `${projects.route(edge,a.projectId)}
+    ${api?"<p>"+esc(api.method+" "+api.path)+(api.handler?" · "+esc(api.handler):"")+"</p>":""}
+    ${types.length?"<p>传输对象 · "+esc(types.join("、"))+"</p>":""}
+    <button data-rail-source="${esc(a.id)}" data-site="${esc(edge.file+":"+edge.line)}">查看相关代码 →</button>`;
+}
+function building(id){
+  if(!projects?.has(id))return;
+  activeProject=id;
+  inside=slice=trail=selected=journey=null;connected=false;view="overview";back=[];classFocus={};
+  levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
+  render(true);
+}
 const plan=createPlan($("plan"),esc,icon,tones,pickObject);
 const transfers=createTransfers({
+  canPlay:()=>projects&&projection==="3d",
+  play(edges,name){
+    levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
+    inside=slice=trail=activeProject=selected=null;view="overview";connected=false;back=[];
+    journey={edges,name};render(true);
+  },
   esc,icon,tones,closePop,boxAt:e=>model?.nodeAt(e),
   locationsFor:n=>locations.collect(n,links.get(n.id),byId),
   locate(id,site){
@@ -73,7 +104,7 @@ function availableKinds(){
   return Object.keys(data.kinds).filter(k=>used.has(k));
 }
 function index(){
-  closePop();trail=null;slice=null;back=[];
+  closePop();trail=journey=null;slice=null;back=[];
   const order=new Map(data.projects?.map((p,i)=>[p.id,i]));
   ordered=data.nodes.slice().sort((a,b)=>a.projectId===b.projectId?a.name.localeCompare(b.name):order.get(a.projectId)-order.get(b.projectId));
   byId=new Map(data.nodes.map(n=>[n.id,n]));
@@ -98,12 +129,12 @@ function index(){
   mapDirty=true;
   $("project").textContent=data.project;
   const language=data.nativeFiles?(data.files?"Python + C/C++":"C/C++"):"Python";
-  $("language").textContent=android?"Android":language;
+  $("language").textContent=android?"Android":data.languages?.join(" · ")||language;
   if(projects){
     $("language").textContent=data.projects.length+" 个项目";
     $("stats").innerHTML=`<span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 条关系</span><span><b>${projects.count}</b> 条跨项目关联</span>`;
   }
-  else if(android)$("stats").innerHTML=`<span><b>${data.files}</b> 个文件</span><span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 处关联</span>`;
+  else if(android||data.languages?.length)$("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> 个文件</span><span><b>${data.nodes.length}</b> 个对象</span><span><b>${data.edges.length}</b> 处关联</span>`;
   else $("stats").innerHTML=`<span><b>${data.files+(data.nativeFiles||0)}</b> ${data.nativeFiles?"源文件":"Python 文件"}</span><span><b>${data.nodes.filter(n=>n.layers[0]===3).length}</b> 个包</span><span><b>${data.edges.length}</b> 条关系</span>`;
   tool("issues","warning",conflicts.length+" 处冲突",()=>showPage("issues"));
   $("issues").hidden=conflicts.length===0;
@@ -116,7 +147,7 @@ function matches(n){
   return kinds.has(n.kind)&&n.layers.some(l=>levels.has(l))&&(!trail||trail.ids.has(n.id));
 }
 function summary(n){
-  if(n.api)return n.api.handler+"()";
+  if(n.api)return n.api.handler?n.api.handler+"()":"路由注册";
   if(n.ddl)return n.ddlType;
   if(n.kind==="flow")return n.room+" · "+n.evidence.length+" 个步骤";
   if(n.handle)return n.handle.mode==="window"?"HWND · "+n.handle.handler+"()":n.handle.type+" · 导出函数";
@@ -255,8 +286,13 @@ function overview(){
       ${rooms.map(room=>`<h3>${projection!=="table"?`<button class="visit" data-visit="${i}" data-name="${esc(room)}">${esc(room)} ${icon("right")}</button>`:esc(room)}</h3>${visible.filter(n=>n.room===room).map(n=>row(n,summary(n))).join("")}`).join("")}</div>`;
   }).join("");
   if(projects){
-    const intro=activeProject?"点击任一对象查看它的直接关联。点击空白处或按 Esc 返回全图。":"点击项目查看跨项目箭头，点击对象只显示它的直接关联。";
+    if(journey)return `<h1 class="overview-title">${esc(journey.name)}</h1><p class="guide">数据传输 · 静态演示</p>
+      <section class="project-groups">${journey.edges.map(e=>projects.route(e,byId.get(e.source).projectId)).join("")}
+      <button data-home>返回全景</button></section>`;
+    const intro=projection==="3d"?"楼间走地铁，楼内看箭头。单击楼名查看线路，双击聚焦。点击轨道查看依据，Esc 恢复全景。":activeProject?"点击任一对象查看它的直接关联。点击空白处或按 Esc 返回全图。":"点击项目查看跨项目箭头，点击对象只显示它的直接关联。";
     const header=`<h1 class="overview-title">项目概览</h1><p class="guide">${intro}</p>${projects.overview(activeProject,slice)}`;
+    if(activeProject&&!slice.projectEdges.length)return header+"<p>未发现可核实的跨项目关联。</p>"+index;
+    if(activeProject&&projection==="3d")return header+`<div class="rail-key">${["API","数据传输","业务调用","包依赖","冲突"].map((label,i)=>`<span style="--color:#${railColor({kind:["http","transfer","flow","import",""][i],state:i===4?"conflict":""}).toString(16).padStart(6,"0")}">${label}</span>`).join("")}</div>`;
     if(activeProject)return header;
     return header+index;
   }
@@ -292,7 +328,8 @@ function inspect(keepScroll=false){
 }
 function closePop(){$("filter-pop").hidden=true;searchPanel.close()}
 function unselect(){
-  const wasReading=!!trail||!!activeProject;
+  const wasReading=!!trail||!!activeProject||!!journey||!!model?.focused();
+  journey=null;
   activeProject=null;
   if(wasReading)trail=slice=null;
   closePop();connected=false;selected=null;view="overview";back=[];render(wasReading);
@@ -386,7 +423,7 @@ function render(fit=false){
   transfers.dismiss();
   // A flat map or direct reading link never needs to initialize WebGL.
   if(projection==="3d"&&!model){
-    try{model=createModel($("viewport"),pickObject,showLevels,enterRoom)}
+    try{model=createModel($("viewport"),pickObject,showLevels,enterRoom,building)}
     catch(error){
       projection=$("plan").hidden?"table":"2d";
       $("threeD").disabled=true;
@@ -416,7 +453,19 @@ function render(fit=false){
   $("empty").textContent=data.nodes.length?"没有符合筛选条件的对象":"未识别到可展示的架构对象";
   document.querySelectorAll("#legend button").forEach(b=>b.classList.toggle("off",!kinds.has(b.dataset.kind)));
   $("filters").classList.toggle("active",levels.size!==4||kinds.size!==Object.keys(data.kinds).length);
-  slice=activeProject?projects.slice(activeProject,slice?.page||0):mapSlice(visible,inside,spatial,selected,links,slice?.page||0);
+  const previousPage=slice?.page||0;
+  slice=activeProject?projects.slice(activeProject,previousPage):mapSlice(visible,inside,spatial,selected,links,previousPage);
+  if(projection!=="3d"||selected||inside||trail||activeProject||view!=="overview"||levels.size!==4||kinds.size!==Object.keys(data.kinds).length)journey=null;
+  if(journey){
+    const ids=new Set(journey.edges.flatMap(e=>[e.source,e.target]));
+    const items=visible.filter(n=>ids.has(n.id));
+    if(items.length===ids.size)slice={items,page:0,pages:1,total:items.length,projectEdges:journey.edges};
+    else journey=null;
+  }
+  if(activeProject&&!slice.total){
+    const own=visible.filter(n=>n.projectId===activeProject);
+    slice={...mapSlice(own,null,spatial,null,links,previousPage),projectEdges:[]};
+  }
   const pager=$("map-page");
   pager.hidden=!slice.label&&slice.pages===1;
   pager.innerHTML=`<span>${slice.label||"对象"} ${slice.total}</span>${pageControls(icon,slice.page,slice.pages,"map-page")}`;
@@ -425,7 +474,8 @@ function render(fit=false){
   }else if(spatial){
     const subset=focus||trail||activeProject||slice.mode==="neighbors";
     const floors=subset&&slice.items.length?new Set(slice.items.map(n=>n.layers[0])):levels;
-    model.update(data,slice.items,selected,floors,separated,tones,fit,connected,inside,slice.projectEdges);
+    const keepCity=projects&&!inside&&visible.length<=96;
+    model.update(data,keepCity?visible:slice.items,selected,floors,separated,tones,fit,connected,inside,slice.projectEdges,activeProject,!!journey);
   }else drawTable(slice.items);
   inspect();
 }
@@ -483,11 +533,10 @@ document.addEventListener("click",evt=>{
   if(!evt.target.closest("#filter-pop,#filters,.search-wrap"))closePop();
   if(!b)return;
   const d=b.dataset;
+  if("railSource" in d){select(d.railSource);jumpSite(d.site);return}
   if("project" in d&&projects?.has(d.project)){
-    activeProject=activeProject===d.project?null:d.project;
-    inside=slice=trail=selected=null;connected=false;view="overview";back=[];classFocus={};
-    levels=new Set([0,1,2,3]);kinds=new Set(Object.keys(data.kinds));
-    render(true);return;
+    if(activeProject===d.project)unselect();else building(d.project);
+    return;
   }
   if("mapPick" in d){pickObject(d.mapPick);return}
   if("transfers" in d){transfers.open(selected);return}

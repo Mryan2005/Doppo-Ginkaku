@@ -34,7 +34,7 @@ function createInspector(esc, at, icon) {
       ["返回状态",a.statuses]];
     return `<section class="block">
       <h2>${esc(a.path)}</h2><div class="tags">${methods.join("")}</div>
-      <div class="method">${esc(a.method)}</div> <code>${esc(a.handler)}()</code>
+      <div class="method">${esc(a.method)}</div> <code>${a.handler?esc(a.handler)+"()":"路由注册"}</code>
       ${handlerId?`<button class="trace-open" data-impact="${esc(handlerId)}">查看函数调用</button>`:""}
       ${apiLauncher(a,icon)}
       <small class="source">${at(n.evidence[0])} · 注册于第 ${a.registered} 行</small>

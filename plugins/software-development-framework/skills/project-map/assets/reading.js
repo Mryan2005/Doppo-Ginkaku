@@ -107,7 +107,7 @@ function mapSlice(visible,inside,spatial,selected,links,page){
     const groups=new Map();
     for(const n of visible){
       const key=n.layers[0]+":"+n.room;
-      if(!groups.has(key))groups.set(key,{id:"room:"+key,room:n.room,kind:n.kind,layers:n.layers,declarations:[],count:0,examples:[]});
+      if(!groups.has(key))groups.set(key,{id:"room:"+key,room:n.room,projectId:n.projectId,projectName:n.projectName,roomName:n.roomName,kind:n.kind,layers:n.layers,declarations:[],count:0,examples:[]});
       const room=groups.get(key);
       room.count++;
       if(room.examples.length<8&&!room.examples.some(item=>item.name===n.name))room.examples.push(n);

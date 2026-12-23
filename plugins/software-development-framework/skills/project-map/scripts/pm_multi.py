@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from pm_clients import api_contracts, browser_edge, client_sites, parse_clients
+from pm_languages import relative_imports
 from pm_graph import KINDS, LAYERS, annotate, graph
 from pm_packages import canon, tomllib
 from pm_sources import CLIENTS, inventory
@@ -69,6 +70,7 @@ def merge_parts(parts, labels):
     result = dict(project="多项目地图", projects=labels, layers=LAYERS, kinds=KINDS, nodes=[], edges=[],
                   architecture=arch, warnings=[], files=0, nativeFiles=0)
     for data, project in zip(parts, labels):
+        project["languages"] = data.get("languages", [])
         for node in data["nodes"]:
             item = scoped(node, project)
             item.update(projectId=project["id"], localId=node["id"])
@@ -123,16 +125,16 @@ def browser_links(data, roots, inventories):
             path = prefix + file
             sites = list(client_sites(tree, routes, contracts, schemas,
                                       on_request=lambda choices, line: calls.append((choices, line))))
-            if not calls:
+            if not calls or key not in nodes:
                 continue
             arch["lines"][path] = len(raw.splitlines())
             evidence = _http_evidence(calls, key, file, path, data["edges"], warn)
             for api, obj, kind, name, line in sites:
                 arch["transfers"].append(browser_edge(key, api, obj, kind, name, path, line, nodes[api]["name"]))
-            data["nodes"].append(dict(id=key, localId=local, name=Path(file).name, kind="local",
-                                      projectId=project["id"], room="前端调用", layers=[0], declarations=[],
-                                      files=[path], evidence=evidence, declaredOnly=False, summary="前端 HTTP 请求",
-                                      stamp=digest([path, sha256(raw).hexdigest(), calls])))
+            node = nodes[key]
+            node["evidence"].extend(evidence)
+            node.update(room="前端调用", layers=[0], summary="前端 HTTP 请求",
+                        stamp=digest([node["stamp"], calls]))
 
 
 def _package_bindings(labels, roots, inventories):
@@ -257,6 +259,7 @@ class MultiSnapshot:
         data = merge_parts(graphs, labels)
         browser_links(data, self.roots, inventories)
         local_packages(data, self.roots, inventories)
+        relative_imports(data, self.roots)
         data["architecture"]["stamp"] = digest([labels, [part["architecture"]["stamp"] for part in graphs],
                                                 [n["stamp"] for n in data["nodes"]], data["edges"]])
         finish(data, json.loads(note_text) if note_text else self.fixed)

@@ -16,7 +16,7 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 ## 独立取证
 
-用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage verify --no-save` 查变更后的入口、共享依赖和越界差异。回读实际调用与断言，为每条确认项独立映射实现位置、输入、预期和测试文件。覆盖成功、失败、边界与禁止副作用，主动构造反例。
+用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage verify --no-save` 查变更后的入口、共享依赖和越界差异。回读实际调用与断言，为每条确认项独立映射实现位置、输入、预期和测试文件。覆盖成功、失败、边界与禁止副作用，主动构造反例。检查优化是否偏离用户指定做法、遗漏结果或改变副作用。对性能要求和提速结论按[同条件测量](../software-development-framework/references/quality.md#方案取舍)独立复测，分别报告功能和性能证据。
 
 在隔离数据和权限的可丢弃副本中，按[重跑步骤](../software-development-framework/references/verify.md#独立重跑)用 [verify_delivery.py](../software-development-framework/scripts/verify_delivery.py) 核对原始快照和回执，传 `--independent`、`--independent-map`，逐文件运行映射及完整回归计划的并集。补查静态分析缺口。无法生成 JUnit 时记录手工动作、预期、实际、证据和快照，单列未自动复跑范围。
 

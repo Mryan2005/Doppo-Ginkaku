@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.8.30",
+  "version": "0.8.31",
   "description": "Ask Codex where code lives, describe a change, and check the result. Use the full workflow for high-risk work.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
@@ -11,7 +11,7 @@
       "interface": {
         "displayName": "Software Development Framework",
         "shortDescription": "查进度、找代码、聊设计、修问题，接着上次的工作做",
-        "longDescription": "Ask a question or describe a change. For small fixes, Codex locates the code, edits it and checks the result. Follow up in the same conversation. Use /dev rigorous for the full workflow with design reviews, hidden tests and independent acceptance. Existing commands are available when you need them.",
+        "longDescription": "Ask a question or describe a change. For small fixes, Codex locates the code, edits it and checks the result. Follow up in the same conversation. Use /dev rigorous for the full workflow with design reviews, hidden tests and independent acceptance. Generate test cases and practice datasets directly from your instructions, optionally using a data structure as a guide.",
         "developerName": "Mryan2005",
         "category": "Productivity",
         "capabilities": ["Interactive"]

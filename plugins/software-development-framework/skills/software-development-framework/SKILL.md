@@ -31,6 +31,7 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码�
 | 先写入设计文稿再直接开发、快速开发 · `/quick-dev` | [快速开发](../quick-dev/SKILL.md) |
 | 修好它、加功能、重构、实测提速、敏捷开发 · `/agile`、`/dev`、`/dev quick`、`/dev standard`、`/dev rigorous` | [自动或指定开发模式](../dev/SKILL.md) |
 | 给我看看现在做出来的页面 · `/preview` | [预览](../preview/SKILL.md) |
+| 按描述生成测试用例、训练集或练习题 · `/test-cases`、`/dataset`、`/test-data` | [生成测试用例与训练集](../test-data/SKILL.md) |
 | 按最初的要求逐条验一下，看看漏了什么 · `/verify` | [验收](../verify/SKILL.md) |
 | 比较两个版本的完成率、返工和用量 · `/eval` | [对照评估](../eval/SKILL.md) |
 | 这个按钮在哪改、谁调用它、为什么闪退、找隐患或优化机会 · `/analyze` | [只读体检](../analyze/SKILL.md) |
@@ -48,6 +49,6 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码�
 
 ## 处理复合请求
 
-- `/train wish` 只练习，`/design review` 只评审，「看看能不能合」只查合并条件。案例和反馈直接交专属技能。
+- `/train wish` 只练习，`/design review` 只评审，「看看能不能合」只查合并条件。生成用例与训练集只用当次要求和指定结构，不启动项目流程。案例和反馈直接交专属技能。
 - 直接做走[敏捷开发](../dev/SKILL.md#敏捷开发)，先存稿再做走 [快速开发](../quick-dev/SKILL.md)。`/dev quick` 指定小改档。「用满血版开发」走 `/dev rigorous`，仅提及不切档。
 - 项目任务核对根目录、指令、分支和现有差异。日常小改走[开发循环](../dev/SKILL.md#日常小改)。其余需要分工时按[用量预估](references/project-context.md#任务-token-预估)选择 Less Token 或 More Token，按[角色分配](references/engineering-team.md)隔离独立会话，不传经验、解题思路和通过结论。

@@ -83,7 +83,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ## 按任务选技能
 
-插件提供 22 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+插件提供 23 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
 
 | 要做的事 | 可单独使用的技能 |
 | --- | --- |
@@ -93,11 +93,24 @@ codex plugin add software-development-framework@mryan2005-framework
 | 一次提出要求，写入设计文稿后直接开发 | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | 实现需求、独立验收、对照评估 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md)、[`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
+| 按描述生成测试用例、训练集或练习题 | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
 | 查进度、恢复任务、规划版本 | [`$status`](plugins/software-development-framework/skills/status/SKILL.md)、[`$resume`](plugins/software-development-framework/skills/resume/SKILL.md)、[`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
 | 审查 PR、发布指定版本 | [`$merge`](plugins/software-development-framework/skills/merge/SKILL.md)、[`$release`](plugins/software-development-framework/skills/release/SKILL.md) |
 | 练习判断、管理项目经验、报告插件问题 | [`$train`](plugins/software-development-framework/skills/train/SKILL.md)、[`$experience`](plugins/software-development-framework/skills/experience/SKILL.md)、[`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
 
 同名技能并存时，选 **Software Development Framework** 下的卡片，例如 `software-development-framework:wish`。子命令沿用所属技能。`/train wish` 只练习推断，`/design review` 只评审现有设计，`/merge status` 只查 PR。给组合任务加 `no-save` 时，各阶段都只在回复中展示内容。
+
+### 生成测试用例和训练集
+
+直接说规则和想要的样例。给出数据结构时，沿用它的字段和类型。
+
+```text
+/test-cases 一次能借 1 至 5 本书，测两个端点和两侧刚越界的值。
+/dataset 一次能借 1 至 5 本书，给图书管理员出 8 道借阅判断练习题，题目和参考答案分开，用 Markdown。
+/test-data 数量在 1 至 5 之间才有效，输入参考 {"count": 2}。生成 4 条测试用例和 6 条 JSONL 训练数据。
+```
+
+[生成技能](plugins/software-development-framework/skills/test-data/SKILL.md)提供测试伪代码、含输入与期望结果及判断标准的 JSONL，或独立的 Markdown 题本和答案。要求两类都用 JSONL 时，测试用例也会保留结构化输入和预期。需要文件时说明保存位置，`no-save` 只在回复中展示。生成过程不会运行测试、启动训练或上传数据。
 
 ### 用 JitRL 训练愿望推断
 

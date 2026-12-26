@@ -30,12 +30,19 @@ def save_reviewed_design(project, checkpoint, packet, source, name=None):
     return {"design_file": name, "design_revision": revision}
 
 
-@contextmanager
 def design_target(project, name, create):
-    relative = project_relative_file(name)
-    if (relative.suffix.lower() != ".md" or relative.as_posix() != name
-            or "\\" in name or ":" in name or any(part.rstrip(" .").lower() == ".git" for part in relative.parts)):
+    if project_relative_file(name).suffix.lower() != ".md":
         raise ValueError("design file must be a project-relative .md path outside .git")
+    return project_target(project, name, create)
+
+
+@contextmanager
+def project_target(project, name, create):
+    """Pin a normalized project's parent directory for local artifacts."""
+    relative = project_relative_file(name)
+    if (relative.as_posix() != name or "\\" in name or ":" in name
+            or any(part.rstrip(" .").lower() == ".git" for part in relative.parts)):
+        raise ValueError("use a normalized project-relative path outside .git")
     root = project.resolve(strict=True)
     if project.is_symlink() or not root.is_dir():
         raise ValueError("--project must be a directory, not a symlink")
@@ -44,7 +51,7 @@ def design_target(project, name, create):
         # On platforms without directory descriptors check the resolved path, including junctions.
         target = root / relative
         if target.resolve() != target:
-            raise ValueError("design file path must not contain symlinks")
+            raise ValueError("project path must not contain symlinks")
         if create:
             target.parent.mkdir(parents=True, exist_ok=True)
         yield target, None

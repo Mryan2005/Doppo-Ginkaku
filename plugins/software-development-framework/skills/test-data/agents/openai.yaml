@@ -1,0 +1,4 @@
+interface:
+  display_name: "生成测试用例与训练集"
+  short_description: "直接按描述生成测试用例、通用训练数据或带独立答案的练习题"
+  default_prompt: "用 Doppo-Ginkaku 的 $test-data 按这次给出的规则生成测试用例和训练集，有数据结构时沿用它的字段和类型。"

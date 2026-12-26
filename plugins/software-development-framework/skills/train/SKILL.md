@@ -9,6 +9,8 @@ description: "Doppo-Ginkaku · /train wish、/train design、/train dev 用本�
 
 项目说法习惯（`wording`）仅供本机理解需求，禁止读取后转为题目、草稿或投稿。即使要求“上传全部”，也只处理用户明确选择的通用案例草稿。
 
+只想按描述生成训练数据、练习题或测试用例时走[生成测试用例与训练集](../test-data/SKILL.md)，不进入 JitRL 或投稿流程。
+
 ## 开始练习
 
 `/train create` 和 `/train upload` 优先按[案例贡献流程](references/contribute.md)处理，跳过方向选择、试答和经验检索。前者只用用户现场提供的新题创建本机草稿，绝不上传。后者只上传指定草稿，先预览并获得明确确认，再向本插件仓库提 PR。`/train cases local` 列本机草稿。`no-save` 和 `try` 只预览。

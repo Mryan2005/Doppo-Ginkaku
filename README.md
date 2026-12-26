@@ -56,7 +56,7 @@ Register the marketplace with the first command above. Open **Plugins** in Codex
 
 ## Choose a skill
 
-The plugin includes 22 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
+The plugin includes 23 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
 
 `/` introduces a request to the Framework. `$` identifies a skill.
 
@@ -68,6 +68,7 @@ The plugin includes 22 skills. Select a card or ask [`$software-development-fram
 | Save a design and implement it in one request | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | Set a UI theme and preview existing features | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md), [`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | Implement, independently verify, and benchmark | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md), [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md), [`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
+| Generate test cases, datasets or practice questions | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
 | Check progress, resume a task, and plan a version | [`$status`](plugins/software-development-framework/skills/status/SKILL.md), [`$resume`](plugins/software-development-framework/skills/resume/SKILL.md), [`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
 | Review a PR and publish a version | [`$merge`](plugins/software-development-framework/skills/merge/SKILL.md), [`$release`](plugins/software-development-framework/skills/release/SKILL.md) |
 | Practice decisions, manage project lessons, and report plugin issues | [`$train`](plugins/software-development-framework/skills/train/SKILL.md), [`$experience`](plugins/software-development-framework/skills/experience/SKILL.md), [`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
@@ -75,6 +76,18 @@ The plugin includes 22 skills. Select a card or ask [`$software-development-fram
 If another plugin has a skill with the same name, select the card under **Software Development Framework**, such as `software-development-framework:wish`. Subcommands stay within their parent skill. `/train wish` practices inference, `/design review` reviews an existing design, and `/merge status` inspects a PR. Add `no-save` to a combined request to keep every stage read-only and see results in chat.
 
 ## Working on a project
+
+### Generate test cases or practice data
+
+Describe the rules and the examples you need. If you provide a data structure, the skill follows its fields and types.
+
+```text
+/test-cases A reader can borrow 1 to 5 books. Cover both endpoints and both out-of-range neighbors.
+/dataset Readers may borrow 1 to 5 books. Write 8 practice questions for librarians with a separate answer key in Markdown.
+/test-data A quantity of 1 through 5 is valid. Use {"count": 2} as the shape. Generate 4 tests and 6 JSONL samples.
+```
+
+The [generator](plugins/software-development-framework/skills/test-data/SKILL.md) produces test pseudocode, JSONL with inputs, expected results and criteria, or separate Markdown exercises and answers. Request JSONL for both outputs to keep test inputs and expected values in machine-readable form. Ask for files to save a new bundle. `no-save` keeps the results in the reply. Generating examples leaves training, test execution and uploads to separate requests.
 
 ### Reconstruct a design from existing code
 

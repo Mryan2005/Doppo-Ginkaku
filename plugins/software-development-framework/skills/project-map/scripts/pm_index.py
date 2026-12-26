@@ -140,6 +140,8 @@ class SourceIndex:
     def __init__(self, root, files, *, fingerprints=None, persist=False, measure=False):
         self.root = root
         files = list(files)
+        self.files = frozenset(files)
+        self.fingerprints = fingerprints
         self.units = index_sources(files)
         self.rows, self.trees = {}, {}
         self.path = index_path(root) if persist else None

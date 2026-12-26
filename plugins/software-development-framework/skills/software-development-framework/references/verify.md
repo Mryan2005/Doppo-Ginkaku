@@ -35,7 +35,7 @@
 
 需要提前核对回归计划时，用编辑后的项目运行 `project_map.py --project "$ROOT" context --stage verify --change orders.py`，将完整 JSON 保存为项目外的 `PLAN`。按实际变更重复传入 `--change`，有 Git 基线时可改用 `--base "$BASE"`。截断时将 `--test-limit` 增至候选总数并重新导出。
 
-传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有非测试文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补充人工核查及测试。
+传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有非测试文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
 
 ```sh
 python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \

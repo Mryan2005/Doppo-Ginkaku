@@ -160,6 +160,10 @@ codex plugin add software-development-framework@mryan2005-framework
 
 [故障修复](plugins/software-development-framework/skills/software-development-framework/references/bug-repair.md)会区分已复现的问题和原因推测。项目能生成 JUnit 时，可用[两份原报告](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#核验修复)核对同一测试在修复前失败、修复后通过。加 `--control` 可核对正常保存等相邻场景在两版都通过。跳过测试或启动失败不能证明复现了原问题。
 
+比如「先搜 A 再搜 B，有时显示 A，修一下」。插件会[从用户操作取证](plugins/software-development-framework/skills/software-development-framework/references/runtime.md)，让 A 的响应晚于 B，再看页面最终显示哪个词。若只能测到服务端，界面仍标为待验。
+
+「加快搜索，结果顺序不能变」会触发[性能对照](plugins/software-development-framework/skills/software-development-framework/references/performance.md)。在相同负载下逐个验证假设，分开报告测量波动、改善和是否达标。结果或副作用改变时停止比较。
+
 ### 敏捷开发
 
 直接说要改什么，或使用 [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md)。Codex 先动手，遇到需要你决定的问题就问，等待时继续不受影响的工作。你答复后它直接接着开发和验证，无需再发 `/dev`。
@@ -199,7 +203,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 需求清单有可信上版时，`/wish` 和 `/design` 可只读本轮变化，交付前仍逐项核对。`/dev` 的 [`--brief-dir`](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#可执行验收) 让模型先看计数与问题，原始测试日志、JUnit 和完整回执保存在项目外，供复查与验收。
 
-两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图可建议先跑和延后哪些 Python 测试文件。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
+两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图沿 Python 和 SQL 依赖、Java/Kotlin 导入与符号、Go 同包引用、JS/TS 相对导入和 C/C++ 相对头文件查找候选测试。缺口会标出，运行仍用项目原有工具。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
 
 没有可比用量记录时只报档位。有至少两次同项目、同类任务的完整实测，才显示包含主会话、子代理和返工的历史最小值至最大值。若宿主无法切换推理强度，会说明限制。详见[预估依据](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估)和[Agent 调度](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent)。
 

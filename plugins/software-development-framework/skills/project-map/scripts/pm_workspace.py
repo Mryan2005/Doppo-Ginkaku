@@ -5,16 +5,41 @@ import json
 import os
 from pathlib import Path
 
-from pm_sources import MANIFESTS, OTHER, SKIP, SOURCES
+from pm_sources import CLIENTS, MANIFESTS, NATIVE, OTHER, SKIP, SOURCES
 
 # Only file paths and digests are needed for source types without a semantic index.
-EXTRA = (".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte",
+EXTRA = (".pyi", *CLIENTS,
          ".css", ".scss", ".html", ".rs", ".go", ".cs", ".kt", ".swift", ".rb",
          ".php", ".scala", ".dart", ".lua", ".sh", ".proto", ".graphql")
 BUILDS = {"Makefile", "CMakeLists.txt", "Cargo.toml", "Cargo.lock", "go.mod", "go.sum",
           "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "build.gradle", "build.gradle.kts",
           "Dockerfile", "composer.json", "Gemfile", "tsconfig.json", *MANIFESTS, *OTHER}
 IGNORE = SKIP
+JVM = (".java", ".kt")
+GO = (".go",)
+HEADERS = (".h", ".hpp", ".hh", ".hxx")
+
+
+def jvm_test(path):
+    # A model such as RuleSpec or AUDIT is not itself evidence of regression coverage.
+    if "/src/main/" in "/" + path.as_posix():
+        return False
+    roots = {"test", "tests", "androidTest", "integrationTest", "testFixtures", "testIntegration", "testDebug"}
+    return (path.stem.endswith(("Test", "Tests"))
+            or (not roots.isdisjoint(path.parts[:-1]) and path.stem.endswith(("Spec", "IT"))))
+
+
+def language_test(file):
+    path = Path(file)
+    if file.endswith(GO):
+        return file.endswith("_test.go")
+    if file.endswith(JVM):
+        return jvm_test(path)
+    if file.endswith(CLIENTS):
+        return "__tests__" in path.parts or path.stem.endswith((".spec", ".test"))
+    if file.endswith(NATIVE) and not file.endswith(HEADERS):
+        return path.stem.startswith("test_") or path.stem.endswith(("_test", "_tests", "Test", "Tests"))
+    return False
 
 
 def test_path(file):

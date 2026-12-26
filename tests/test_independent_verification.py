@@ -239,6 +239,22 @@ class IndependentVerification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "errors count differs"):
             execute(args, case, "orders/1/framework", snapshot=self.app.project)
 
+    def test_review_catches_an_omitted_jvm_regression_and_an_incompatible_runner(self):
+        app = self.app
+        (app.project / "Cap.java").write_text("package shop; public class Cap {}")
+        (app.project / "CapTest.java").write_text("package shop; class CapTest { Cap entry = new Cap(); }")
+        app.collect("--snapshot", "Cap.java")
+        page = app.call(fixtures.MAP, "context", "--stage", "verify", "--change", "orders.py")
+        path = app.root / "narrow.json"
+        path.write_text(json.dumps(page))
+        narrow = self.verify(2, "--regression-plan", path)
+        self.assertFalse(narrow["rerun"])
+        self.assertIn("CapTest.java", narrow["diagnostics"][0])
+        report = self.verify(2)
+        self.assertFalse(report["delivery_verified"])
+        self.assertEqual(report["regression"]["tests"], ["CapTest.java"])
+        self.assertEqual(report["test_files"]["CapTest.java"]["status"], "unverified")
+
     def test_review_with_git_base_requires_all_changed_files_in_scope(self):
         paths = [str(fixtures.SCRIPTS), str(fixtures.MAP.parent)]
         with patch.object(sys, "path", [*paths, *sys.path]):

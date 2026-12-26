@@ -138,6 +138,12 @@ class SkillRoutingTests(unittest.TestCase):
                 with self.subTest(skill=name, clause=clause):
                     self.assertIn(clause, body)
 
+    def test_approval_registration_is_separate_from_development_and_publication(self):
+        router = (SKILLS / ROUTER / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("明确批准需求或设计时按指定修订登记并回读", router)
+        self.assertIn("认可方案本身不授权修改、推送、合并或发布", router)
+        self.assertIn("单独恢复", router)
+
     def test_agile_direct_delivery_and_saved_design_remain_distinct(self):
         dev = (SKILLS / "dev/SKILL.md").read_text(encoding="utf-8")
         agile = dev.split("## 敏捷开发")[1].split("## 确定本次模式")[0]
@@ -155,7 +161,7 @@ class SkillRoutingTests(unittest.TestCase):
         self.assertIn("即使任务很小也执行完整流程", entry)
         self.assertIn("仅提及、否定或询问满血版不切档", entry)
         daily = rest.split("## 敏捷开发", 1)[0]
-        for clause in ("风险低", "已有正式交接", "无需建任务", "独立复核", "自动走 Rigorous",
+        for clause in ("风险低", "简单调整", "已有正式交接", "无需建任务", "独立复核", "自动走 Rigorous",
                        "`no-save` 不进入修改循环"):
             self.assertIn(clause, daily)
         self.assertIn("开发前固定隐藏测试", rest)

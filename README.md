@@ -109,6 +109,12 @@ Design review checks requirement coverage, syntax, and logic. Checks require Pyt
 
 Use [`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) to maintain shared rules and their scope. Independent reviewers use dedicated configurations and isolated sessions.
 
+### Debugging and performance
+
+“Search for A and then B. Sometimes I get A. Fix it.” Codex checks request order and [what the user actually sees](plugins/software-development-framework/skills/software-development-framework/references/runtime.md). The test delays A until B has rendered, then checks the screen again. If only the service can be tested, the interface remains unverified.
+
+“Speed up search without changing the order of the results.” Codex isolates one cause at a time and [compares repeated measurements](plugins/software-development-framework/skills/software-development-framework/references/performance.md) under the same load. The comparison separates improvement, variation and target attainment. A change in results or side effects invalidates the comparison.
+
 ### Agile development
 
 Describe the change or invoke [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md). Codex starts work, asks when a decision belongs to you, and continues unaffected work while waiting. Your answer resumes implementation and testing automatically.
@@ -166,7 +172,7 @@ Both levels favor reusing a session for the same role. Parallel work makes sense
 
 With a known prior revision, `/wish` and `/design` can read just the changes before a complete handoff check. During `/dev`, [`--brief-dir`](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#可执行验收) shows counts and problems first. The full receipt, raw JUnit report and test log stay outside the project for review and verification.
 
-[Select development tests by impact](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测), without a fixed cap. The map can suggest which Python tests to run first or defer. Always keep approved cases and project or user requirements. Expand coverage if scope is unclear or a check fails. Rigorous and independent acceptance cover the full affected scope.
+[Select development tests by impact](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测), without a fixed cap. The map follows Python and SQL dependencies, Java and Kotlin imports and symbols, same-package Go references, relative JS/TS imports and local C/C++ includes. It proposes test files, flags gaps and leaves execution to the project's test tools. Always keep approved cases and project or user requirements. Expand coverage if scope is unclear or a check fails. Rigorous and independent acceptance cover the full affected scope.
 
 Without comparable measurements, the plugin gives a category only. With at least two complete records for similar tasks in the same project, it can report the historical range including the main session, subagents, and rework. It flags hosts that cannot change reasoning effort. See [estimation criteria](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估) and [agent scheduling](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent).
 

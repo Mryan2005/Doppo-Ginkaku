@@ -1,4 +1,4 @@
-"""Plan candidate Python regression files from current sources, never from a prior verdict."""
+"""Plan candidate regression files from current sources, never from a prior verdict."""
 from collections import defaultdict
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ import subprocess
 
 from pm_index import SourceIndex, callers, dependencies
 from pm_sources import index_sources
+from pm_test_links import candidate_tests, extend_regression
 from pm_workspace import BUILDS, sources
 
 
@@ -67,7 +68,7 @@ def dev_test_scope(changed, tests, rows, reverse, consumers):
     direct, candidates = set(changed), set(tests)
     for file in changed:
         adjacent = reverse[file].copy()
-        for table, *_ in rows[file]["tables"]:
+        for table, *_ in rows.get(file, {}).get("tables", ()):
             adjacent.update(consumers[table.casefold()])
         if file not in candidates and candidates.isdisjoint(adjacent):
             return {}
@@ -78,6 +79,35 @@ def dev_test_scope(changed, tests, rows, reverse, consumers):
     return {"devTestScope": scope}
 
 
+def additional_tests(extra, changed, affected, reverse, gaps):
+    """Check each change has a path to a candidate, including cyclic dependencies."""
+    tests = set(candidate_tests(extra & affected, set(changed), gaps))
+    dependencies = defaultdict(set)
+    for source in extra & affected:
+        for dependent in reverse.get(source, ()):
+            dependencies[dependent].add(source)
+    gaps.update(extra.intersection(changed) - callers(tests, dependencies))
+    return tests
+
+
+def affected_sources(changed, rows, consumers, extra, gaps):
+    broad = False
+    seeds = set(changed)
+    for file in changed:
+        name = Path(file).name
+        if name == "conftest.py" or name in BUILDS or name.startswith("requirements"):
+            broad = True
+        if file in extra:
+            continue
+        if file not in rows or (file.endswith(".sql") and not rows[file]["tables"]):
+            gaps.add(file)
+            if file.endswith((".sql", ".py")):
+                broad = True  # Deleted schema / import may no longer be discoverable.
+        for table, *_ in rows.get(file, {}).get("tables", []):
+            seeds.update(consumers[table.casefold()])
+    return seeds, broad
+
+
 def regression_context(root, changed, limit, *, index=None, development=False):
     root = root.resolve(strict=True)
     changed = changed_paths(root, changed)
@@ -86,20 +116,15 @@ def regression_context(root, changed, limit, *, index=None, development=False):
     index = index or SourceIndex(root, sources(root))
     rows = index.rows
     reverse, consumers, gaps = reverse_dependencies(rows, changed)
-    broad = bool(gaps)  # Unknown imports/SQL can hide an upstream test.
-    seeds = set(changed)
-    for file in changed:
-        name = Path(file).name
-        if name == "conftest.py" or name in BUILDS or name.startswith("requirements"):
-            broad = True
-        if file not in rows or (file.endswith(".sql") and not rows[file]["tables"]):
-            gaps.add(file)
-            if file.endswith((".sql", ".py")):
-                broad = True  # Deleted schema / import may no longer be discoverable.
-        for table, *_ in rows.get(file, {}).get("tables", []):
-            seeds.update(consumers[table.casefold()])
+    unknown_python = bool(gaps)  # Unknown imports/SQL can hide an upstream test.
+    extra, uncertain = extend_regression(index, changed, reverse, gaps)
+    seeds, broad = affected_sources(changed, rows, consumers, extra, gaps)
+    broad = broad or unknown_python
     affected = callers(seeds, reverse)
-    tests = sorted(file for file in rows if test_module(file) and (broad or file in affected))
+    gaps.update(affected & uncertain)
+    candidates = additional_tests(extra, changed, affected, reverse, gaps)
+    candidates.update(file for file in rows if test_module(file) and (broad or file in affected))
+    tests = sorted(candidates)
     plan = dict(changed=changed, tests=tests[:limit], total=len(tests), truncated=len(tests) > limit,
                 scope="all-python-tests" if broad else "static", gapCount=len(gaps), gaps=sorted(gaps)[:8])
     report = dict(regression=plan)

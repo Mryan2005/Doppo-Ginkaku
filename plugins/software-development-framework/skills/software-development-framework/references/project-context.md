@@ -51,7 +51,7 @@ python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" context --stage dev -
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" context --stage verify --no-save --base "$BASE" --limit 1 > "$PLAN"
 ```
 
-- 追溯 Python 反向导入、包初始化与表访问。公共夹具、构建清单、动态依赖或删除导致影响不确定时，可能扩大到全部 Python 测试。`regression.tests` 是候选文件，`truncated` 为真时用 `--test-limit` 加大至 `total` 后重取。未识别的文件见 `gaps`。其他语言、运行时路由或外部消费者应补项目自身的检查。`/verify` 会重算计划并实际执行回归，见[独立核验](verify.md)。
+- 追溯 Python 反向导入、包初始化与表访问。按改动语言补查 Java/Kotlin 的包、导入与符号，Go 同目录同包符号，JS/TS 的相对导入和转导出，以及 C/C++ 的相对头文件。只在候选文件中沿依赖反查，测试文件名本身不能证明关联。公共夹具、构建清单、动态依赖或删除导致影响不确定时，可能扩大到全部 Python 测试。`regression.tests` 是候选文件，`truncated` 为真时用 `--test-limit` 加大至 `total` 后重取。歧义、缺失文件及新支持语言中未找到测试的改动见 `gaps`。Go 方法同名时可能多选，接收者类型需复核。JVM 的 `*IT`、`*Spec` 仅在已知测试目录自动入选，其他目录的关联候选提示补查。自定义命名、别名、依赖注入、动态加载、编译选项、跨项目调用仍需用项目工具补查。`/verify` 会重算计划并实际执行回归，见[独立核验](verify.md)。
 - 开发迭代用 `--stage dev` 配合 `--base` 或 `--change`。[筛选自测](dev-evidence.md#按影响筛选自测)复用同一张依赖图。`devTestScope` 按测试文件标出直接关联、经一层调用方关联或更远的关联。缺少该字段时保留完整候选。
 - Quick 已定位且能从源码确认影响时直接核对，需查地图才使用 `--brief` 只取概况、目标和上游数量。摘要不用于版本封存。版本绑定用完整的 `context` 输出。
 - `roots`、`extensions`、`manifests` 和 `counts` 提供全局概况。`total` 是当前查询的数量。用 `--start` 翻页，`--limit` 限制在 1 到 50。文件名匹配另见 `matchingFiles`。查具体对象时，`sites` 是使用位置，`impact` 是上游 API 和测试候选，`ownerLinks` 是所在模块的关联，不能直接认作该函数的调用。需要更多时用 `read --id`、`read --impact` 分页。遇到回调、动态注册、跨语言边界需手查配置和源码。

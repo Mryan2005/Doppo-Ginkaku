@@ -18,7 +18,7 @@ python3 -B "$MAP_SKILL/scripts/project_map.py" --project "$ROOT" context --stage
   python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context - --required-test tests/test_orders.py
 ```
 
-`testPlan.selected` 是本轮自测清单。先跑其中不在 `afterBatch` 的文件，批次稳定后补跑 `afterBatch`（缺省为空），无需再跑整个 selected。改动后重新核对影响，补测已失效项。`deferred` 是本轮可延后的额外候选，`reason` 给出理由。脚本按 Python 测试文件的静态依赖筛选。先核实断言与必测项，补查其他语言或动态入口，再使用项目原有测试命令。计划本身不执行测试。
+`testPlan.selected` 是本轮自测清单。先跑其中不在 `afterBatch` 的文件，批次稳定后补跑 `afterBatch`（缺省为空），无需再跑整个 selected。改动后重新核对影响，补测已失效项。`deferred` 是本轮可延后的额外候选，`reason` 给出理由。按[静态依赖](project-context.md#只看所需部分)筛选候选文件。先核实断言与必测项，补查未解析路径和动态入口，再使用项目对应语言的测试命令。计划本身不执行测试。
 
 仅完整且每个变更都有直接测试的开发上下文允许自动延后。Rigorous 或 `--full-tests` 保留全部候选。`complete=false` 时先补查范围，不能仅按清单运行。截断时用 `--test-limit` 增至 `regression.total` 重新取全。只传 `--token-load` 时仅给策略和显式必测项。
 

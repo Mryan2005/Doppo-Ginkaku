@@ -123,9 +123,7 @@ def facts(raw, lang):
     yield from routes(code, lang, strings, line)
 
 
-def js_facts(tree):
-    """Use the existing TypeScript grammar, including JSX and Vue script sections."""
-    hidden = client_bindings(tree)[0] if b"require" in tree.root_node.text else {}
+def express_apps(tree, hidden):
     express, apps = set(), set()
     for node in values(tree.root_node):
         if node.type == "import_statement" and literal(node.child_by_field_name("source")) == "express":
@@ -142,21 +140,34 @@ def js_facts(tree):
                         express.add(name)
                     if fn in express and not args:
                         apps.add(name)
+    return apps
+
+
+def call_facts(node, apps, hidden):
+    at = node.start_point.row + 1
+    fn = text(node.child_by_field_name("function"))
+    args = values(node.child_by_field_name("arguments"))
+    if fn == "import" or (fn == "require" and not obscured(node, fn, hidden)):
+        yield "import", literal(args[0]) if len(args) == 1 else "", at
+    owner, _, method = fn.partition(".")
+    if (owner in apps and len(args) >= 2 and node.parent.type == "expression_statement"
+            and node.parent.parent.type == "program"):
+        yield "route", (method.upper(), literal(args[0])), at
+
+
+def js_facts(tree, *, imports_only=False):
+    """Share actual import nodes with the regression planner, including literal lazy loads."""
+    hidden = client_bindings(tree)[0] if b"require" in tree.root_node.text else {}
+    apps = set() if imports_only else express_apps(tree, hidden)
     for node in walk(tree.root_node):
         at = node.start_point.row + 1
         if node.type in ("class_declaration", "abstract_class_declaration", "interface_declaration", "enum_declaration"):
             yield "class", text(node.child_by_field_name("name")), at
-        elif node.type in ("import_statement", "export_statement"):
-            yield "import", literal(node.child_by_field_name("source")), at
+        elif node.type in ("import_statement", "export_statement", "import_require_clause"):
+            if source := node.child_by_field_name("source"):
+                yield "import", literal(source), at
         elif node.type == "call_expression" and not node.has_error:
-            fn = text(node.child_by_field_name("function"))
-            args = values(node.child_by_field_name("arguments"))
-            if fn == "require" and len(args) == 1 and not obscured(node, fn, hidden):
-                yield "import", literal(args[0]), at
-            owner, _, method = fn.partition(".")
-            if (owner in apps and len(args) >= 2 and node.parent.type == "expression_statement"
-                    and node.parent.parent == tree.root_node):
-                yield "route", (method.upper(), literal(args[0])), at
+            yield from call_facts(node, apps, hidden)
 
 
 def add_route(data, owner, file, method, path, line):
@@ -229,6 +240,19 @@ def extend_graph(root, files, data):
             add_module(data, file, raw, js_facts(tree) if tree else ())
 
 
+def import_variants(file, name):
+    """Possible local paths, relative to the importer. Never follow a path outside the inventory."""
+    if file.endswith(NATIVE) and name.endswith(NATIVE):
+        return [name]
+    if file.endswith(".dart") and name.endswith(".dart") and ":" not in name:
+        return [name]
+    if file.endswith(CLIENTS) and name.startswith(("./", "../")):
+        if name.endswith(CLIENTS):
+            return [name]
+        return [name + mid + ext for mid in ("", "/index") for ext in CLIENTS]
+    return []
+
+
 def relative_imports(data, roots):
     """Resolve against the selected inventory only, without opening referenced files."""
     folders = {p["id"]: root for p, root in zip(data.get("projects", []), roots)}
@@ -237,14 +261,7 @@ def relative_imports(data, roots):
     for path, node in index.items():
         for site in node["evidence"]:
             name = site.get("module", "")
-            if node["language"] == "C/C++" and name.endswith(NATIVE):
-                variants = [name]
-            elif node["language"] == "Dart" and name.endswith(".dart") and ":" not in name:
-                variants = [name]
-            elif path.name.endswith(CLIENTS) and name.startswith(("./", "../")):
-                variants = [name] if name.endswith(CLIENTS) else [name + mid + ext for mid in ("", "/index") for ext in CLIENTS]
-            else:
-                continue
+            variants = import_variants(path.name, name)
             targets = [index[p] for v in variants if (p := Path(os.path.normpath(path.parent / v))) in index]
             if len(targets) == 1 and targets[0] is not node:
                 data["edges"].append(dict(source=node["id"], target=targets[0]["id"], kind="import", module=name,

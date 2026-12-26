@@ -7,7 +7,7 @@ import json
 import os
 
 from pm_api import dotted
-from pm_workspace import source_revision, sources
+from pm_workspace import source_revision, sources, test_path
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.IfExp,
@@ -15,12 +15,6 @@ BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.IfE
 LONG = 60
 COMPLEX = 10
 MANY_METHODS = 15
-
-
-def test_path(file):
-    path = Path(file)
-    return (path.name.startswith("test_") or path.name.endswith("_test.py") or path.name == "conftest.py"
-            or bool({"tests", "test"} & set(path.parts[:-1])))
 
 
 def production(root):

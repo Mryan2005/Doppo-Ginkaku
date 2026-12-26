@@ -39,19 +39,26 @@ python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map 
   python3 -m pytest --junitxml={junit} tests/test_orders.py
 ```
 
-- `--keep-junit` 将原始公开报告保存在项目外的新文件，供 `/verify` 重算。选择私有临时目录，不提交可能含敏感信息的测试日志。
+- 迭代时可将 `--keep-junit "$JUNIT"` 换成 `--brief-dir "$RUN"`，指定项目外尚不存在的目录。先读计数、待定和未通过项、缺失用例与映射外异常。检查 `tests.log` 中的警告，按失败位置展开。`receipt.json` 和 `junit.xml` 完整传给复验和评审，简报不能代替证据。测试、判定和退出码不变。
+- 旧用法 `--keep-junit` 保留项目外原始报告，标准输出仍为完整回执。两种方式都用私有临时位置，逐次换新路径，不提交日志。
 - `--task` 默认覆盖最新清单。限定范围或没有清单时，逐个传 `--requirement R001` 等稳定 ID，映射只列该范围。保留排除、延期项，范围内未决项阻塞验收。
 - 有[项目地图](project-context.md)时追加 `--context "$CURRENT_CONTEXT"`，取编辑后 `context --stage verify` 的 JSON。测试和评审都会复核本次源码版本。
 - `--snapshot` 逐个列出相关实现、测试、配置与夹具，包括本轮直接复用且影响结果的项目源码，即使该文件没有改动。获批验收文件自动纳入。工具替换 `{junit}` 并记录报告和文件指纹。检查回执的 `scope` 和 `status`。漏测、跳过、歧义、未知或失败均不能计为通过。
 
 ### 核验修复
 
-需要前后对照时，在隔离原版和修复版使用相同需求范围、映射、项目相对参数、测试、夹具和快照路径。每个测试或夹具用 `--test-file`，每个反例用 `--witness`。同一断言须在原版报告失败、修复后通过，启动错误和跳过不算。
+按[故障修复](bug-repair.md)从同一入口复验。修复前后各运行一次上面的公开验收命令，保持需求、映射、相对参数、测试、夹具和快照路径一致。用 `--keep-junit` 分别保留两个原报告，回执也分别保存。原版因目标断言失败而返回非零是预期现象，先核实实际失败点。每个测试或夹具用 `--test-file`，每个反例用 `--witness`。限定修改范围时可加 `--control 需求ID 选择器` 指定要保持原状的相邻场景。该断言须在两版都通过，不能与反例使用同一选择器。两个参数都可以重复。
 
 ```sh
 python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" \
-  --test-file tests/test_orders.py --witness R001 'tests.Orders#test_declined'
+  --before-junit "$ORIGINAL_JUNIT" --after-junit "$REPAIRED_JUNIT" \
+  --test-file tests/test_orders.py --witness R001 'tests.Orders#test_declined' \
+  --control R001 'tests.Orders#test_success'
 ```
+
+成对传入原报告时，工具核对摘要、重算用例与断言结果，成功返回 `reports_checked: true`。省略两项只做回执一致性检查。快照中项目地图能识别的测试路径也受保护。自定义夹具与测试仍须全部列为 `--test-file`，涉及测试变更时先固定一版，再对两份实现重跑。
+
+跳过、选择器歧义或运行错误不能证明已复现。带异常类型的 `failure` 仅认可可识别的断言类型。无类型且带说明时须能识别断言信息。旧格式的空 `<failure/>` 沿用 JUnit 的失败标记。还须检查失败内容是否真是用户反馈的现象，同一测试名可能包含多条断言。
 
 ## 提交评审
 

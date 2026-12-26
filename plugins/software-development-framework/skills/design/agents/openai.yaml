@@ -1,4 +1,4 @@
 interface:
   display_name: "建模与详细设计"
-  short_description: "按需求建立对象和交互模型，细化接口、伪代码、源码骨架和验收用例"
+  short_description: "从需求推演状态和异常，细化伪代码、源码骨架与对应验收用例"
   default_prompt: "用 Doppo-Ginkaku 的 $design no-save 为搜索失败后保留输入建模，给出状态变化、接口、伪代码、源码与测试骨架和验收用例。"

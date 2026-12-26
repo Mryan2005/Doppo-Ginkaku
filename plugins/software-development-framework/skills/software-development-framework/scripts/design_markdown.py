@@ -54,19 +54,24 @@ def validate_fragment(language, content, dialect=None, filename="<source>"):
         raise ValueError(f"unsupported fragment: {language}")
 
 
+def _flowchart(content):
+    """Check the header only. Full Mermaid rendering is a separate check."""
+    lines = [line.strip() for line in content.splitlines()]
+    body = [line for line in lines if line and not line.startswith("%%")]
+    if not body or any(line.startswith("%%{") for line in lines):
+        raise SyntaxError("expected a Mermaid diagram without initialization directives")
+    if not re.match(r"^(flowchart|graph)\b", body[0]):
+        return False
+    if len(body) < 2 or not re.match(r"^(flowchart|graph)\s+(TD|TB|LR|RL|BT)\b", body[0]):
+        raise SyntaxError("expected a Mermaid flowchart direction and body")
+    return True
+
+
 def validate_fence(info, content):
     """Return whether a non-pseudocode fence counts as a design block."""
     language = info[0].lower() if info else ""
     if language == "mermaid":
-        # Check the Framework flowchart header here. Full rendering is a separate check.
-        body = [line.strip() for line in content.splitlines() if line.strip() and not line.strip().startswith("%%")]
-        if not body or any(line.lstrip().startswith("%%{") for line in content.splitlines()):
-            raise SyntaxError("expected a Mermaid diagram without initialization directives")
-        if re.match(r"^(flowchart|graph)\b", body[0]):
-            if not re.match(r"^(flowchart|graph)\s+(TD|TB|LR|RL|BT)\b", body[0]) or len(body) < 2:
-                raise SyntaxError("expected a Mermaid flowchart direction and body")
-            return True
-        return False
+        return _flowchart(content)
     if language in SQL_FORMATS and len(info) > 2:
         raise SyntaxError("expected at most one SQL dialect in the code fence")
     if language in VALIDATORS or language in SQL_FORMATS or language in PYTHON_FENCES:
@@ -101,17 +106,23 @@ def design_parts(text):
         yield part
 
 
+def _index_cases(cases, part):
+    for name, line in part.cases.items():
+        if name in cases:
+            raise syntax_error(f"duplicate test {name}", part.start + line)
+        cases[name] = part.start + line
+
+
 def design_index(parts):
     sections = []
-    cases = set()
+    cases = {}
     for part in parts:
-        if part.info is None:
-            if heading := HEADING.match(part.content):
-                sections.append((heading[1], [part.content]))
-            elif sections:
-                sections[-1][1].append(part.content)
-        elif part.cases:
-            cases.update(part.cases)
+        if part.info is None and (heading := HEADING.match(part.content)):
+            sections.append((heading[1], [part]))
+        elif sections:
+            sections[-1][1].append(part)
+        if part.cases:
+            _index_cases(cases, part)
     return sections, cases
 
 
@@ -124,7 +135,7 @@ def _validate_document_fence(part):
 
 
 def validate_markdown(parts, *, require_tests=False, require_behavior=False):
-    cases = set()
+    cases = {}
     has_behavior = has_design = False
     for part in parts:
         if part.info is None:
@@ -132,10 +143,7 @@ def validate_markdown(parts, *, require_tests=False, require_behavior=False):
         if part.cases is not None:
             has_design = True
             has_behavior |= part.behavior
-            for name, line in part.cases.items():
-                if name in cases:
-                    raise syntax_error(f"duplicate test {name}", part.start + line)
-                cases.add(name)
+            _index_cases(cases, part)
             continue
         has_design |= _validate_document_fence(part)
     if not has_design:

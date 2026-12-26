@@ -4,7 +4,7 @@
 
 ## 独立逻辑审查与需求覆盖
 
-将候审 Markdown 全文、清单条目、覆盖映射和必要的项目证据组成 UTF-8 JSON。每项证据含 `source` 和 `text`。有影响的未决项标 `pending`。概念稿可用已出现在设计中的 `verification` 代替用例，并将 `tests` 留空。
+将候审 Markdown 全文、清单条目、覆盖映射和必要的项目证据组成 UTF-8 JSON。每项证据含 `source` 和 `text`。有影响的未决项标 `pending`。概念稿可用对应小节内的 `verification` 代替用例，并将 `tests` 留空。建档稿将清单的 `task` 和 `intake_revision` 一起写入包顶层，取值为任务 UUID 和清单的整数 `revision`。保存核验、交接及带清单验收用同一项目和 `--task`。无任务草稿和旧格式可同时省略两项。
 
 ```json
 {
@@ -14,6 +14,8 @@
   "evidence": []
 }
 ```
+
+详细稿只为 `confirmed` 项建立生效映射。每个确认项要有用例，每个 `pseudocode` 测试也要回指至少一个确认项。跨节共享时引用同一个用例 ID，无需复制定义。检查漏项时先按诊断里的 ID 和行号核对，不能通过删除反例来消除报错。结构一致仍需业务逻辑审查。
 
 详细 `no-save` 设计将该 JSON 经 stdin 交给 `python3 -B "$SCRIPTS/review_design_logic.py" --check-coverage --require-behavior --require-tests -`。该命令核对语法、需求和验收链接，`coverage-only` 仅供草稿反馈。`no-save` 概念稿省略后两项开关，另将原始 Markdown 传给 `python3 -B "$SCRIPTS/check_design_syntax.py" --format markdown -` 检查语法。`no-save` 只在回复展示，跳过落盘流程。
 

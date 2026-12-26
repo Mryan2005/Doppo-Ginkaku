@@ -154,6 +154,12 @@ codex plugin add software-development-framework@mryan2005-framework
 
 项目地图提供[只读扫描命令](tools/project-map/README.md#软件体检)。Python 使用语法树和项目内导入关系，C/C++、Rust、QML 使用针对性文本匹配。其他语言可直接阅读源码。静态命中和未命中都需要结合实际行为核实。
 
+### 从报错到修复
+
+先说「保存超时后草稿没了，保存按钮也点不了，帮我看看原因」，插件会只读排查。接着说「修好，我要自己点重试」，它会沿用原场景，核实草稿是否保留、按钮能否再点、点击前是否发生了自动提交。
+
+[故障修复](plugins/software-development-framework/skills/software-development-framework/references/bug-repair.md)会区分已复现的问题和原因推测。项目能生成 JUnit 时，可用[两份原报告](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#核验修复)核对同一测试在修复前失败、修复后通过。加 `--control` 可核对正常保存等相邻场景在两版都通过。跳过测试或启动失败不能证明复现了原问题。
+
 ### 敏捷开发
 
 直接说要改什么，或使用 [`/agile`](plugins/software-development-framework/skills/dev/SKILL.md)。Codex 先动手，遇到需要你决定的问题就问，等待时继续不受影响的工作。你答复后它直接接着开发和验证，无需再发 `/dev`。
@@ -190,6 +196,8 @@ codex plugin add software-development-framework@mryan2005-framework
 | **More Token** | `xhigh` | 调整收藏同步逻辑。分批测试改动和直接调用方，保留同步冲突、失败恢复与跨端联调，省去等价输入的重复组合。 |
 
 两档都优先节省总 Token。能复用同一职责的会话就复用，仅在任务彼此独立且并行能减少总消耗时拆分。Quick、Standard、Rigorous 另按风险确定，保留各自的必检项和角色隔离。
+
+需求清单有可信上版时，`/wish` 和 `/design` 可只读本轮变化，交付前仍逐项核对。`/dev` 的 [`--brief-dir`](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#可执行验收) 让模型先看计数与问题，原始测试日志、JUnit 和完整回执保存在项目外，供复查与验收。
 
 两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图可建议先跑和延后哪些 Python 测试文件。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
 
@@ -266,6 +274,8 @@ codex plugin add software-development-framework@mryan2005-framework
 ### 开始设计
 
 用 `/wish` 做需求分析，明确参与者、场景、目标、约束、范围和待确认项。用 `/design` 建立用例、对象关系和交互模型，细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
+
+例如「只把超时改成 45 秒」会保留其他限制。有上一版清单时可[只看本轮变化](plugins/software-development-framework/skills/software-development-framework/references/intake.md#只读取本轮变化)。详细设计中的每个验收用例都要能回指确认需求。已绑定任务修订的交接包在修订变更后失效，即使用户后来把原文改回去也需重新核对。
 
 [项目地图](plugins/software-development-framework/skills/software-development-framework/references/project-context.md)贯穿开发。`/wish` 定位已有能力，`/design` 把入口、复用位置、调用方和回归范围关联到需求，`/dev` 动手前复核源码版本和真实调用链，`/verify` 根据最终差异回查受影响的旧入口。允许保存时在项目外按内容增量索引 Python 与 SQL。Quick 只取摘要。独立验收从当前源码重建。日常开发无需生成 3D 网页。
 

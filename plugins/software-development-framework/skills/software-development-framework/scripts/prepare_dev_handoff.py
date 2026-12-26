@@ -11,17 +11,13 @@ from design_receipts import verify_design_evidence
 from dev_handoff import MODES, handoff_task, load_handoff
 from dev_snapshot import approved_test_snapshot
 from project_context import check_project_context, source_context
-from review_io import digest, json_command, reject_experience, run_cli
+from review_io import digest, json_command, read_json, reject_experience, run_cli, unique_keys
 from syntax_options import DETAIL_CHECKS
-
-
-def read_json(path):
-    return json.loads(path.read_bytes().decode("utf-8-sig"))
 
 
 def seal(args):
     raw = args.packet.read_bytes()
-    packet = json.loads(raw.decode("utf-8-sig"))
+    packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     syntax, logic = read_json(args.syntax), read_json(args.logic)
     artifacts = read_json(args.artifact_receipts) if args.artifact_receipts else None
     source = args.design.read_bytes()
@@ -41,6 +37,8 @@ def seal(args):
         "packet_sha256": digest(raw),
         "reviewed_packet": raw.decode("utf-8"),
     }
+    if checkpoint is not None:
+        handoff["intake_revision"] = checkpoint["revision"]
     if args.mode:
         handoff["mode"] = args.mode
     if artifacts:
@@ -60,13 +58,17 @@ def verify(args):
     handoff, _, packet = load_handoff(args.handoff, args.expected, args.developer, project=args.project)
     approved_test_snapshot(packet)
     task = handoff_task(handoff, args.task)
-    checkpoint = current_checkpoint(args.project, task or None, packet)
+    # load_handoff already checked a sealed task, but the caller may add one to an unbound packet.
+    if handoff.get("task"):
+        check_project_context(args.project, packet)
+    else:
+        current_checkpoint(args.project, task, packet)
     result = {"designer": handoff["designer"], "developer": args.developer, "mode": handoff.get("mode"),
               "design_sha256": handoff["design_sha256"], "verdict": "ready"}
     if "design_file" in handoff:
         if "project_context" not in packet:
             check_project_context(args.project, {"project_context": handoff["pre_edit_context"]})
-        result.update(design_file=handoff["design_file"], design_revision=checkpoint["revision"])
+        result.update(design_file=handoff["design_file"], design_revision=handoff["design_revision"])
     return result
 
 

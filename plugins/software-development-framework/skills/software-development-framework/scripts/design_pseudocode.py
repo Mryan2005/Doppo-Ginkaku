@@ -8,9 +8,8 @@ import tokenize
 
 from syntax_options import syntax_error
 from design_sql import check_inline_sql
-from design_tests import (
-    GOTO, LABEL, TEST_PREFIX, flow_marker, normalize_test_line, statement_blocks, validate_test_cases,
-)
+from design_flow import GOTO, LABEL, flow_marker, statement_blocks
+from design_tests import TEST_PREFIX, normalize_test_line, validate_test_cases
 
 
 IDENTIFIER = r"[^\W\d]\w*"
@@ -120,7 +119,8 @@ def normalize_control(body, original):
     if body.startswith("返回"):
         return "return None"
     if body.startswith("抛出"):
-        return "raise Exception"
+        error = body[2:].strip().removesuffix("。")
+        return f"raise {error}" if error.isidentifier() and not keyword.iskeyword(error) else "raise"
     return None
 
 

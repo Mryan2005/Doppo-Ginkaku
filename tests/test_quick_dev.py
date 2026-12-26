@@ -51,11 +51,11 @@ class QuickDevelopmentTests(unittest.TestCase):
         }
         self.receipts()
 
-    def run_tool(self, script, *args, value=None, ok=True, incomplete=False):
+    def run_tool(self, script, *args, value=None, ok=True, incomplete=False, blocked=False):
         p = run_script(script, "--project", self.project, *args, input=json.dumps(value).encode(),
                        env={**os.environ, "CODEX_HOME": str(self.root / "home")})
-        if incomplete:
-            self.assertEqual(p.returncode, 1, p.stderr)
+        if incomplete or blocked:
+            self.assertEqual(p.returncode, 2 if blocked else 1, p.stderr)
             return json.loads(p.stdout)
         if not ok:
             self.assertNotEqual(p.returncode, 0)
@@ -99,6 +99,7 @@ class QuickDevelopmentTests(unittest.TestCase):
         self.receipts()
         original = self.code.read_bytes()
         handoff = self.seal("--save-design")
+        self.assertEqual(handoff["intake_revision"], 1)
         self.assertNotIn("pre_edit_context", handoff)
         path = self.project / self.default
         self.assertEqual(path.read_bytes(), self.design.read_bytes())
@@ -211,6 +212,116 @@ def retry(query: str):
         self.assertFalse((self.root / "design").exists())
 
     def test_plain_seal_has_no_design_write(self):
-        self.assertNotIn("design_file", self.seal())
+        handoff = self.seal()
+        self.assertNotIn("design_file", handoff)
+        self.assertEqual(handoff["intake_revision"], 1)
+        self.assertEqual(self.update(1, "失败时保留输入")["revision"], 1)
         self.assertEqual(self.verify()["verdict"], "ready")
         self.assertEqual(list(self.project.iterdir()), [self.code])
+
+    def handoff_flags(self):
+        return ("--handoff", self.bundle, "--handoff-sha256", digest(self.bundle), "--developer", "developer")
+
+    def coverage(self, *, stale=False):
+        mapping = self.root / "mapping"
+        mapping.write_text(json.dumps({"R001": {"preserves_query": ["retry"]}}))
+        runner = "import sys,pathlib;pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"retry\"/></testsuite>')"
+        return self.run_tool("verify_dev_coverage.py", *self.handoff_flags(), "--map", mapping,
+                             "--snapshot", "search.py", "--", sys.executable, "-c", runner, "{junit}", incomplete=stale)
+
+    def test_reverted_requirement_blocks_plain_handoff_at_every_stage(self):
+        self.seal()
+        acceptance = self.coverage()
+        self.assertEqual(acceptance["status"], "passed")
+        self.update(1, "更改需求")
+        self.update(2, "失败时保留输入")
+        self.verify(ok=False)
+        rejection = self.coverage(stale=True)
+        self.assertIsNone(rejection["test_exit_code"])
+        self.assertIn("intake revision", rejection["diagnostic"])
+        packet = self.root / "change"
+        packet.write_text(json.dumps(dict(mode="standard", requirements=self.items, diff="", acceptance=acceptance,
+                                          evidence=[dict(source="search.py", text="search")])))
+        flags = (*self.handoff_flags(), "--mode", "standard")
+        review = self.run_tool("review_dev_change.py", *flags, packet, blocked=True)
+        self.assertEqual(review["reviews"], {})
+        audit = self.run_tool("verify_delivery.py", *flags, "--packet", packet, blocked=True)
+        for result in (review, audit):
+            self.assertIn("intake revision", result["diagnostics"][0])
+        self.assertEqual(self.seal()["intake_revision"], 3)
+        self.assertEqual(self.verify()["verdict"], "ready")
+
+    def test_legacy_and_current_handoffs_recheck_the_full_intake(self):
+        handoff = self.seal()
+        legacy = dict(handoff)
+        legacy.pop("intake_revision", None)
+        self.bundle.write_text(json.dumps(legacy))
+        self.assertEqual(self.verify()["verdict"], "ready")
+        self.assertEqual(self.coverage()["status"], "passed")
+        self.run_tool("design_intake.py", "update", self.task, "1",
+                      value=[dict(source="取消", text="取消", status="excluded"),
+                             dict(source="延期", text="延期", status="deferred")])
+        for bundle in (legacy, handoff):
+            self.bundle.write_text(json.dumps(bundle))
+            self.verify(ok=False)
+            rejection = self.coverage(stale=True)
+            self.assertIsNone(rejection["test_exit_code"])
+            self.assertIn("missing checkpoint requirements: R002, R003", rejection["diagnostic"])
+
+    def test_duplicate_ids_keys_and_noninteger_revisions_are_rejected(self):
+        handoff = self.seal()
+        for value in (True, None, 1.0, "1"):
+            self.bundle.write_text(json.dumps(dict(handoff, intake_revision=value)))
+            self.verify(ok=False)
+        self.bundle.write_text('{"task": null,' + json.dumps(handoff)[1:])
+        self.verify(ok=False)
+        self.candidate["requirements"] = self.items * 2
+        self.receipts()
+        self.seal(ok=False)
+        self.candidate["requirements"] = self.items
+        self.receipts()
+        self.packet.write_bytes(b'{"requirements":[],' + self.packet.read_bytes()[1:])
+        logic = json.loads(self.logic.read_bytes())
+        self.logic.write_text(json.dumps(dict(logic, sha256=digest(self.packet))))
+        self.seal(ok=False)
+
+    def check_receipts(self, *flags, error=None):
+        result = run_script("verify_design_receipts.py", self.packet, self.logic, self.syntax, self.design,
+                            "--require-tests", "--require-behavior", "--project", self.project, *flags,
+                            env={**os.environ, "CODEX_HOME": str(self.root / "home")})
+        self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
+        if error:
+            self.assertIn(error, result.stderr.decode())
+
+    def test_pinned_packet_cannot_be_resealed_after_reverting_or_for_an_identical_task(self):
+        self.candidate.update(task=self.task, intake_revision=1)
+        self.receipts()
+        self.check_receipts("--task", self.task)
+        self.seal()
+        self.assertEqual(self.verify()["verdict"], "ready")
+        original = self.task
+        self.task = self.run_tool("design_intake.py", "new")["task"]
+        self.assertEqual(self.update(0, "失败时保留输入")["items"], self.items)
+        self.check_receipts("--task", self.task, error="task does not match")
+        self.seal(ok=False)
+        self.task = original
+        self.update(1, "更改需求")
+        self.update(2, "失败时保留输入")
+        self.check_receipts("--task", self.task, "--scope", "section", error="intake revision does not match")
+        self.seal("--save-design", ok=False)
+        self.assertFalse((self.project / "docs").exists())
+        self.candidate["intake_revision"] = 3
+        self.receipts()
+        self.assertEqual(self.seal()["intake_revision"], 3)
+
+    def test_pinned_packet_requires_both_fields_and_explicit_task(self):
+        original = self.candidate
+        for pin in (dict(task=self.task), dict(intake_revision=1), dict(task=self.task, intake_revision=True)):
+            self.candidate = {**original, **pin}
+            self.receipts()
+            self.seal(ok=False)
+        self.candidate.update(task=self.task, intake_revision=1)
+        self.receipts()
+        self.check_receipts(error="provide --project and --task")
+        self.run_tool(HANDOFF, "seal", self.design, self.packet, self.syntax, self.logic,
+                      "--designer", "designer", "--authorization-reference", "combined request", ok=False)

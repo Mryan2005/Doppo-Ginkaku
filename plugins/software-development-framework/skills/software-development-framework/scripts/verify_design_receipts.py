@@ -8,7 +8,7 @@ import sys
 
 from design_intake import current_checkpoint
 from design_receipts import verify_design_evidence
-from review_io import read_source
+from review_io import read_json, read_source, unique_keys
 from syntax_options import add_syntax_options, syntax_checks
 
 
@@ -36,10 +36,10 @@ def main():
     expected_checks = syntax_checks(cli, args)
     try:
         raw = args.packet.read_bytes()
-        packet = json.loads(raw.decode("utf-8-sig"))
-        logic = json.loads(args.logic_receipt.read_bytes())
-        syntax = json.loads(args.syntax_receipt.read_bytes())
-        artifact_receipts = json.loads(args.artifact_receipts.read_bytes()) if args.artifact_receipts else None
+        packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+        logic = read_json(args.logic_receipt)
+        syntax = read_json(args.syntax_receipt)
+        artifact_receipts = read_json(args.artifact_receipts) if args.artifact_receipts else None
         current_checkpoint(args.project, args.task, packet, complete=args.scope == "complete")
         source = read_source(args.file)
         verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, artifact=args.artifact,

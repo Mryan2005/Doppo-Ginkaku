@@ -21,6 +21,7 @@ COMMANDS = {
     "quick-dev": ["/quick-dev"],
     "dev": ["/agile", "/dev", "/dev quick", "/dev standard", "/dev rigorous"],
     "preview": ["/preview"],
+    "test-data": ["/test-cases", "/dataset", "/test-data"],
     "verify": ["/verify"],
     "eval": ["/eval"],
     "analyze": ["/analyze"],

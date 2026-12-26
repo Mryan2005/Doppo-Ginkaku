@@ -1,4 +1,4 @@
 interface:
   display_name: "开发与交付"
-  short_description: "直接说要改什么，改完验证。需要完整流程时说“用满血版”"
+  short_description: "直接提需求，开发后验证。修 Bug 时用原场景复测，支持满血版"
   default_prompt: "用 $dev 按我的要求改好并验证。小改动直接做，遇到影响结果的歧义再问。"

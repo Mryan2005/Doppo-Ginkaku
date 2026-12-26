@@ -1,7 +1,8 @@
 """Read project-map pins without loading the optional semantic analysis dependencies."""
-import json
 from pathlib import Path
 import sys
+
+from review_io import read_json
 
 
 def workspace_module():
@@ -25,7 +26,7 @@ def source_context(project):
 
 
 def read_context(project, path, stage):
-    page = json.loads(path.read_bytes())
+    page = read_json(path)
     if not isinstance(page, dict) or page.get("stage") != stage or "project_context" not in page:
         raise ValueError(f"capture current context with --stage {stage}")
     check_project_context(project, page)

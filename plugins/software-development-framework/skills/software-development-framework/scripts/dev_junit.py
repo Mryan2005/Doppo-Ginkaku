@@ -1,10 +1,82 @@
 """Read JUnit outcomes and identify unambiguous assertion failures for repair checks."""
 
+import re
 from xml.etree import ElementTree
+
+
+# A typed exception can be serialized as <failure> even before the assertion runs.
+_ASSERTIONS = ("assertionerror", "assertionfailederror", "assertionfailure", "assertionexception",
+               "assertfailedexception", "comparisonfailure", "multiplefailureserror")
+_ASSERTION_MESSAGE = re.compile(
+    r"^(?:assert\b|expected\b|(?:error:\s*)?expect\(|failed: did not (?:raise|warn)\b)", re.IGNORECASE
+)
+_TRACEBACK = "Traceback (most recent call last):"
+_NON_TEST_PHASES = {"setup", "teardown", "startup", "collection", "initialization", "environment"}
 
 
 def local_name(element):
     return element.tag.rsplit("}", 1)[-1]
+
+
+def _assertion_type(kind):
+    kind = kind.lower()
+    return kind.endswith(_ASSERTIONS) or kind in {
+        "xunit.sdk.equalexception", "xunit.sdk.notequalexception", "xunit.sdk.trueexception",
+        "xunit.sdk.falseexception", "xunit.sdk.containsexception", "xunit.sdk.failexception",
+    }
+
+
+def _assertion_line(line):
+    return _assertion_type(line.partition(":")[0]) or bool(_ASSERTION_MESSAGE.match(line))
+
+
+def _summary_assertion(text):
+    """An exception's continuation or echoed source is not its failure type."""
+    if _TRACEBACK in text:
+        tail = text.rsplit(_TRACEBACK, 1)[-1]
+        error = next((line for line in tail.splitlines() if line and not line[0].isspace()), "")
+        return _assertion_line(error)
+    first, _, rest = text.partition("\n")
+    if _assertion_line(first):
+        return True
+    # Some exporters prefix a rewritten assertion with a custom explanation.
+    # A bare exception class is ambiguous. Descriptions need not contain spaces.
+    return (":" not in first and not re.fullmatch(r"[a-zA-Z_][\w.]*", first)
+            and rest.lstrip().startswith("assert "))
+
+
+def _assertion_reason(failure):
+    kind = failure.get("type", "").strip()
+    if kind and kind.lower() != "failure":
+        return _assertion_type(kind)
+    message = failure.get("message", "").strip()
+    body = (failure.text or "").strip()
+    if not message and not body:
+        return True  # Bare <failure/> is the legacy JUnit assertion marker.
+    # pytest reports the terminating exception after the source location.
+    terminal = re.search(r"\.py:\d+: ([\w.]+)$", body)
+    if terminal and terminal[1] != "Failed":
+        return _assertion_type(terminal[1])
+    if _TRACEBACK in body:
+        return _summary_assertion(body)
+    if message:
+        return _summary_assertion(message)
+    summary = re.search(r"^E[ \t]+(.+)$", body, re.MULTILINE)
+    return _summary_assertion(summary[1] if summary else body)
+
+
+def _assertion_failure(case, children):
+    if "failure" not in children or children & {"error", "skipped"}:
+        return False
+    states = {case.get(key, "").strip().lower() for key in ("status", "result")}
+    if states - {"", "run", "completed", "fail", "failed", "failure"}:
+        return False
+    failures = [child for child in case if local_name(child) == "failure"]
+    if len(failures) != 1:
+        return False
+    failure = failures[0]
+    phases = {node.get("phase", "").strip().lower() for node in (case, failure)}
+    return not phases & _NON_TEST_PHASES and _assertion_reason(failure)
 
 
 def case_status(case, children):
@@ -93,6 +165,6 @@ def read_results(report, *, strict=False):
             assertion_failures.discard(key)
             continue
         results[key] = status
-        if "failure" in children and "error" not in children:
+        if _assertion_failure(element, children):
             assertion_failures.add(key)
     return results, suite_failed, sorted(assertion_failures)

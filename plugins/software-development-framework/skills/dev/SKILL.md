@@ -1,73 +1,56 @@
 ---
 name: dev
-description: "Doppo-Ginkaku 的 /dev 和 /agile 敏捷开发入口。直接提需求、直接开发并验证。用户明确要求改文案、修复、实现功能或重构时使用。支持自动选档及 /dev quick、/dev standard、/dev rigorous 手动指定。"
+description: "Doppo-Ginkaku 的 /dev、/agile 开发与 Bug 修复。用户明确要求动手时，从需求或已审设计实现功能，复现故障、定位根因、修复并验证。支持自动选档和 Quick、Standard、Rigorous。"
 ---
 
 # 开发与交付
 
-`/dev`、`$dev` 和自然语言修改请求沿用用户的最新原话、修正、范围与验收条件。咨询、许愿、设计或训练示例不授权实现。[边聊边设计](../design/SKILL.md#边聊边设计)中针对草案的增删改仍是设计修订，明确要求实现才接手。`no-save` 只读，给出定位、拟改内容和检查计划，不修改或建档。
+`/dev`、`$dev` 和自然语言修改请求沿用最近明确的对象、原句、纠正及限制。先核实指代位置，仍有多个可改目标时只问要改哪处。咨询、许愿、设计或训练示例不授权实现。[讨论中的改动](../design/SKILL.md#边聊边设计)只更新草案。`no-save` 只读，给定位、拟改内容和验证计划，不建档、不运行项目。未经授权不提交、推送、合并或发布。
 
-用户说「快速开发」、`/quick-dev` 或要求先写设计文稿再实现时，按[快速开发](../quick-dev/SKILL.md)先保存设计。收到该流程已核验的交接后，直接按封存模式实施，不重复建档或起草。下文 Quick 的免建档规则仅针对单独的小改请求。
-
-「就改这里」「照刚才说的修」沿用最近明确的目标和限制，先确认位置仍有效。多个候选会导致不同改动时，只问要改哪处。
-
-仅报告症状或问原因时转到[只读分析](../analyze/SKILL.md)。明确要求查明并修好时直接定位、修复和验证。仅在同一已授权任务内续办，短答不扩大权限。
-
-设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)。节省 Token 仅去重，不降档、不缩减功能、检索或验收。仅同权限、同任务且内容与依赖未变时复用仍可见的原文，缺失或冲突就补读。脚本直传完整数据，长日志保留原件，先读计数、失败和警告，按需展开。
-
-所有模式含敏捷开发都先按用户原意、指定做法和验收条件筛选方案。按[方案取舍](../software-development-framework/references/quality.md#方案取舍)简化控制流和状态，减少重复计算、查询与分配。性能敏感路径先取基线再改，验证结果一致后比较耗时和资源开销。
-
-明确要求「用满血版开发」等同 `/dev rigorous`，即使任务很小也执行完整流程，沿用到该任务结束。仅提及、否定或询问满血版不切档。
+- 新报症状、只问原因或说「先别改」转[只读分析](../analyze/SKILL.md)。明确要求修复或同一修复尚未完成时沿用原场景，按[故障修复](../software-development-framework/references/bug-repair.md)从真实入口复现、定位第一次出错的位置，再用相同输入验证。用户限定某种情况时，先选最相近但不在范围内的输入，对照改前和改后的结果与副作用。各档都适用。
+- 要求「快速开发」、`/quick-dev` 或先写文稿再做时走[快速开发](../quick-dev/SKILL.md)。已有正式交接先[核验修订](../software-development-framework/references/handoff.md)，按封存模式接手，不重复建档。设计文稿只用 Markdown 纯文本。
+- 明确「用满血版开发」等同 `/dev rigorous`，即使任务很小也执行完整流程，仅提及、否定或询问满血版不切档。
 
 ## 日常小改
 
-明确要求动手时先看项目指令、当前差异、目标入口和调用方。文案、局部修复和简单调整若依赖清楚、风险低，默认走 Quick，直接定位 → 修改 → 验证，失败就沿反例修正再测。明确选择 Standard、Rigorous、要求先存稿、已有正式交接、显式 `/verify` 或用户、项目要求正式验收时，跳过本节，按对应流程执行。只问、讨论或 `no-save` 不进入修改循环。未经授权不提交、推送、合并或发布。
+先看项目指令、现有差异、入口和调用方。明确授权、依赖清楚、风险低的文案、小修复和简单调整默认 Quick。只问、讨论或 `no-save` 不进入修改循环。指定其他档位、先存稿、已有正式交接、显式 `/verify` 或要求正式验收时跳到对应流程。
 
-- 直接沿用已明确的目标和限制。按下文检索规则复用 `recall dev --brief`，已有可靠定位时直接查相邻实现和相关测试，缺线索才查地图。无需建任务、生成设计稿、跑全库质量统计或制作验收包。
-- 只改必要位置，保留兼容行为、用户改动和必检项。涉及界面时仍按下文界面规则。若发现跨模块影响、共享契约变化或风险不明，暂停轻量路径，按下文重新判级并补齐前置检查。自动选档时核心业务、权限、数据库、并发和大型重构自动走 Rigorous。手动选档仍按下文约束执行。
-- 对照实际差异，做能检出原问题的针对性检查。另开不继承对话和记忆的隔离会话，依据原请求独立复核差异、重跑可信的针对性检查，不传实现思路或自测结论。没有独立证据只报告自测。简述改了什么、验证结果及缺口，有重要新结论才按开发收尾索引。到此结束，不重复执行下文完整流程。
+1. 复用下文 `recall dev --brief` 与已有定位，缺线索才查地图 `context --stage dev --brief --limit 2 --query <符号或路径>`。无需建任务、写设计稿、跑全库统计或制作验收包。
+2. 保持兼容、用户改动与必检项。依下文实施原则改根因，针对原问题验证，失败沿反例修正。跨模块、共享契约变化或风险不明时重新判级，自动选档遇核心业务、权限、数据库、并发或大型重构自动走 Rigorous，手动档按下文处理。
+3. 另开不继承记忆和对话的会话，按原请求独立复核差异和重跑针对性检查，不传实现思路或自测结论。简报修改、验证和缺口，缺独立证据只报自测。按开发收尾处理后结束。
 
 ## 敏捷开发
 
-`/agile <需求>`、「敏捷开发，……」和明确要求直接实现时，沿用当前项目与最新有效需求。仅说命令时，已有唯一明确的待办就继续，否则只问要实现什么。用法咨询、引用、示例和 `/agile no-save` 均只读。
+`/agile <需求>` 和明确要求直接实现时，需求清楚就直接开发，默认不另写设计稿。仅说命令时沿用唯一明确待办，否则只问要实现什么。用法咨询、引用、示例与 `/agile no-save` 均只读。小改走上述循环，高风险改动仍走 Rigorous。要求先保存设计再开发时走快速开发。
 
-- 需求清楚就直接开发。符合日常小改条件时走上面的循环，其余按下文选档，默认不另写设计稿。高风险改动仍走 Rigorous。要求先保存设计再开发时按快速开发处理。
-- 先查源码、契约和已有答复。技术问题自行解决。涉及用户决策的行为、权限、数据去留或范围冲突，在发现时立即提问，说明具体影响和可选做法。优先异步提问，合并已知疑点。
-- 等待答复期间继续独立的实现和测试。沉默和预选项不代表同意。全部受阻时保留进度，说明阻塞点。
-- 收到答复后沿用原需求和未变条件，调整已有代码与测试，直接续做，无需用户再发 `/dev`。新问题同样处理。风险或已批契约变化时补齐检查。按最新需求和全部答复进行独立验收，未决项不得报为完成。
+- 技术问题先查源码、契约和已有答复。行为、权限、数据去留或范围需要用户决定时，在发现时立即提问，说明影响和可选做法。合并已知疑点，优先异步询问。
+- 等待答复期间继续独立的实现和测试。沉默或预选不算确认。全部受阻则保留进度说明阻塞点。
+- 收到纠正后按需求 ID 找受影响的实现和测试，保留其余已确认条件，直接续办，无需用户再发 `/dev`。风险或已批契约改变时补齐检查。按全部有效答复独立验收，未决项不得报为完成。
 
 ## 开发中检索知识库
 
-每次开工或续办，协调者核对项目、任务和权限后，在扩大源码阅读范围前按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)运行一次 `recall dev`。遇到惯用表达时在同次检索中核对[项目说法](../software-development-framework/references/design-experience.md#项目说法)，用户明确纠正的可复用含义按该节处理。Quick 加 `--brief`。同一任务衔接设计或续办时，对当前上下文里仍有效的摘要传 `--seen 编号@修订`。先用 `knowledge` 摘要定位复用点和已知问题，结合 `case_prompts` 核对回归边界，只读相关源码验证。自然语言修改、敏捷开发和已交接的任务均适用。
+开工或续办时，协调者先按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)查一次 `recall dev`，Quick 加 `--brief`。按需同查项目说法，用 `--seen 编号@修订` 跳过仍可见的同任务有效摘要。用 `knowledge` 定位复用点，`case_prompts` 提醒易漏边界，以当前源码和约定为准。
 
-切换到新模块、遇到新报错、测试失败或性能瓶颈时，先复用有效结论。缺线索再按[增量检索](../software-development-framework/references/knowledge.md#开发中增量检索)查询新路径、符号或症状，已读项用 `--seen 编号@修订` 跳过。不要每次编辑、重试或运行测试都重新查询。复用须有当前代码依据，不减少必要的验证。
-
-`no-save` 或禁止读取项目历史时，入口只用 `recall dev --cases-only`，跳过后续知识查询。明确禁用全部训练与记忆、仅咨询或仅估算时跳过。独立开发、隐藏测试、审查、验收和评测角色不读写知识库。协调者只交给开发者当前源码和契约支持的事实与公开用例。
+换模块、遇新故障或瓶颈时，缺线索再[增量查](../software-development-framework/references/knowledge.md#开发中增量检索)路径、符号、`recall debug`、`recall test` 或 `recall performance`，不逐次编辑重查。`no-save` 或禁读历史只用 `recall dev --cases-only`。禁用全部经验、咨询和仅预估跳过。独立开发、隐藏测试、评审、验收、评测均不读写历史，只交当前事实、契约和公开用例。
 
 ## 确定本次模式
 
-核对项目指令、仓库、分支、基线和已有改动。用 [project_map.py](../project-map/scripts/project_map.py) 定位入口与调用方，核实源码、复用点和测试，扫描失败则手查。按影响、风险和相关模块复杂度选开发模式，另按[任务 Token 预估](../software-development-framework/references/project-context.md#任务-token-预估)确定推理强度和[Agent 分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)。默认在内部完成选档与分工，用户问起时再解释。仅问预估时只读。
+核对仓库、项目指令、分支、基线及已有改动。用[项目地图](../software-development-framework/references/project-context.md) `context --stage dev --task` 定位调用链，核实相关源码和断言，失败手查。允许保存加 `--index`，只读用 `--no-save`。按任务[预估用量和分工](../software-development-framework/references/engineering-team.md#按预计用量安排-agent)，仅问预估时只读。
 
-- **Quick** 仅限局部、低风险、依赖清楚的文案、小修复或简单调整。需要补充定位时用 `context --stage dev --brief --limit 2 --query <符号或路径>` 取摘要。在局部解决根因，运行能检出原问题的检查并核对差异。另由验收者针对性独立复核，不建档、不启动设计或源码评审。
-- **[Standard](../software-development-framework/references/delivery.md)** 用于其余普通功能及影响尚不明确的任务。确认需求，简述入口、复用、失败行为和用例。开发、独立需求审查、最终验收各用不同会话。
-- **[Rigorous](../software-development-framework/references/rigorous.md)** 用于核心业务、权限、数据库读写或结构、并发控制、大规模重构及高耦合跨系统联动。隔离各角色，完整设计经独立语法和逻辑审查后封存。开发前固定隐藏测试，公开验证后对同一快照运行隐藏测试，再独立审查需求和源码，最后另行验收。
+- **Quick** 限局部低风险、依赖明确的任务，针对性检查与独立复核，保留已有交接。
+- **[Standard](../software-development-framework/references/delivery.md)** 用于其余普通功能或影响尚不明确的任务。简述需求、复用、失败行为与验收。开发、独立需求审查、最终验收各用不同会话。
+- **[Rigorous](../software-development-framework/references/rigorous.md)** 用于核心业务、权限、数据库、并发控制、大规模重构和高耦合联动。完整设计经独立语法和逻辑双审封存，开发前固定隐藏测试。公开与隐藏测试使用同一快照，再独立审查需求和源码并另行验收。
 
-`/dev quick`、`/dev standard`、`/dev rigorous` 后接任务，首参数按独立单词匹配，忽略大小写。命令或自然语言明确指定优先，仅本任务有效。引用、文件名、示例不切档。自动模式影响扩大先升档补齐前置步骤。手动模式不自行换档，说明额外风险并针对性验证。各档保留项目硬性要求、用户指定检查和[详细设计交接](../software-development-framework/references/handoff.md)，编辑前核验修订，契约冲突退回设计。
+`/dev quick`、`/dev standard`、`/dev rigorous` 的首参数按完整单词匹配，忽略大小写。命令或自然语言显式指定只对本任务生效。引用、文件名和示例不切档。自动模式影响扩大先升档补齐前置步骤。手动选档保留，说明额外风险并验证。各档保留项目硬性要求和用户指定检查。
 
 ## 实施与核验
 
-接手已有需求文档时按[旧稿需求编号](../software-development-framework/references/intake.md#旧稿需求编号)核对，缺号先问处理方式。按[角色分配](../software-development-framework/references/engineering-team.md)隔离会话。非 Quick 用 `context --stage dev --task <任务>`，允许保存时加 `--index`。各档只读时用 `--no-save`。仅据可复现的公开证据或明确纠正更新经验。独立开发、隐藏测试、评审和验收不读写经验。
-
-涉及界面时按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)核对路由和共享操作，按[界面取舍](../software-development-framework/references/design-ui.md#界面取舍)先核对并保留彩蛋及其触发链，再清理本轮冗余按钮、菜单、步骤和无用绑定，修复失效操作。从保留入口验证功能、权限与状态。若已批准设计存在职责冲突，退回对应小节，不擅自删改入口。
-
-仅在 `/dev` 实际实现界面且用户明确要求借鉴现有 App 时，才按需查找参考。需求分析、设计、主题配置、只读预览和评审均不触发此检索。
-
-- 按需求 ID 读取需求清单和设计小节中的参考对象、页面、借鉴点和排除项，沿用用户最新要求，无需重复询问。直接开发时从当前请求提取。
-- 优先使用用户给出的截图、版本和链接。材料不足时，可在 [UI Notes 截图库](https://uinotes.com/pin) 用公开的 App 名和页面功能搜索，也可用浏览器筛选、打开大图并对照相邻页面。禁止联网时跳过，不上传项目截图、源码或内部需求。
-- 只采用实际看见的布局和视觉细节，复用项目组件并保持跨页连续性。遵守已批准的设计和业务契约。交付时注明参考页面链接和采用的细节。无法查看时说明限制，不把搜索摘要当成已核实的截图。
-
-对照[质量基线](../software-development-framework/references/quality.md)，沿真实入口复用实现，保留获批断言。各模式[按影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)。优先复用现有用例，按行为分批，先测直接影响和必测项，稳定后补调用方。避免重复运行已覆盖的套件，失败或范围不明时扩大检查。核对实际差异和[本轮证据](../software-development-framework/references/dev-evidence.md)，修复后重验。按档交给[独立验收](../verify/SKILL.md)。报告复用、质量变化、通过数、失败和未跑项及原因。Quick 纯文案可一行说明。缺少独立证据只报告自测。未获授权不推送、合并或发布。
+1. 接手旧稿先核对[需求编号](../software-development-framework/references/intake.md#旧稿需求编号)。按当前确认项和小节找到真实入口、旧调用方与对应断言。仅实现有效范围。已批契约冲突退回相关小节，重新审查和交接。分批交付时明确剩余项。
+2. 按[方案取舍](../software-development-framework/references/quality.md#方案取舍)复用现有实现，简化控制流与状态，减少重复查询、计算和分配。性能敏感路径先测基线，核对输出与副作用后同条件复测。界面按[页面职责查重](../software-development-framework/references/design-ui.md#页面职责查重)和[界面取舍](../software-development-framework/references/design-ui.md#界面取舍)保护共享流程、彩蛋与必要入口。仅实际开发且明确要求借鉴 App 时按[参考规则](../software-development-framework/references/design-ui.md#开发时参考现有应用)查图。
+3. 按[影响筛选自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，先测必检项和直接变化，再补受影响调用方。用例 ID 对应实际测试和观察，保留获批断言。失败或影响不明扩大检查。复用仅限同任务、同权限、材料与依赖未变的证据。缺失或冲突时补读。
+4. 只加载当前步骤需要的小节。长输出先看计数、失败和警告，按需展开原文。允许保存且已有 JUnit 验收时用 [`--brief-dir`](../software-development-framework/references/dev-evidence.md#可执行验收)，原始证据直接交脚本。节省 Token 不降档，不减功能、检索或验收。
+5. 对照真实差异和[本轮证据](../software-development-framework/references/dev-evidence.md)交[独立验收](../verify/SKILL.md)。报告实现位置、复用、质量变化、通过数、失败和未跑项及原因。构建成功不能替代行为验证，缺独立证据只报自测。
 
 ## 开发收尾
 
-每次开发验证结束后，协调者按[项目知识库](../software-development-framework/references/knowledge.md)逐条索引重要且已核实的结论，复用已有编号。所有档位和自然语言续办都适用，不等提交。只读、`no-save`、禁用记忆或无新证据时跳过。
+各档验证结束后，协调者按[项目知识库](../software-development-framework/references/knowledge.md)索引重要且已核实的新结论，复用已有编号，不等提交。只读、`no-save`、禁用记忆或无新证据时跳过。

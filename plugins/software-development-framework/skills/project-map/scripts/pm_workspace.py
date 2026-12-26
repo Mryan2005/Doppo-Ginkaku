@@ -17,6 +17,20 @@ BUILDS = {"Makefile", "CMakeLists.txt", "Cargo.toml", "Cargo.lock", "go.mod", "g
 IGNORE = SKIP
 
 
+def test_path(file):
+    path = Path(file)
+    return (path.name.startswith("test_") or path.name.endswith("_test.py") or path.name == "conftest.py"
+            or bool({"tests", "test"} & set(path.parts[:-1])))
+
+
+def test_source(file):
+    """Recognize common test paths without parsing the project or importing optional dependencies."""
+    path = Path(file)
+    return (test_path(file) or "__tests__" in path.parts
+            or path.name in ("test.py", "tests.py", "acceptance.py")
+            or path.stem.endswith(("_test", ".spec", ".test", "Test", "Tests")))
+
+
 def sources(root, *, scopes=(), extra=()):
     """Prune unrelated subtrees for focused reads. Other callers keep the original inventory."""
     def fail(error):

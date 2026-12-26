@@ -2,10 +2,9 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from itertools import islice
-from pathlib import PurePosixPath
 
 from pm_impact import impact
-from pm_quality import test_path
+from pm_workspace import test_source
 from pm_reading import catalog
 from pm_text import Model, flow_steps, static_role
 from pm_text_contracts import (code, handle_contract, names, note, prose, relative,
@@ -15,10 +14,7 @@ from pm_text_knowledge import knowledge_sections
 
 def production(row):
     file = row["file"]
-    path = PurePosixPath(file)
-    return (relative(file) and not test_path(file) and "__tests__" not in path.parts
-            and path.name not in ("test.py", "tests.py", "acceptance.py")
-            and not path.stem.endswith(("_test", ".spec", ".test", "Test", "Tests"))
+    return (relative(file) and not test_source(file)
             and not row.get("name", "").split(".")[-1].startswith("test_"))
 
 

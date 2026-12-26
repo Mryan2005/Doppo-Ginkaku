@@ -1,4 +1,4 @@
 interface:
   display_name: "需求分析"
-  short_description: "分析参与者、使用场景、期望结果与需求边界，保留多轮修订和待确认项"
+  short_description: "从用户场景整理需求，分清要改变、要保留和暂时不做的行为"
   default_prompt: "用 Doppo-Ginkaku 的 $wish no-save 把「搜索失败后保留已输入的内容」整理成需求分析初稿，列出成功场景和待确认项。"

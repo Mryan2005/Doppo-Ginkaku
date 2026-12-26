@@ -2,14 +2,15 @@
 """Review confirmed requirements, behavior and acceptance in an independent session."""
 
 import argparse
+from collections import Counter
 import json
 import re
 from functools import partial
 
-from design_intake import STATUSES
+from design_intake import STATUSES, items_by_id
 from design_markdown import design_index, design_parts, validate_markdown
 from dev_snapshot import approved_test_snapshot
-from review_io import digest, has_text_fields, nonempty, run_cli
+from review_io import digest, has_text_fields, nonempty, run_cli, unique_keys
 from review_session import AGENTS, run_design_review, run_reviewer
 
 
@@ -21,6 +22,11 @@ def contains_identifier(text, identifier):
 
 
 def validate_candidate(candidate, *, require_tests=False, require_behavior=False):
+    diagnostics = _candidate_diagnostics(candidate, require_tests, require_behavior)
+    return [item["message"] for item in diagnostics]
+
+
+def _candidate_diagnostics(candidate, require_tests, require_behavior):
     if not isinstance(candidate, dict) or not nonempty(candidate.get("design")):
         raise ValueError("provide a nonempty design string")
     requirements = candidate.get("requirements")
@@ -43,67 +49,85 @@ def validate_candidate(candidate, *, require_tests=False, require_behavior=False
 
     # Report missing links with their requirement IDs before general syntax errors.
     parts = list(design_parts(candidate["design"]))
-    errors = coverage_errors(candidate, parts, require_tests)
-    if require_behavior and not errors:
+    diagnostics = _coverage_diagnostics(candidate, parts, require_tests)
+    if require_behavior and not diagnostics:
         validate_markdown(parts, require_tests=require_tests, require_behavior=True)
-    return errors
+    return diagnostics
 
 
-def _section_errors(identifier, section, sections):
-    matches = [lines for title, lines in sections if contains_identifier(title, section)]
+def _section_errors(identifier, links, sections, require_tests):
+    section = links["section"]
+    matches = [parts for title, parts in sections if contains_identifier(title, section)]
     if len(matches) != 1:
         yield f"{identifier}: expected one design heading for {section}"
-    elif not any(contains_identifier(line, identifier) for line in matches[0]):
+        return
+    parts = matches[0]
+    if not any(part.info is None and contains_identifier(part.content, identifier) for part in parts):
         yield f"{identifier}: requirement is missing from section {section}"
+    if not require_tests and "verification" in links:
+        criterion = links["verification"]
+        if not nonempty(criterion) or criterion not in "\n".join(part.content for part in parts):
+            yield f"{identifier}: verification is missing from section {section}"
 
 
-def _acceptance_errors(identifier, links, known_tests, candidate, require_tests):
+def _acceptance_errors(identifier, links, known_tests, linked, require_tests):
     cases = links.get("tests")
     if not isinstance(cases, list) or any(not nonempty(case) for case in cases):
         yield f"{identifier}: acceptance map must list case IDs"
     elif cases:
-        for case in cases:
+        linked.update(cases)
+        for case, count in Counter(cases).items():
+            if count > 1:
+                yield f"{identifier}: duplicate acceptance case {case}"
             if case not in known_tests:
                 yield f"{identifier}: acceptance case {case} is missing from the candidate"
     elif require_tests:
         yield f"{identifier}: detailed design requires an acceptance case"
-    elif not nonempty(links.get("verification")) or links["verification"] not in candidate["design"]:
+    elif "verification" not in links:
         yield f"{identifier}: missing acceptance case or explicit review criterion"
 
 
-def coverage_errors(candidate, parts, require_tests):
+def _inactive_errors(identifier, status, links):
+    if status == "pending":
+        yield f"{identifier}: unresolved requirement affecting this review"
+    if links and (not isinstance(links, dict) or any(links.get(k) for k in ("section", "tests", "verification"))):
+        yield f"{identifier}: {status} requirement cannot have active coverage"
+
+
+def _coverage_diagnostics(candidate, parts, require_tests):
     sections, known_tests = design_index(parts)
     coverage = candidate["coverage"]
-    seen = set()
+    requirements = items_by_id(candidate["requirements"])
+    linked = set()
     errors = []
-    for requirement in candidate["requirements"]:
-        if not has_text_fields(requirement, "id", "source", "text", "status"):
-            raise ValueError("requirements need id, source, text and status")
-        identifier, status = requirement["id"], requirement["status"]
-        if identifier in seen:
-            raise ValueError(f"duplicate requirement {identifier}")
-        seen.add(identifier)
-        if status not in STATUSES:
-            raise ValueError(f"invalid status for {identifier}")
-        if status == "pending":
-            errors.append(f"{identifier}: unresolved requirement affecting this review")
-        if status != "confirmed":
-            continue
+    for identifier, requirement in requirements.items():
+        status = requirement.get("status")
+        if not has_text_fields(requirement, "source", "text", "status") or status not in STATUSES:
+            raise ValueError(f"{identifier}: requirements need id, source, text and a valid status")
         links = coverage.get(identifier)
+        if status != "confirmed":
+            errors.extend(_inactive_errors(identifier, status, links))
+            continue
         if not isinstance(links, dict) or not nonempty(links.get("section")):
             errors.append(f"{identifier}: missing design section")
             continue
-        errors.extend(_section_errors(identifier, links["section"], sections))
-        errors.extend(_acceptance_errors(identifier, links, known_tests, candidate, require_tests))
-    for identifier in coverage.keys() - seen:
+        errors.extend(_section_errors(identifier, links, sections, require_tests))
+        errors.extend(_acceptance_errors(identifier, links, known_tests, linked, require_tests))
+    for identifier in sorted(coverage.keys() - requirements.keys()):
         errors.append(f"{identifier}: coverage refers to an unknown requirement")
-    return errors
+    diagnostics = [{"line": 0, "message": error} for error in errors]
+    if require_tests:
+        for case, line in known_tests.items():
+            if case not in linked:
+                diagnostics.append({"line": line, "message": f"test {case} is not linked to a confirmed requirement"})
+    return diagnostics
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check-coverage", action="store_true", help="check requirement links without starting the reviewer")
-    cli.add_argument("--require-tests", action="store_true", help="require a pseudocode case for every confirmed requirement")
+    cli.add_argument("--require-tests", action="store_true",
+                     help="check links both ways between confirmed requirements and pseudocode tests")
     cli.add_argument("--require-behavior", action="store_true", help="also run the full Markdown syntax check on the detailed design")
     cli.add_argument("file", help="JSON packet with design, requirements, coverage and evidence, or - for standard input")
     args = cli.parse_args()
@@ -116,12 +140,12 @@ def main():
 
 def review_logic(args, raw, receipt):
     try:
-        candidate = json.loads(raw.decode("utf-8-sig"))
-        errors = validate_candidate(candidate, require_tests=args.require_tests, require_behavior=args.require_behavior)
+        candidate = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+        diagnostics = _candidate_diagnostics(candidate, args.require_tests, args.require_behavior)
         receipt["design_sha256"] = digest(candidate["design"].encode("utf-8"))
-        if errors:
+        if diagnostics:
             receipt["verdict"] = "fail"
-            receipt["diagnostics"] = [{"line": 0, "message": error} for error in errors]
+            receipt["diagnostics"] = diagnostics
         elif args.check_coverage:
             receipt["verdict"] = "coverage-only"
         else:

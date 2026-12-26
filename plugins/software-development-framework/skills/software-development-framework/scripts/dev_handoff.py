@@ -4,9 +4,9 @@ import json
 from pathlib import Path
 
 from design_file import check_design_file
-from design_intake import read_checkpoint, task_directory
+from design_intake import reviewed_checkpoint, validate_intake_binding, validate_revision
 from design_receipts import verify_artifact_receipts
-from review_io import digest, reject_experience
+from review_io import digest, reject_experience, unique_keys
 
 
 REVIEW_MODES = ("standard", "rigorous")
@@ -37,31 +37,38 @@ def handoff_task(handoff, requested):
     return sealed or requested
 
 
-def check_saved_design(project, handoff, packet):
-    # The source tree will change during implementation. The approved document must not.
-    if project is None or not handoff.get("task") or handoff.get("mode") not in MODES:
+def check_handoff_scope(project, handoff, packet):
+    task = handoff.get("task")
+    saved = "design_file" in handoff or "design_revision" in handoff
+    if saved and (project is None or not task or handoff.get("mode") not in MODES):
         raise ValueError("a saved design needs --project, a sealed intake task and development mode")
-    revision = handoff.get("design_revision")
-    current = read_checkpoint(task_directory(project, handoff["task"]))
-    if type(revision) is not int or revision != current["revision"]:
-        raise ValueError("saved design revision does not match the latest checkpoint")
-    check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
+    if not task:
+        if "intake_revision" in handoff:
+            raise ValueError("a sealed intake revision requires a task")
+        validate_intake_binding(packet, None)
+        return
+    # Legacy handoffs have no intake revision. Always compare the entire reviewed checklist.
+    current = reviewed_checkpoint(project, task, packet)
+    if saved:
+        validate_revision(handoff.get("design_revision"), current, "saved design")
+        check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
+    if "intake_revision" in handoff:
+        validate_revision(handoff["intake_revision"], current, "sealed intake")
 
 
 def load_handoff(path, expected, developer, *, project=None):
     handoff_raw = path.read_bytes()
-    handoff = json.loads(handoff_raw.decode("utf-8-sig"))
+    handoff = json.loads(handoff_raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if digest(handoff_raw) != expected:
         raise ValueError("handoff does not match the coordinator's fingerprint")
     if not developer.strip() or developer in (handoff["designer"], *handoff.get("design_reviews", {}).values()):
         raise ValueError("development needs a different agent session from design and its reviews")
     raw = handoff["reviewed_packet"].encode("utf-8")
-    packet = json.loads(raw.decode("utf-8-sig"))
+    packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if digest(raw) != handoff["packet_sha256"] or digest(packet["design"].encode("utf-8")) != handoff["design_sha256"]:
         raise ValueError("reviewed design does not match the handoff")
     reject_experience(handoff)
     reject_experience(packet)
     verify_artifact_receipts(packet, handoff.get("artifact_receipts"), author=handoff["designer"])
-    if "design_file" in handoff or "design_revision" in handoff:
-        check_saved_design(project, handoff, packet)
+    check_handoff_scope(project, handoff, packet)
     return handoff, raw, packet

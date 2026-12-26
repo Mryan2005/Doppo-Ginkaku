@@ -97,6 +97,8 @@ Each section cites the source. The draft separates unverified behavior from conf
 2. Use `/design` to model use cases, objects, and interactions. Specify interfaces, states, failure handling, pseudocode, code skeletons, and acceptance criteria for each requirement.
 3. Use `/dev` to implement and run project tests. All stages share a checklist that retains the original answers, restrictions, and exceptions.
 
+A correction such as “change only the timeout to 45 seconds” keeps the other constraints in force. [Revision comparisons](plugins/software-development-framework/skills/software-development-framework/references/intake.md#只读取本轮变化) show just the changes when the previous checklist is available. A detailed design links each acceptance case back to a confirmed requirement. A handoff tied to a task expires when its revision changes, even if the wording later returns to its original form.
+
 When saving is allowed, the plugin records the guided discussion outside the project. With `no-save`, it shows the complete checklist in chat. Requirements and designs use UTF-8 Markdown, with text UML in fenced blocks. The plugin does not generate PDF design documents. If existing requirements have missing or conflicting IDs, it asks whether to update the text, create a separate mapping, or defer the decision.
 
 The [project map](plugins/software-development-framework/skills/software-development-framework/references/project-context.md) supports each stage. `/wish` locates existing features. `/design` links requirements to entry points, reusable components, callers, and regression coverage. `/dev` checks the source revision and actual calls before editing. `/verify` uses the final diff to revisit affected behavior. When allowed, the plugin incrementally indexes Python and SQL by content outside the project. Quick uses a summary. Independent verification rebuilds evidence from current source. You can use this workflow without exporting a 3D map.
@@ -161,6 +163,8 @@ Ask “Estimate the token use and agent assignments for these tasks without star
 | **More Token** | `xhigh` | When changing sync logic, test callers in batches and cover conflicts, recovery, and cross-device integration. Avoid repeating equivalent inputs. |
 
 Both levels favor reusing a session for the same role. Parallel work makes sense when tasks are independent and splitting them lowers total cost. Risk determines the development mode separately. Token savings must preserve requirements, retrieval depth, role isolation, and acceptance checks.
+
+With a known prior revision, `/wish` and `/design` can read just the changes before a complete handoff check. During `/dev`, [`--brief-dir`](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#可执行验收) shows counts and problems first. The full receipt, raw JUnit report and test log stay outside the project for review and verification.
 
 [Select development tests by impact](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测), without a fixed cap. The map can suggest which Python tests to run first or defer. Always keep approved cases and project or user requirements. Expand coverage if scope is unclear or a check fails. Rigorous and independent acceptance cover the full affected scope.
 
@@ -271,6 +275,12 @@ Use `/analyze` or [`$analyze`](plugins/software-development-framework/skills/ana
 Reports separate **confirmed defects**, **risks to investigate**, and **improvement ideas** by user impact. They identify triggers, evidence, regression checks, expected benefits, costs, and ways to measure results. By default, analysis stays in chat and leaves the target software unmodified and unexecuted. Follow up with `/wish`, `/design`, or `/verify`.
 
 The [read-only scanner](tools/project-map/README.md#软件体检) uses Python syntax trees and local imports, with targeted text matching for C/C++, Rust, and QML. Codex can inspect other languages directly. Check static findings and apparent gaps against actual behavior.
+
+### Fix a reported bug
+
+Try “Saving timed out. Now my draft is gone and Save is disabled. Why?” to inspect the failure without editing. Follow up with “Fix that. Let me retry manually.” Codex reuses the original scenario and checks that the draft survives, Save works again, and the app waits for your next click.
+
+The [repair workflow](plugins/software-development-framework/skills/software-development-framework/references/bug-repair.md) distinguishes an observed failure from a suspected cause. When the project produces JUnit, [compare the two reports](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#核验修复) to check the same failing test before and after the fix. Use `--control` to check that a related behavior still passes on both versions. A skipped test or a setup error cannot establish that the bug was reproduced.
 
 ### Practice requirement inference with JitRL
 

@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass
 import json
 import os
@@ -12,7 +13,8 @@ import sys
 from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import ParseError
 
-from design_intake import read_checkpoint, task_directory, validate_checkpoint
+from design_intake import (STATUSES, items_by_id, read_checkpoint, task_directory,
+                           validate_checkpoint, validate_intake_binding)
 from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
 from project_context import check_project_context, read_context
 from dev_junit import read_results
@@ -20,10 +22,20 @@ from dev_snapshot import approved_test_snapshot, check_approved_tests, check_sna
 from review_io import digest, nonempty, run_cli, unique_keys
 
 
-def requirement_scope(intake, requested, mapping):
-    if intake is None:
+def requirement_scope(intake, requested, mapping, approved=None):
+    if intake is not None:
+        items = intake["items"]
+    elif isinstance(approved, dict) and "requirements" in approved:
+        items = items_by_id(approved["requirements"]).values()
+    else:
+        # A standalone check or a legacy coverage-only design has no status list.
         return dict.fromkeys(sorted(requested), "confirmed")
-    known = {item["id"]: item["status"] for item in intake["items"]}
+    known = {}
+    for item in items:
+        status = item.get("status")
+        if not nonempty(status) or status not in STATUSES:
+            raise ValueError(f"{item['id']}: invalid requirement status")
+        known[item["id"]] = status
     unknown = (requested | mapping.keys()) - known.keys()
     if unknown:
         raise ValueError("unknown requirement IDs: " + ", ".join(sorted(unknown)))
@@ -47,16 +59,32 @@ def validate_mapping(mapping, scope):
 
 
 def validate_approved_requirements(approved, intake, scope):
-    if not isinstance(approved, dict) or not isinstance(approved.get("requirements"), list):
+    if not isinstance(approved, dict):
+        raise ValueError("expected an approved design packet")
+    if intake is None:
+        validate_intake_binding(approved, None)
+        return
+    if "requirements" not in approved:
         raise ValueError("approved design needs its reviewed requirements")
+    if "task" in approved or "intake_revision" in approved:
+        # Narrowing the test run must not narrow the revision being approved.
+        validate_checkpoint(approved, intake, complete=True)
+        return
     confirmed = {identifier for identifier, status in scope.items() if status == "confirmed"}
-    if any(not isinstance(item, dict) for item in approved["requirements"]):
-        raise ValueError("invalid approved requirements")
+    requirements = items_by_id(approved["requirements"])
     expected = [item for item in intake["items"] if item["id"] in confirmed]
-    reviewed = [item for item in approved["requirements"] if item.get("id") in confirmed]
-    if len({item["id"] for item in reviewed}) != len(reviewed):
-        raise ValueError("duplicate requirement in approved design")
+    reviewed = [item for identifier, item in requirements.items() if identifier in confirmed]
     validate_checkpoint({"requirements": reviewed}, {"items": expected}, complete=True)
+
+
+def _linked_cases(identifier, mapping):
+    linked = mapping.get(identifier, {})
+    if not isinstance(linked, dict):
+        raise ValueError(f"{identifier}: map design case IDs to test selectors")
+    for case, selectors in linked.items():
+        if not case.strip() or not _valid_selectors(selectors):
+            raise ValueError(f"{identifier}: invalid test selectors for {case}")
+    return linked
 
 
 def _case_selectors(identifier, coverage, mapping):
@@ -64,14 +92,9 @@ def _case_selectors(identifier, coverage, mapping):
     if not isinstance(links, dict):
         raise ValueError(f"{identifier}: invalid approved design coverage")
     cases = links.get("tests", [])
-    if not isinstance(cases, list) or any(not isinstance(case, str) or not case for case in cases):
+    if not _valid_selectors(cases) or len(set(cases)) != len(cases):
         raise ValueError(f"{identifier}: invalid approved design cases")
-    linked = mapping.get(identifier, {})
-    if not isinstance(linked, dict):
-        raise ValueError(f"{identifier}: map design case IDs to test selectors")
-    for case, selectors in linked.items():
-        if not case.strip() or not _valid_selectors(selectors):
-            raise ValueError(f"{identifier}: invalid test selectors for {case}")
+    linked = _linked_cases(identifier, mapping)
     result = {case: linked.get(case, []) for case in dict.fromkeys([*cases, *linked])}
     if not cases:
         result["<missing approved acceptance case>"] = []
@@ -121,7 +144,10 @@ def parse_args():
     cli.add_argument("--map", type=Path, required=True, help="JSON map from requirement IDs to JUnit selectors")
     cli.add_argument("--design", type=Path, help="approved design review packet with the original coverage map")
     add_handoff_options(cli)
-    cli.add_argument("--keep-junit", type=Path, help="save the original public report at a new path outside the project")
+    output = cli.add_mutually_exclusive_group()
+    output.add_argument("--keep-junit", type=Path, help="save the original public report at a new path outside the project")
+    output.add_argument("--brief-dir", type=Path, help="new private directory outside the project for the full receipt, "
+                        "test log and JUnit report. Print only counts and issues")
     cli.add_argument("--context", type=Path, help="current project-map context --stage verify output")
     cli.add_argument("--snapshot", action="append", default=[], help="project-relative source, fixture, or test file covered by this run")
     cli.add_argument("--task", help="existing Framework intake task UUID")
@@ -135,6 +161,14 @@ def parse_args():
     if args.keep_junit and (args.keep_junit.exists() or args.keep_junit.resolve().is_relative_to(args.project.resolve())):
         cli.error("--keep-junit needs an unused path outside the project")
     check_handoff_options(cli, args)
+    if args.brief_dir:
+        if args.brief_dir.resolve().is_relative_to(args.project.resolve()):
+            cli.error("--brief-dir must be outside the project")
+        try:
+            args.brief_dir.mkdir(mode=0o700)
+        except OSError as error:
+            cli.error(f"--brief-dir needs a new directory: {error}")
+        args.keep_junit = args.brief_dir / "junit.xml"
     return args
 
 
@@ -162,11 +196,21 @@ def read_approval(args, receipt):
     return args.task, None, None, None
 
 
+def _check_active_selectors(mapping, scope, detailed):
+    # Check before expanding cases, which only retains confirmed requirements.
+    for identifier, status in scope.items():
+        if status == "confirmed" or identifier not in mapping:
+            continue
+        has_tests = any(_linked_cases(identifier, mapping).values()) if detailed else bool(mapping[identifier])
+        if has_tests:
+            raise ValueError(f"{identifier}: {status} requirement cannot have mapped tests")
+
+
 def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
+    _check_active_selectors(mapping, scope, design is not None)
     approved_cases = None
     if design is not None:
-        if intake:
-            validate_approved_requirements(approved, intake, scope)
+        validate_approved_requirements(approved, intake, scope)
         approved_cases = expand_approved_cases(mapping, scope, approved)
         mapping = {
             identifier: list(dict.fromkeys(selector for tests in cases.values() for selector in tests))
@@ -213,13 +257,13 @@ def prepare_acceptance(args, receipt):
     if intake:
         receipt["task"] = intake["task"]
         receipt["intake_revision"] = intake["revision"]
-    scope = requirement_scope(intake, set(args.requirement), mapping)
+    scope = requirement_scope(intake, set(args.requirement), mapping, approved)
     mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
     snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
 
 
-def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None, strict=False):
+def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None, strict=False, log=None):
     receipt["command_sha256"] = digest(json.dumps(command, separators=(",", ":")).encode())
     with TemporaryDirectory(prefix="framework-acceptance-") as scratch:
         report = Path(scratch) / "acceptance.xml"
@@ -232,8 +276,8 @@ def run_tests(project, command, receipt, *, private=False, timeout=None, keep_ju
             env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_") and k != "OPENAI_API_KEY"}
             env.update(CODEX_HOME=str(home), SDF_ISOLATED_REVIEW="1")
         process = subprocess.run(invoked, cwd=project, check=False, timeout=timeout, env=env,
-                                 stdout=subprocess.DEVNULL if private else sys.stderr,
-                                 stderr=subprocess.DEVNULL if private else None)
+                                 stdout=subprocess.DEVNULL if private else (log or sys.stderr),
+                                 stderr=subprocess.DEVNULL if private else log)
         receipt["test_exit_code"] = process.returncode
         if not report.is_file() or (strict and report.is_symlink()):
             receipt["diagnostic"] = "test command did not produce a JUnit report"
@@ -263,19 +307,51 @@ def summarize_acceptance(plan, results, suite_failed, receipt):
         receipt["status"] = "passed"
 
 
+def brief_result(receipt, results):
+    """Show blockers without replacing the original evidence in the review pipeline."""
+    rows = receipt["requirements"]
+    summary = {key: receipt[key] for key in ("status", "test_exit_code", "diagnostic", "intake_revision")
+               if key in receipt}
+    summary["counts"] = Counter(row["status"] for row in rows.values())
+    attention, mapped = {}, set()
+    for identifier, row in rows.items():
+        mapped.update(row["tests"])
+        if row["status"] in {"failed", "unverified", "pending"}:
+            issues = {key: state for key, state in row["tests"].items() if state != "passed"}
+            missing = [case for case, tests in row.get("cases", {}).items() if not tests]
+            attention[identifier] = {"status": row["status"], "tests": issues, "missing_cases": missing}
+    summary["attention"] = attention
+    summary["unmapped"] = {key: state for key, state in results.items() if key not in mapped and state != "passed"}
+    return summary
+
+
+def output_result(receipt, results, directory):
+    if directory:
+        try:
+            with (directory / "receipt.json").open("x", encoding="utf-8") as stream:
+                print(json.dumps(receipt, ensure_ascii=False), file=stream)
+        except OSError as error:
+            receipt.update(status="incomplete", diagnostic=f"cannot save full receipt: {error}")
+        print(json.dumps(brief_result(receipt, results), ensure_ascii=False))
+    else:
+        print(json.dumps(receipt, ensure_ascii=False))
+
+
 def main():
     args = parse_args()
+    results = {}
     receipt = {"status": "incomplete", "test_exit_code": None, "requirements": {}}
     try:
         plan = prepare_acceptance(args, receipt)
-        results, suite_failed = run_tests(args.project, args.command, receipt, keep_junit=args.keep_junit)
+        with (args.brief_dir / "tests.log").open("xb") if args.brief_dir else nullcontext() as log:
+            results, suite_failed = run_tests(args.project, args.command, receipt, keep_junit=args.keep_junit, log=log)
         if plan.snapshot is not None:
             check_snapshot(args.project, plan.snapshot)
         check_project_context(args.project, receipt)
         summarize_acceptance(plan, results, suite_failed, receipt)
     except (OSError, ValueError, ParseError) as error:
         receipt["diagnostic"] = str(error)
-    print(json.dumps(receipt, ensure_ascii=False))
+    output_result(receipt, results, args.brief_dir)
     return 0 if receipt["status"] == "passed" else 1
 
 

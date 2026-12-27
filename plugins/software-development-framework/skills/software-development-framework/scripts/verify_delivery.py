@@ -8,12 +8,16 @@ import re
 from xml.etree.ElementTree import ParseError
 
 from design_intake import STATUSES, read_checkpoint, task_directory, validate_checkpoint
-from dev_handoff import MODES, add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from delivery_scope import scope_summary, selected_items
+from project_state import project_id
+from dev_handoff import (MODES, add_handoff_options, check_handoff_options, handoff_task, load_handoff,
+                         rigorous_participants)
 from dev_junit import read_results
 from dev_snapshot import tracked_change
+from requirement_graph import require_ready
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                review_participants, validate_changes)
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_json, run_cli, unique_keys
+from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_json, run_cli, unique_keys
 from review_session import validated_verdict
 from verify_dev_coverage import prepare_acceptance, summarize_acceptance
 from verify_independent import evidence_hashes, run_independent
@@ -31,7 +35,7 @@ def _validate_checklist(items):
         raise ValueError("expected a nonempty original checklist with unique IDs and statuses")
 
 
-def authoritative_items(args, acceptance):
+def authoritative_items(args, acceptance, report):
     task, approved = args.task, None
     if args.handoff:
         handoff, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
@@ -40,11 +44,17 @@ def authoritative_items(args, acceptance):
             raise ValueError("capture the post-edit project context for this mapped handoff")
     if task:
         current = read_checkpoint(task_directory(args.project, task))
-        if acceptance.get("task") != task or acceptance.get("intake_revision") != current["revision"]:
+        if (acceptance.get("task") != task or type(acceptance.get("intake_revision")) is not int
+                or acceptance["intake_revision"] != current["revision"]):
             raise ValueError("rerun acceptance against the latest full intake")
-        if approved:
-            validate_checkpoint(approved, current, complete=True)
-        items = current["items"]
+        report.update(task=task, intake_revision=current["revision"])
+        if approved and "delivery_scope" in approved:
+            items = selected_items(approved, current)
+            report.update(scope_summary(approved, current))
+        else:
+            if approved:
+                validate_checkpoint(approved, current, complete=True)
+            items = current["items"]
     elif approved:
         items = approved["requirements"]
     elif args.requirements:
@@ -54,6 +64,7 @@ def authoritative_items(args, acceptance):
     if acceptance.get("task") and not task:
         raise ValueError("use the original --task to verify the complete intake")
     _validate_checklist(items)
+    require_ready(items, section="delivery_scope" in report)
     return items
 
 
@@ -93,9 +104,8 @@ def _review_receipt(args, packet, packet_sha):
 
 def _hidden_author(review, handoff, participants, packet):
     held = review.get("hidden", {})
-    if (not handoff or len(participants) != 4 or not handoff.get("authorization_reference")
-            or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
-            or not nonempty(held.get("author")) or held["author"] in participants
+    if (not rigorous_participants(handoff, participants)
+            or not distinct_sessions(held.get("author"), *participants)
             or held.get("status") != "passed" or held.get("test_exit_code") != 0
             or not fingerprint(held.get("junit_sha256")) or not fingerprint(held.get("suite_sha256"))
             or not held.get("total") or held.get("passed") != held["total"]
@@ -121,7 +131,7 @@ def audit_review(args, packet, packet_sha, handoff):
     for role, result in review["reviews"].items():
         thread = result.get("review_thread")
         verdict = validated_verdict({k: result.get(k) for k in ("verdict", "diagnostics")})
-        if verdict != "pass" or not nonempty(thread) or thread in participants:
+        if verdict != "pass" or not distinct_sessions(thread, *participants):
             raise ValueError(f"{role}: expected a passing independent session")
         participants.add(thread)
     return {role: result["review_thread"] for role, result in review["reviews"].items()}
@@ -181,7 +191,7 @@ def audit(args, report):
     if packet.get("mode") != args.mode:
         raise ValueError("declare the original delivery mode in the packet and --mode")
     acceptance = packet["acceptance"]
-    items = authoritative_items(args, acceptance)
+    items = authoritative_items(args, acceptance, report)
     report["sha256"] = digest(raw)
     observed = acceptance["requirements"]
     check_requirement_text(packet["requirements"], items, "complete request")
@@ -222,20 +232,21 @@ def main():
     add_handoff_options(cli)
     cli.add_argument("--independent", metavar="SESSION", help="actual verifier session, distinct from all previous roles")
     cli.add_argument("--independent-map", type=Path, help="verifier's source locations, assertions and test files")
+    cli.add_argument("--gap-review", type=Path, help="verifier evidence resolving gaps in this regression plan")
     cli.add_argument("--regression-plan", type=Path, help="complete project-map context --stage verify --change output")
     cli.add_argument("command", nargs=argparse.REMAINDER, help="trusted runner after --, with {tests} and {junit}")
     args = cli.parse_args()
     independent = args.independent is not None
     if args.command[:1] == ["--"]:
         args.command = args.command[1:]
-    if not independent and (args.independent_map or args.regression_plan or args.command):
+    if not independent and (args.independent_map or args.regression_plan or args.gap_review or args.command):
         cli.error("independent verification options and test command require --independent SESSION")
     # A standalone Quick rerun also needs to identify the developer.
     if not (independent and args.mode == "quick" and not args.handoff and not args.handoff_sha256):
         check_handoff_options(cli, args)
     if args.requirements and (args.task or args.handoff):
         cli.error("use --requirements only without --task or --handoff")
-    report = dict(verdict="blocked", mode=args.mode, requirements={}, diagnostics=[],
+    report = dict(verdict="blocked", mode=args.mode, requirements={}, diagnostics=[], project_id=project_id(args.project),
                   verification="independent" if independent else "replay", rerun=False)
     try:
         if independent:
@@ -243,7 +254,9 @@ def main():
         audit(args, report)
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError, ParseError) as error:
         report["diagnostics"].append(str(error))
-    report["delivery_verified"] = report["rerun"] and report["verdict"] == "pass"
+    passed = independent and report["rerun"] and report["verdict"] == "pass" and not report["diagnostics"]
+    report["scope_verified"] = "delivery_scope" in report and passed
+    report["delivery_verified"] = "delivery_scope" not in report and passed
     return emit_verdict(report)
 
 

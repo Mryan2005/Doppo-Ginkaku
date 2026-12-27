@@ -15,7 +15,9 @@ from xml.etree.ElementTree import ParseError
 
 from design_intake import (STATUSES, items_by_id, read_checkpoint, task_directory,
                            validate_checkpoint, validate_intake_binding)
+from delivery_scope import scope_summary, selected_items
 from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from requirement_graph import require_ready
 from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
@@ -26,7 +28,7 @@ def requirement_scope(intake, requested, mapping, approved=None):
     if intake is not None:
         items = intake["items"]
     elif isinstance(approved, dict) and "requirements" in approved:
-        items = items_by_id(approved["requirements"]).values()
+        items = list(items_by_id(approved["requirements"]).values())
     else:
         # A standalone check or a legacy coverage-only design has no status list.
         return dict.fromkeys(sorted(requested), "confirmed")
@@ -39,6 +41,7 @@ def requirement_scope(intake, requested, mapping, approved=None):
     unknown = (requested | mapping.keys()) - known.keys()
     if unknown:
         raise ValueError("unknown requirement IDs: " + ", ".join(sorted(unknown)))
+    require_ready(items, requested or None)
     return {identifier: status for identifier, status in known.items()
             if not requested or identifier in requested}
 
@@ -61,6 +64,11 @@ def validate_mapping(mapping, scope):
 def validate_approved_requirements(approved, intake, scope):
     if not isinstance(approved, dict):
         raise ValueError("expected an approved design packet")
+    if "delivery_scope" in approved:
+        ids = {row["id"] for row in selected_items(approved, intake)}
+        if ids != scope.keys():
+            raise ValueError("tests must cover exactly the approved delivery scope")
+        return
     if intake is None:
         validate_intake_binding(approved, None)
         return
@@ -70,6 +78,10 @@ def validate_approved_requirements(approved, intake, scope):
         # Narrowing the test run must not narrow the revision being approved.
         validate_checkpoint(approved, intake, complete=True)
         return
+    _check_legacy_scope(approved, intake, scope)
+
+
+def _check_legacy_scope(approved, intake, scope):
     confirmed = {identifier for identifier, status in scope.items() if status == "confirmed"}
     requirements = items_by_id(approved["requirements"])
     expected = [item for item in intake["items"] if item["id"] in confirmed]
@@ -257,7 +269,16 @@ def prepare_acceptance(args, receipt):
     if intake:
         receipt["task"] = intake["task"]
         receipt["intake_revision"] = intake["revision"]
-    scope = requirement_scope(intake, set(args.requirement), mapping, approved)
+    requested = set(args.requirement)
+    if isinstance(approved, dict) and "delivery_scope" in approved:
+        if not args.handoff:
+            raise ValueError("a scoped design requires its sealed --handoff")
+        receipt.update(scope_summary(approved, intake))
+        ids = set(receipt["delivery_scope"])
+        if (requested and requested != ids) or mapping.keys() != ids:
+            raise ValueError("tests must cover exactly the approved delivery scope")
+        requested = ids
+    scope = requirement_scope(intake, requested, mapping, approved)
     mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
     snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
@@ -310,7 +331,8 @@ def summarize_acceptance(plan, results, suite_failed, receipt):
 def brief_result(receipt, results):
     """Show blockers without replacing the original evidence in the review pipeline."""
     rows = receipt["requirements"]
-    summary = {key: receipt[key] for key in ("status", "test_exit_code", "diagnostic", "intake_revision")
+    summary = {key: receipt[key] for key in ("status", "test_exit_code", "diagnostic", "intake_revision",
+                                                              "delivery_scope", "remaining")
                if key in receipt}
     summary["counts"] = Counter(row["status"] for row in rows.values())
     attention, mapped = {}, set()

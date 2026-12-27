@@ -196,7 +196,7 @@ class WorkflowTests(unittest.TestCase):
             receipt = {"verdict": "pass", "review_thread": "independent"}
             syntax.write_text(json.dumps({**receipt, "sha256": source_hash, "checks": CHECKS}), encoding="utf-8")
             logic.write_text(json.dumps({
-                **receipt, "sha256": digest(packet),
+                **receipt, "review_thread": "logic-review", "sha256": digest(packet),
                 "design_sha256": source_hash,
             }), encoding="utf-8")
 
@@ -241,7 +241,7 @@ class WorkflowTests(unittest.TestCase):
             def verify(candidate, scope):
                 packet.write_text(json.dumps({"design": BEHAVIOR, "requirements": candidate}))
                 logic.write_text(json.dumps({
-                    **receipt, "sha256": digest(packet),
+                    **receipt, "review_thread": "logic-review", "sha256": digest(packet),
                     "design_sha256": source_hash,
                 }))
                 return self.run_script(

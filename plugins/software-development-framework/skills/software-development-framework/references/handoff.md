@@ -27,15 +27,19 @@ python3 "$SCRIPTS/prepare_dev_handoff.py" --project "$PWD" verify "$HANDOFF" \
   --expected "$HANDOFF_SHA256" --developer "$DEV_SESSION"
 ```
 
+## 部分需求
+
+若只批准独立部分，使用[分节批准与交接](lifecycle.md#分节批准与交接)。完整任务指纹及修订仍须匹配，执行范围和整单完成判定分开。仅指定窄测或分节双审不能直接交接。
+
 ## 快速开发先保存文稿
 
-`/quick-dev` 沿用同一套交接命令。在上方 `seal` 末尾追加 `--save-design`，让协调者先写入审核过的设计，开发者再用 `verify` 复查。以下示例中 `SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。候审文件、回执和交接包放在项目外的私有临时目录，`ROOT` 为目标项目根目录。
+`/quick-dev` 沿用同一套交接命令。在 `seal` 末尾追加 `--quick-dev --save-design`，让协调者先写入审核过的设计。开发者用 `verify` 追加 `--quick-dev` 复查。只读请求不启动交接，误传 `--no-save` 时两步都会拒绝。旧版 `/dev` 的 `--mode quick` 仍可单独使用。以下示例中 `SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。候审文件、回执和交接包放在项目外的私有临时目录，`ROOT` 为目标项目根目录。
 
 ```sh
 python3 -B "$SCRIPTS/prepare_dev_handoff.py" --project "$ROOT" --task "$TASK" \
   seal "$DESIGN" "$PACKET" "$SYNTAX" "$LOGIC" \
   --mode "$MODE" --designer "$DESIGN_SESSION" --authorization-reference "$APPROVAL" \
-  --save-design > "$HANDOFF"
+  --quick-dev --save-design > "$HANDOFF"
 ```
 
 - `TASK` 取[清单](intake.md)的任务 UUID，`MODE` 取已选档位，`APPROVAL` 指向本次明确要求保存并开发的原始请求或项目要求的批准依据。保存前仍按[独立审查](syntax-review.md)取得并核验回执。独立原型照常提供 `--artifact-receipts`。用完整的设计阶段地图绑定项目版本，不用简略查询代替。

@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /preview 预览项目已有页面、交互或功�
 
 # 预览现有行为
 
+沿[当前有效范围](../software-development-framework/references/lifecycle.md)预览发生变化的入口与保留项，指出实际可见的结果和仍须验证的行为。预览结果只对所示版本和条件有效。
+
 先核对 `/preview` 指向的页面、功能、分支和目标视窗。复用已有页面、离线产物或项目约定的预览入口。仅讨论方案时描述预期效果。主题候选交给[项目主题设计](../theme-design/SKILL.md)。
 
 - 只读或 `no-save` 时使用已有材料，不构建、不启动服务、不截屏落盘、不触发写操作。

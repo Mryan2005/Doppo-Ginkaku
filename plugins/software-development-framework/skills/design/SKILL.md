@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku 的 /design 建模与详细设计。按需求推演�
 
 # 建模、详细设计与评审
 
+更改已有决定时按[影响范围](../software-development-framework/references/intake.md#影响范围)从原需求追到状态、设计小节、调用方和断言，保留独立决定。需要分节交接时遵循[分节批准与交接](../software-development-framework/references/lifecycle.md#分节批准与交接)，整单交付仍核对完整依赖。
+
 `/design`、`$design` 沿用[需求分析](../wish/SKILL.md)或从本轮请求提取需求，无需重走 `/wish`。核对项目、分支、已有改动和指令。仅问预估时只读。仅评审时直接进入下方评审步骤，不执行起草、建档或写入。要求先存稿再开发时交给[快速开发](../quick-dev/SKILL.md)协调。
 
 ## 边聊边设计

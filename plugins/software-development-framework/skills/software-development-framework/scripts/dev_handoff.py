@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
+from delivery_scope import check_scoped_handoff
 from design_file import check_design_file
 from design_intake import reviewed_checkpoint, validate_intake_binding, validate_revision
 from design_receipts import verify_artifact_receipts
-from review_io import digest, reject_experience, unique_keys
+from requirement_graph import require_ready
+from review_io import digest, distinct_sessions, reject_experience, unique_keys
 
 
 REVIEW_MODES = ("standard", "rigorous")
@@ -40,15 +42,25 @@ def handoff_task(handoff, requested):
 def check_handoff_scope(project, handoff, packet):
     task = handoff.get("task")
     saved = "design_file" in handoff or "design_revision" in handoff
+    if handoff.get("workflow") == "quick-dev" and not saved:
+        raise ValueError("quick-dev requires a saved design")
     if saved and (project is None or not task or handoff.get("mode") not in MODES):
         raise ValueError("a saved design needs --project, a sealed intake task and development mode")
+    partial = "delivery_scope" in packet
+    if partial and (not task or project is None or handoff.get("mode") not in MODES):
+        raise ValueError("scoped delivery requires a project, task and mode")
+    if not partial and ("delivery_scope" in handoff or "scope_approval" in handoff):
+        raise ValueError("scope approval without a reviewed scope")
     if not task:
         if "intake_revision" in handoff:
             raise ValueError("a sealed intake revision requires a task")
         validate_intake_binding(packet, None)
+        require_ready(packet.get("requirements", []))
         return
     # Legacy handoffs have no intake revision. Always compare the entire reviewed checklist.
-    current = reviewed_checkpoint(project, task, packet)
+    current = reviewed_checkpoint(project, task, packet, complete=not partial)
+    if partial:
+        check_scoped_handoff(project, current, packet, handoff)
     if saved:
         validate_revision(handoff.get("design_revision"), current, "saved design")
         check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
@@ -56,13 +68,36 @@ def check_handoff_scope(project, handoff, packet):
         validate_revision(handoff["intake_revision"], current, "sealed intake")
 
 
+def design_sessions(handoff):
+    """One syntax reviewer may check several skeletons, but cannot take a delivery role."""
+    reviews = handoff.get("design_reviews", {})
+    designer = handoff["designer"]
+    if not distinct_sessions(designer, *reviews.values()):
+        raise ValueError("design and its reviews need separate agent sessions")
+    ids = {designer, *reviews.values()}
+    for receipt in handoff.get("artifact_receipts", {}).values():
+        if receipt.get("kind") == "native":
+            continue
+        thread = receipt.get("review_thread")
+        if not distinct_sessions(thread) or thread in {designer, reviews.get("logic")}:
+            raise ValueError("a skeleton needs an independent syntax reviewer")
+        ids.add(thread)
+    return ids
+
+
+def rigorous_participants(handoff, participants):
+    if (not handoff or not handoff.get("authorization_reference")
+            or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}):
+        return False
+    design = design_sessions(handoff)
+    return design <= participants and len(participants - design) == 1 and distinct_sessions(*participants)
+
+
 def load_handoff(path, expected, developer, *, project=None):
     handoff_raw = path.read_bytes()
     handoff = json.loads(handoff_raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if digest(handoff_raw) != expected:
         raise ValueError("handoff does not match the coordinator's fingerprint")
-    if not developer.strip() or developer in (handoff["designer"], *handoff.get("design_reviews", {}).values()):
-        raise ValueError("development needs a different agent session from design and its reviews")
     raw = handoff["reviewed_packet"].encode("utf-8")
     packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if digest(raw) != handoff["packet_sha256"] or digest(packet["design"].encode("utf-8")) != handoff["design_sha256"]:
@@ -70,5 +105,7 @@ def load_handoff(path, expected, developer, *, project=None):
     reject_experience(handoff)
     reject_experience(packet)
     verify_artifact_receipts(packet, handoff.get("artifact_receipts"), author=handoff["designer"])
+    if not distinct_sessions(developer, *design_sessions(handoff)):
+        raise ValueError("development needs a different agent session from design and its reviews")
     check_handoff_scope(project, handoff, packet)
     return handoff, raw, packet

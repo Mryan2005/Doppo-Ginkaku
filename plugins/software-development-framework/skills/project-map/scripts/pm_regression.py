@@ -126,7 +126,7 @@ def regression_context(root, changed, limit, *, index=None, development=False):
     candidates.update(file for file in rows if test_module(file) and (broad or file in affected))
     tests = sorted(candidates)
     plan = dict(changed=changed, tests=tests[:limit], total=len(tests), truncated=len(tests) > limit,
-                scope="all-python-tests" if broad else "static", gapCount=len(gaps), gaps=sorted(gaps)[:8])
+                scope="all-python-tests" if broad else "static", gapCount=len(gaps), gaps=sorted(gaps))
     report = dict(regression=plan)
     if development and not (broad or gaps or plan["truncated"]):
         report.update(dev_test_scope(changed, tests, rows, reverse, consumers))

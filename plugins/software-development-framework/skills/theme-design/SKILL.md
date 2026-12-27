@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /theme 查看、预览、设置或重置当前项
 
 # 项目主题设计
 
+更改主题时按[影响范围](../software-development-framework/references/intake.md#影响范围)核对默认值、页面例外、已有选择和需要回看的状态。局部选择不覆盖其他页面或项目。
+
 定位用户指定的项目根目录 `ROOT`，与 Framework 的需求清单使用同一目录。`SCRIPTS` 指本插件内相对本文件的 [../software-development-framework/scripts](../software-development-framework/scripts) 的绝对路径。
 
 ## 识别意图

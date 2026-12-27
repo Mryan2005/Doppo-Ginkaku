@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 # 独立核验
 
+先辨明整单或[已批准分节](../software-development-framework/references/lifecycle.md#分节批准与交接)。分节仅在独立重跑通过且 `scope_verified=true`、`delivery_verified=false` 时报告该范围通过，并列 `remaining`。逐项补查静态缺口，保留映射以外的受影响回归。
+
 `/verify`、`$verify` 按[完成核验](../software-development-framework/references/verify.md)逐项查证，止于报告，不改源码、断言或真实数据，不自动修复。`no-save` 只读已有材料，不重跑，列明无法新验的部分。
 
 ## 还原范围
@@ -22,4 +24,4 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 ## 判定
 
-自动核验须同时满足 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。回放 `replay` 通过只说明回执一致。逐项列来源、修订、实现位置、输入预期和断言结果，汇总回归文件、通过数和缺口。实际失败记 `fail`，缺证、跳过、未收集、歧义或证据失效记 `blocked`，说明还需怎样验证。
+整单自动核验须同时满足 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。回放 `replay` 通过只说明回执一致。逐项列来源、修订、实现位置、输入预期和断言结果，汇总回归文件、通过数和缺口。实际失败记 `fail`，缺证、跳过、未收集、歧义或证据失效记 `blocked`，说明还需怎样验证。

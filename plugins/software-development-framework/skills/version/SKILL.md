@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /version 查询项目版本，/version plan 规�
 
 # 版本规划与查询
 
+沿用[当前交付范围](../software-development-framework/references/lifecycle.md)。按需求 ID 区分计划、已实现、已独立验证、已合并和已发布。分节验证不代表整版完成。
+
 采用[项目版本约定](../software-development-framework/references/project.md#规划版本)。核对用户指定的版本、包清单、变更记录、标签和发行记录，区分工作区版本、已提交版本与已发布版本。多个组件独立发版时标明组件。
 
 | 意图 | 操作与输出 |

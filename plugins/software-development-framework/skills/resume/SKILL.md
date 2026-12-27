@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /resume 恢复上次任务、修订和验证状�
 
 # 恢复开发上下文
 
+按[恢复任务](../software-development-framework/references/progress.md)核实分支、修订与每项证据。沿用未受影响的事实。不能自动恢复已失效的批准。先完成不依赖缺口且已获授权的步骤。
+
 `/resume` 按[状态与恢复](../software-development-framework/references/project.md#状态与恢复)定位项目、分支、任务 UUID 和最后有效的交付。多个任务都可能匹配时，列出简短任务名和范围供选择，无需用户记住 UUID。
 
 「接着做」目标和授权都明确时，核对变化后直接接续，不先复述整份历史。只问「之前在做什么」转到[进度](../status/SKILL.md)。

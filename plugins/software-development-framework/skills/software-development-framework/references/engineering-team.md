@@ -2,16 +2,19 @@
 
 由协调者调用宿主可用的独立会话能力。先读当期任务、项目指令和授权。下表的角色文件是该角色的指令模板，脚本列出分组和校验身份，实际会话由宿主启动。不要把整段开发对话传给下一阶段。
 
+风险确定必检范围，复杂度决定推理强度，用量决定分批。新计划显式给出[风险和复杂度](progress.md)。先确认项目的必检项，再决定可选检查。
+
 按 [分工脚本](../scripts/engineering_team.py) 返回的 `groups` 打开各角色指令。每组可复用一个会话，组间保持隔离。Quick 做针对性检查，Standard 另做需求审查，Rigorous 按[严格流程](rigorous.md)组织独立审查和隐藏测试。已有详细设计继续遵守封存交接要求。
 
 ## 按预计用量安排 Agent
 
-按[任务预估](project-context.md#任务-token-预估)给本次 Agent 设置推理强度。Less Token 用 `reasoning_effort=high`，More Token 用 `reasoning_effort=xhigh`。在宿主支持的创建或续办调用中显式传入。若不支持或当前会话无法切换，保留现状并说明，不能宣称设置已生效。不要改用户全局配置。只执行本轮授权阶段，估算本身不启动 Agent。
+按 [任务预估](project-context.md#任务-token-预估)分批。推理强度取计划的 `reasoning_effort`。只有未传两个新参数的兼容调用沿用 Less Token 配 high、More Token 配 xhigh。在宿主支持的创建或续办调用中显式传入。若不支持或当前会话无法切换，保留现状并说明，不能宣称设置已生效。不要改用户全局配置。只执行本轮授权阶段，估算本身不启动 Agent。
 
 协调者用[分工脚本](../scripts/engineering_team.py)规划开发。已有本轮地图 JSON 时传 `--context "$CONTEXT"`，或用 `--context -` 从标准输入读取。无地图或已根据交付物修正预估时改用 `--token-load less` 或 `--token-load more`。单独用 `--mode` 仍可只查看职责。已明确的简短任务可直接套用同一规则，无需重复调用。
 
 ```sh
-python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context "$CONTEXT"
+python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context "$CONTEXT" \
+  --risk "$RISK" --complexity "$COMPLEXITY"
 ```
 
 - 按 `tokenPlan.steps` 依次执行。`group` 从 1 起对应 `groups`。优先把当前合适的会话用于首个职责。`start` 为首次安排，`reuse` 为同组续用，`resume` 为恢复本任务已核实的会话。会话复用限于本任务和兼容职责。开发、审查、验收必须隔离。
@@ -26,6 +29,6 @@ python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context "$CONTEXT"
 
 ## 何时给出 Token 数值
 
-用户询问预估时默认只报告档位。仅协调者在有可核实的同类任务实测时加 `--usage "$USAGE" --project "$ROOT" --model "$MODEL" --workload "$WORKLOAD"`。脚本只读指定的脱敏 JSON 数组，不搜集本机聊天记录。每一项对应一次完整任务。
+用户询问预估时默认只报告档位。仅协调者在有可核实的同类任务实测时加 `--usage "$USAGE" --project "$ROOT" --model "$MODEL" --workload "$WORKLOAD"`。脚本只读指定的脱敏 JSON 数组，不搜集本机聊天记录。每一项对应一次完整任务。可比完整记录不足两条时只给档位。
 
 使用[用量校验器](../scripts/token_usage.py)筛选可比记录。按[计数口径](eval.md)覆盖全部子会话、工具和返工，缺测不补零。仅在返回 `measuredRange` 时展示区间及样本数。区间不承诺本次用量，禁止写回实测记录。

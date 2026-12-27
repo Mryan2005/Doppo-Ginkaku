@@ -5,33 +5,32 @@ from pathlib import Path
 import sys
 from xml.etree.ElementTree import ParseError
 
-from design_intake import read_checkpoint, task_directory
-from dev_snapshot import project_relative_file
-from project_context import check_project_context
+from design_intake import items_by_id, read_checkpoint, task_directory
+from dev_handoff import design_sessions
+from dev_snapshot import project_relative_file, tracked_change
+from project_context import check_project_context, workspace_module
 from review_dev_change import check_current_evidence
-from review_io import digest, has_text_fields, nonempty, read_json
+from review_io import digest, distinct_sessions, has_text_fields, local_path, nonempty, read_json
 from verify_dev_coverage import run_tests
+from verify_gaps import review_gaps
+from verify_stability import stable_inputs
 
 
 def evidence_hashes(args):
     fields = ("packet", "requirements", "handoff", "design", "map", "junit", "review",
-              "independent_map", "regression_plan")
-    return {key: digest(path.read_bytes()) for key in fields if (path := getattr(args, key))}
+              "independent_map", "regression_plan", "gap_review")
+    return {key: digest(path.read_bytes()) for key in fields if (path := getattr(args, key, None))}
 
 
 def check_sessions(args, handoff, review):
     sessions = [args.developer, args.independent]
     if handoff:
-        sessions.extend([handoff["designer"], *handoff.get("design_reviews", {}).values()])
+        sessions.extend(design_sessions(handoff))
     if "hidden" in review:
         sessions.append(review["hidden"]["author"])
     sessions.extend(row["review_thread"] for row in review.get("reviews", {}).values())
-    if (any(not nonempty(value) or value != value.strip() for value in sessions)
-            or len(set(sessions)) != len(sessions)):
+    if not distinct_sessions(*sessions):
         raise ValueError("independent verification needs distinct verifier, developer, design, test and review sessions")
-    for receipt in (handoff or {}).get("artifact_receipts", {}).values():
-        if receipt.get("review_thread") == args.independent:
-            raise ValueError("an artifact reviewer cannot also be the independent verifier")
 
 
 def regular_file(root, name):
@@ -99,6 +98,19 @@ def _record_regression(report, plan, snapshot):
         report["warnings"] = ["Static analysis has gaps; manually check the affected behaviors and tests."]
 
 
+def _include_reviewed_sources(root, plan, required, mapped_tests, index):
+    """A genuine map pin can accompany a deliberately narrower --change list."""
+    from pm_regression import regression_plan
+    changed = set(plan["changed"])
+    if required <= changed:
+        return plan
+    full = regression_plan(root, sorted(required | changed), sys.maxsize, index=index)
+    omitted = set(full["tests"]) - set(plan["tests"]) - set(mapped_tests)
+    if omitted:
+        raise ValueError("regression plan omits tests for reviewed implementation: " + ", ".join(sorted(omitted)))
+    return full
+
+
 def project_scope(args, report, acceptance, base, *, implementation=(), mapped_tests=()):
     """Rebuild the plan locally. The map pin alone does not bind the supplied list of tests."""
     root = args.project.resolve(strict=True)
@@ -107,10 +119,12 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
     try:
         from pm_index import SourceIndex
         from pm_workspace import sources, workspace
-        from pm_regression import git_changes, regression_plan, test_module
+        from pm_regression import git_changes, regression_plan
     finally:
         sys.path.remove(directory)
     actual = set(git_changes(root, base)) if base else set()
+    if base:
+        report.update(base_revision=base, git_changes=sorted(actual))
     snapshot = set(acceptance["snapshot"])
     if args.regression_plan:
         page, plan = _read_regression_plan(root, args.regression_plan)
@@ -121,14 +135,7 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
         if actual - set(changed):
             raise ValueError("regression plan omits changed files: " + ", ".join(sorted(actual - set(changed))))
         if not actual:
-            # A genuine pin can accompany a deliberately narrower --change list.
-            required = {name for name in snapshot if not test_module(name)} | set(implementation)
-            if required - set(changed):
-                full = regression_plan(root, sorted(required | set(changed)), sys.maxsize, index=index)
-                omitted = set(full["tests"]) - set(tests) - set(mapped_tests)
-                if omitted:
-                    raise ValueError("regression plan omits tests for reviewed implementation: " + ", ".join(sorted(omitted)))
-                plan = full
+            plan = _include_reviewed_sources(root, plan, snapshot | set(implementation), mapped_tests, index)
         report["regression_basis"] = "plan"
         report["project_context"] = page["project_context"]
     else:
@@ -136,6 +143,12 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
         report["regression_basis"] = "git" if actual else "snapshot"
         plan = regression_plan(root, sorted(actual or snapshot), sys.maxsize)
     _record_regression(report, plan, snapshot)
+    if plan["gapCount"]:
+        # Unindexed configuration and fixtures still contribute to the gap review revision.
+        extra = set(report["project_context"]["files"])
+        extra.update(name for name, value in acceptance["snapshot"].items() if value is not None)
+        check_project_context(root, report)
+        report["project_context"] = workspace(root, extra)[0]
     return set(plan["tests"])
 
 
@@ -154,11 +167,11 @@ def test_files(args, names):
     return paths
 
 
-def run_file(args, name, path, report):
+def run_file(args, name, path, report, project):
     command = [str(path) if arg == "{tests}" else arg for arg in args.command]
     run = report["test_files"][name] = {"sha256": digest(path.read_bytes())}
     try:
-        results, failed = run_tests(args.project, command, run, private=True, strict=True)
+        results, failed = run_tests(project, command, run, private=True, strict=True)
     except (OSError, ValueError, ParseError) as error:
         run["diagnostic"] = str(error)
         results, failed = {}, False
@@ -204,22 +217,73 @@ def record_assertions(report, results):
         report["verdict"] = "pass"
 
 
+def _fingerprints(args, report, paths):
+    root = args.project.resolve()
+    pin, manifest = workspace_module().manifest(root, report["project_context"]["files"])
+    if pin != report["project_context"]:
+        raise ValueError("project context changed during regression planning")
+    files = {root / name: value for name, value in manifest.items()}
+    files.update({root / name: value for name, value in report["snapshot"].items()})
+    for path in paths.values():
+        if path not in files:
+            files[path] = digest(path.read_bytes())
+    for key, value in report["evidence_sha256"].items():
+        files[local_path(getattr(args, key))] = value
+    return files
+
+
+def _current_items(args, acceptance, handoff, items):
+    if not (task := acceptance.get("task")):
+        return
+    current = read_checkpoint(task_directory(args.project, task))
+    if current["revision"] != acceptance["intake_revision"]:
+        raise ValueError("the original checklist revision changed during verification")
+    selected = current["items"]
+    if handoff and "delivery_scope" in handoff:
+        indexed = items_by_id(selected)
+        selected = [indexed[key] for key in handoff["delivery_scope"]]
+    if selected != items:
+        raise ValueError("the original checklist changed during verification")
+
+
+def _check_git_basis(args, report):
+    if "base_revision" not in report:
+        return
+    # Imported by project_scope from the sibling project-map scripts.
+    from pm_regression import git_changes
+    base = report["base_revision"]
+    commit, diff = tracked_change(args.project, base, report["snapshot"])
+    if (commit != base or digest(diff.encode()) != read_json(args.review)["diff_sha256"]
+            or git_changes(args.project, base) != report["git_changes"]):
+        raise ValueError("Git baseline or changes differ from the independent review")
+
+
 def rerun_tests(args, report, packet, items, tests):
     """Keep the rerun and all post-run integrity checks together."""
-    task = packet["acceptance"].get("task")
+    root = args.project.resolve(strict=True)
     paths = test_files(args, tests)
-    before = {name: digest(path.read_bytes()) for name, path in paths.items()}
-    results = {name: run_file(args, name, path, report) for name, path in paths.items()}
-    report["rerun"] = all("test_exit_code" in run for run in report["test_files"].values())
-    if evidence_hashes(args) != report["evidence_sha256"]:
-        raise ValueError("verification inputs changed during execution")
-    check_current_evidence(args, packet)
-    if task and read_checkpoint(task_directory(args.project, task))["items"] != items:
-        raise ValueError("the original checklist changed during verification")
-    check_project_context(args.project, report)
-    for name, path in test_files(args, tests).items():
-        if before[name] != report["test_files"][name]["sha256"] or before[name] != digest(path.read_bytes()):
-            raise ValueError(f"test changed during verification: {name}")
+    files = _fingerprints(args, report, paths)
+    acceptance = packet["acceptance"]
+    if task := acceptance.get("task"):
+        checkpoint = task_directory(root, task) / f"{acceptance['intake_revision']:012}.json"
+        files[checkpoint] = digest(checkpoint.read_bytes())
+    results = {}
+    with stable_inputs(root, files, report) as (project, check):
+        for name, original in paths.items():
+            path = original if name.startswith("@") else project / name
+            check(original, path)
+            try:
+                results[name] = run_file(args, name, path, report, project)
+            finally:
+                check(original, path)
+        report["rerun"] = all("test_exit_code" in run for run in report["test_files"].values())
+        if evidence_hashes(args) != report["evidence_sha256"]:
+            raise ValueError("verification inputs changed during execution")
+        handoff = check_current_evidence(args, packet)
+        _check_git_basis(args, report)
+        _current_items(args, acceptance, handoff, items)
+        check_project_context(root, report)
+        review_gaps(args, report, handoff, results)
     return results
 
 

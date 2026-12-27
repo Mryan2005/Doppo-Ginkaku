@@ -8,11 +8,14 @@ from pathlib import Path
 import subprocess
 
 from design_intake import read_checkpoint, task_directory
-from dev_handoff import REVIEW_MODES, add_handoff_options, check_handoff_options, load_handoff
+from delivery_scope import scope_summary
+from dev_handoff import (REVIEW_MODES, add_handoff_options, check_handoff_options, design_sessions,
+                         load_handoff, rigorous_participants)
 from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
 from dev_hidden import check_suite, run_hidden
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
+from requirement_graph import items_by_id, require_ready
+from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
 from review_session import AGENTS, run_reviewer
 
 
@@ -114,11 +117,25 @@ def _check_approved_cases(requirements, approved, acceptance):
                 raise ValueError(f"{identifier}: approved acceptance case is missing valid evidence: {case}")
 
 
+def _check_review_scope(args, packet, handoff, approved):
+    acceptance = packet["acceptance"]
+    current = read_checkpoint(task_directory(args.project, handoff["task"]))
+    summary = scope_summary(approved, current)
+    keys = set(summary["delivery_scope"])
+    if (any(acceptance.get(k) != v for k, v in summary.items())
+            or acceptance.get("scope") != summary["delivery_scope"]
+            or keys != acceptance["requirements"].keys()
+            or items_by_id(packet["requirements"]) != items_by_id(approved["requirements"])):
+        raise ValueError("review must cover exactly the approved delivery scope")
+
+
 def check_handoff_evidence(args, packet):
     acceptance = packet["acceptance"]
     if "mode" in acceptance and acceptance["mode"] != args.mode:
         raise ValueError("acceptance mode does not match --mode")
     if not args.handoff:
+        if "delivery_scope" in acceptance:
+            raise ValueError("a scoped delivery requires the approved handoff")
         if acceptance.get("handoff_sha256"):
             raise ValueError("provide the approved handoff when reviewing a handoff acceptance run")
         return
@@ -130,6 +147,10 @@ def check_handoff_evidence(args, packet):
             or (handoff.get("task") and acceptance.get("task") != handoff["task"])):
         raise ValueError("acceptance evidence must come from this approved handoff and intake task")
     check_approved_tests(approved_test_snapshot(approved), acceptance.get("snapshot"))
+    if "delivery_scope" in handoff:
+        _check_review_scope(args, packet, handoff, approved)
+    elif "delivery_scope" in acceptance:
+        raise ValueError("full handoff cannot supply a scoped acceptance")
     check_requirement_text(packet["requirements"], approved["requirements"], "approved handoff")
     _check_approved_cases(packet["requirements"], approved, acceptance)
     return handoff
@@ -148,9 +169,11 @@ def check_current_evidence(args, packet):
     handoff = check_handoff_evidence(args, packet)
     if "task" in acceptance:
         checkpoint = read_checkpoint(task_directory(project, acceptance["task"]))
-        if checkpoint["revision"] != acceptance.get("intake_revision"):
+        if (type(acceptance.get("intake_revision")) is not int
+                or checkpoint["revision"] != acceptance["intake_revision"]):
             raise ValueError("requirements changed after the acceptance run")
         check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
+        require_ready(checkpoint["items"], {r["id"] for r in packet["requirements"]})
     return handoff
 
 
@@ -163,18 +186,21 @@ def review_role(packet, profile):
 
 
 def review_participants(developer, handoff):
+    if developer is not None and not distinct_sessions(developer):
+        raise ValueError("supply a developer session without surrounding whitespace")
     participants = {developer} if developer else set()
     if handoff:
-        participants.add(handoff["designer"])
-        participants.update(handoff.get("design_reviews", {}).values())
+        design = design_sessions(handoff)
+        if developer in design:
+            raise ValueError("development needs a different agent session from design and its reviews")
+        participants.update(design)
     return participants
 
 
 def _rigorous_tests(args, packet, handoff, participants):
     if not handoff or not args.project or not packet["acceptance"].get("snapshot"):
         raise ValueError("Rigorous needs --project, an approved --handoff and a public acceptance snapshot")
-    if (not handoff.get("authorization_reference") or set(handoff.get("design_reviews", {})) != {"syntax", "logic"}
-            or len(participants) != 4 or not all(map(nonempty, participants))):
+    if not rigorous_participants(handoff, participants):
         raise ValueError("seal an authorized handoff with independent design and review sessions")
     if not (args.hidden_suite and args.hidden_sha256 and args.hidden_command):
         raise ValueError("Rigorous needs --hidden-suite, --hidden-sha256 and --hidden-command")
@@ -200,7 +226,7 @@ def _reviews_passed(receipt, participants):
     if results != {"pass"}:
         return False
     threads = {result["review_thread"] for result in receipt["reviews"].values()}
-    if not all(map(nonempty, threads)) or len(threads) != len(receipt["reviews"]) or threads & participants:
+    if len(threads) != len(receipt["reviews"]) or not distinct_sessions(*threads, *participants):
         receipt["diagnostics"] = ["independent reviews must have different session IDs"]
         return False
     return True

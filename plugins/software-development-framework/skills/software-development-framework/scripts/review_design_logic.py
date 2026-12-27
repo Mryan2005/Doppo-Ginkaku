@@ -7,9 +7,9 @@ import json
 import re
 from functools import partial
 
-from design_intake import STATUSES, items_by_id
 from design_markdown import design_index, design_parts, validate_markdown
 from dev_snapshot import approved_test_snapshot
+from requirement_graph import STATUSES, identifiers, items_by_id, require_ready
 from review_io import digest, has_text_fields, nonempty, run_cli, unique_keys
 from review_session import AGENTS, run_design_review, run_reviewer
 
@@ -94,10 +94,20 @@ def _inactive_errors(identifier, status, links):
         yield f"{identifier}: {status} requirement cannot have active coverage"
 
 
+def _reviewed_items(candidate):
+    requirements = items_by_id(candidate["requirements"])
+    section = "delivery_scope" in candidate
+    if section and (identifiers(candidate["delivery_scope"], "delivery_scope") != requirements.keys()
+                    or any(row.get("status") != "confirmed" for row in requirements.values())):
+        raise ValueError("delivery_scope must match the confirmed requirements in this section")
+    require_ready(candidate["requirements"], section=section)
+    return requirements
+
+
 def _coverage_diagnostics(candidate, parts, require_tests):
     sections, known_tests = design_index(parts)
     coverage = candidate["coverage"]
-    requirements = items_by_id(candidate["requirements"])
+    requirements = _reviewed_items(candidate)
     linked = set()
     errors = []
     for identifier, requirement in requirements.items():

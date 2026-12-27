@@ -26,6 +26,7 @@ GROUPS = {
 LOADS = {"less": ("Less Token", "high", "single_pass"), "more": ("More Token", "xhigh", "same_session_batches")}
 TEST_POLICIES = {"less": ("direct", "Defer optional tests beyond direct dependencies"),
                  "more": ("via-caller", "Defer optional tests beyond one caller")}
+LEVELS = ("low", "medium", "high", "unknown")
 PAIRS = {"design-reviews": ("syntax", "logic"), "change-reviews": ("review", "code_review")}
 
 
@@ -101,8 +102,10 @@ def regression_candidates(report):
 def dev_test_plan(args, load, report):
     """Plan development checks without changing the independent verification scope."""
     required = {project_relative_file(name).as_posix() for name in args.required_test}
-    policy, reason = TEST_POLICIES[load]
-    mandatory_full = args.full_tests or args.mode == "rigorous" or args.verification
+    # Preserve the old heuristic only for callers that supplied neither dimension.
+    risk = getattr(args, "risk", None) or ("unknown" if getattr(args, "complexity", None) else None)
+    policy, reason = TEST_POLICIES[{"low": "less", "medium": "more"}.get(risk, load)]
+    mandatory_full = args.full_tests or args.mode == "rigorous" or args.verification or risk in ("high", "unknown")
     if args.token_load and not mandatory_full:
         return dict(policy=policy, reason="Strategy only. Supply dev change context before deferring tests",
                     complete=False, selected=sorted(required), deferred=[])
@@ -145,31 +148,46 @@ def execution_steps(mode, sessions, parallel):
     return steps
 
 
+def _usage_range(args, effort):
+    if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
+        raise ValueError("isolated review cannot access --usage")
+    from token_usage import measured_range
+    try:
+        usage = read_json(args.usage)
+    except (OSError, ValueError) as error:
+        raise ValueError("cannot read --usage as JSON with unique keys") from error
+    return measured_range(usage, mode=args.mode, effort=effort, workload=args.workload,
+                          model=args.model, project=args.project)
+
+
+def _dimensions(args):
+    dimensions = {}
+    risk, complexity = getattr(args, "risk", None), getattr(args, "complexity", None)
+    if risk or complexity:
+        dimensions = dict(risk=risk or "unknown", complexity=complexity or "unknown")
+    return dimensions
+
+
 def execution_plans(args, sessions):
+    dimensions = _dimensions(args)
     history = (args.usage, args.model, args.workload, args.project)
     if any(value is not None for value in history) and not all(history):
         raise ValueError("supply --usage, --model, --workload and --project together")
     if args.context is None and not args.token_load:
         if args.usage or args.parallel_confirmed or args.required_test or args.full_tests:
             raise ValueError("planning needs --context or --token-load")
-        return {}
+        return dimensions
     load, provisional, report = context_load(args.context) if args.context is not None else (args.token_load, False, {})
     label, effort, batching = LOADS[load]
+    if dimensions:
+        effort = "high" if dimensions["complexity"] in ("low", "medium") else "xhigh"
     plan = dict(label=label, reasoning_effort=effort, provisional=provisional, batching=batching,
                 steps=execution_steps(args.mode, sessions, args.parallel_confirmed))
     if args.usage:
-        if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
-            raise ValueError("isolated review cannot access --usage")
-        from token_usage import measured_range
-        try:
-            usage = read_json(args.usage)
-        except (OSError, ValueError) as error:
-            raise ValueError("cannot read --usage as JSON with unique keys") from error
-        measured = measured_range(usage, mode=args.mode, effort=effort, workload=args.workload,
-                                  model=args.model, project=args.project)
+        measured = _usage_range(args, effort)
         if measured is not None and not provisional:
             plan["measuredRange"] = measured
-    return dict(tokenPlan=plan, testPlan=dev_test_plan(args, load, report))
+    return dict(**dimensions, tokenPlan=plan, testPlan=dev_test_plan(args, load, report))
 
 
 def main():
@@ -180,6 +198,8 @@ def main():
     load = cli.add_mutually_exclusive_group()
     load.add_argument("--context", metavar="FILE", help="read project-map tokenEstimate from a JSON file or - for stdin")
     load.add_argument("--token-load", choices=LOADS, help="supply a qualitative estimate directly")
+    cli.add_argument("--risk", choices=LEVELS, help="determine development test scope independently of token load")
+    cli.add_argument("--complexity", choices=LEVELS, help="determine reasoning effort independently of token load")
     cli.add_argument("--required-test", action="append", default=[], metavar="PATH",
                      help="always include this project-relative test file, repeatable")
     cli.add_argument("--full-tests", action="store_true", help="keep all tests during development")

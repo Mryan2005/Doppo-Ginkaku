@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from dev_snapshot import approved_test_snapshot
-from review_io import digest
+from review_io import digest, distinct_sessions
 from syntax_options import FORMATS, NATIVE_CHECKS
 
 
@@ -14,7 +14,7 @@ SOURCE_SUFFIXES = {".py": "python", ".pyi": "python", ".sql": "sql"}
 def matches(receipt, expected):
     return (
         isinstance(receipt, dict) and receipt.get("verdict") == "pass"
-        and isinstance(receipt.get("review_thread"), str) and bool(receipt["review_thread"])
+        and distinct_sessions(receipt.get("review_thread"))
         and receipt.get("sha256") == expected
     )
 
@@ -77,6 +77,8 @@ def verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, 
     native = artifact and syntax.get("kind") == "native"
     if source != candidate or (not native and not matches(syntax, digest(source))):
         raise ValueError("syntax review does not pass for the candidate in this logic review")
+    if not native and not distinct_sessions(syntax["review_thread"], logic["review_thread"]):
+        raise ValueError("syntax and logic reviews need separate agent sessions")
     actual_checks = NATIVE_CHECKS if native else syntax.get("checks")
     if actual_checks != expected_checks:
         raise ValueError("syntax receipt does not cover the required format, dialect and checks")

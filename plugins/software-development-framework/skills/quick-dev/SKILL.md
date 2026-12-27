@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 # 快速开发
 
+小改沿用一个可验收小节和已有调用方依据。按[分节批准与交接](../software-development-framework/references/lifecycle.md#分节批准与交接)缩小设计篇幅时仍须获准保存、实现和验证。分节未包含必要前置或保护项时先补齐，不以窄测放行。
+
 需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 
 `/quick-dev <需求>`、`$quick-dev <需求>` 和「快速开发，……」授权按本次要求连续完成 **提要求 → 写入设计文稿 → 开发 → 验收**。需求明确时直接做完，不要求用户逐步输入 `/wish`、`/design`、`/approve` 或 `/dev`。
@@ -24,12 +26,12 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 设计者按[详细设计](../design/SKILL.md)只展开本次涉及的小节。小需求可写一个小节。已有设计沿用有效约束，按需修订并保留原稿。每节给出需求 ID 和原意、可观察结果、复用位置、修改边界、行为伪代码、目标语言与测试骨架、失败行为和验收用例。固定当前项目版本，按[独立审查](../software-development-framework/references/syntax-review.md)核对同一候审包的覆盖、语法与逻辑。
 
-协调者按[保存与交接](../software-development-framework/references/handoff.md#快速开发先保存文稿)使用 `seal --save-design` 保存核验过的 Markdown，回读一致后报告文稿路径和修订。优先采用用户或项目指定的文稿目录，默认 `docs/design/<任务UUID>-r<修订号>.md`。未通过审查、落盘失败或回读不符时不得开发。独立审查失败按诊断修订再审，缺少条件时保留旧版、交付草稿并指出缺口。
+协调者按[保存与交接](../software-development-framework/references/handoff.md#快速开发先保存文稿)使用 `seal --quick-dev --save-design` 保存核验过的 Markdown，回读一致后报告文稿路径和修订。优先采用用户或项目指定的文稿目录，默认 `docs/design/<任务UUID>-r<修订号>.md`。未通过审查、落盘失败或回读不符时不得开发。独立审查失败按诊断修订再审，缺少条件时保留旧版、交付草稿并指出缺口。
 
 ## 3. 紧接着开发和验收
 
 - 同一请求已授权的范围直接继续。若项目另有强制人工批准或用户要求等待，按[批准范围](../approve/SKILL.md)核对。只交接本轮有效材料、文稿位置和核验标识。开发者与设计者、审查员、验收者使用不同会话。
-- 开发者先用 `verify` 核验交接。只有带 `design_file` 和 `design_revision` 的结果为 `ready` 才可编辑实现和测试。按[开发](../dev/SKILL.md)中已选模式和小节实施，跳过重复起草，沿用复用决策、批准的断言与回归范围。高风险任务在实现前固定隐藏测试。不得自行改验收标准。
+- 开发者先用 `verify` 加 `--quick-dev` 核验交接。只有带 `design_file` 和 `design_revision` 的结果为 `ready` 才可编辑实现和测试。按[开发](../dev/SKILL.md)中已选模式和小节实施，跳过重复起草，沿用复用决策、批准的断言与回归范围。高风险任务在实现前固定隐藏测试。不得自行改验收标准。
 - 若需求、项目契约或文稿发生变化，先核对差异，受影响内容重新审查、保存和交接。恢复任务时复用有效修订，未变更不重复写稿。开发失败保留文稿，说明已做的改动和阻塞。
 - 按[独立验收](../verify/SKILL.md)逐条验证。交付文稿链接、任务修订、实现位置、测试结果及未覆盖项。分别说明文稿是否已保存、代码是否已实现和验收是否通过。此命令不自动提交、推送、合并或发布。
 

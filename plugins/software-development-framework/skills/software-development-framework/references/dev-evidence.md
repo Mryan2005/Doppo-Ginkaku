@@ -2,10 +2,12 @@
 
 ## 按影响筛选自测
 
+明确为可选且等价的开发自测，可按[同一会话复用](progress.md)核对命令、文件、任务和环境。独立验收、竞态复现、性能采样、用户和项目必检一律实际运行。
+
 按可验证的行为分批，避免每次编辑都启动套件。先保留能复现原问题的检查、已修改测试、已批准的用例、项目和用户必测项，以及本次变更涉及的独特边界、失败和副作用。对额外自测按以下原则取舍。
 
-- **Less Token** 优先运行直接覆盖改动的测试。输入、分支和断言等价时只取代表项。
-- **More Token** 直接测试通过、同一批改动稳定后，再补直接调用方和关键集成路径，合并后检查跨批契约。
+- 低风险优先检查直接改动。中风险在本批稳定后检查直接调用方和关键集成。高风险或风险不明时核实并保留全部候选。
+- 仅在未传 `--risk` 和 `--complexity` 的兼容调用中，Less Token 默认选直接检查，More Token 还选直接调用方。
 
 优先复用已有断言，只为未覆盖的行为或反例新增测试。先查已有命令的覆盖范围，能一次收集必要证据就不叠跑单测、目录和全套。同一开发会话内，源码及相关依赖、测试、配置、数据和环境未变且已有可信通过记录时，不重复自测。必需的重复采样、竞态复现及正式取证照常执行。纯文案只核对受影响的显示或链接，涉及行为则按实际影响测试。
 
@@ -15,7 +17,8 @@
 
 ```sh
 python3 -B "$MAP_SKILL/scripts/project_map.py" --project "$ROOT" context --stage dev --base "$BASE" --no-save --limit 1 |
-  python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context - --required-test tests/test_orders.py
+  python3 -B "$SCRIPTS/engineering_team.py" --mode "$MODE" --context - \
+    --risk "$RISK" --complexity "$COMPLEXITY" --required-test tests/test_orders.py
 ```
 
 `testPlan.selected` 是本轮自测清单。先跑其中不在 `afterBatch` 的文件，批次稳定后补跑 `afterBatch`（缺省为空），无需再跑整个 selected。改动后重新核对影响，补测已失效项。`deferred` 是本轮可延后的额外候选，`reason` 给出理由。按[静态依赖](project-context.md#只看所需部分)筛选候选文件。先核实断言与必测项，补查未解析路径和动态入口，再使用项目对应语言的测试命令。计划本身不执行测试。
@@ -71,10 +74,10 @@ python3 "$SCRIPTS/review_dev_change.py" --mode standard --developer "$DEV_SESSIO
 | 字段 | 本轮证据 |
 | --- | --- |
 | `mode` | 完成核验时必填。与命令、验收回执和封存模式一致，评审使用 `standard` 或 `rigorous`。 |
-| `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。 |
+| `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。分节交接须原样保留获批条目的 `status`、类型和关联字段。 |
 | `diff` | `--base` 自动读取快照内的实际差异，包括未跟踪文件。直接提供真实差异时省略 `--base`。验证已有行为可传空字符串并附源码依据。 |
 | `evidence` | 含 `source` 与 `text` 的摘录数组。列明命令或操作、可定位的结果及改动的断言。涉及复用时附设计依据、共享实现与调用点的必要摘录，尤其是差异中看不到的代码。 |
-| `acceptance` | 当前验收报告。手工或其他格式按相同的 `status`、`requirements` 结构记录，每条通过项用 `evidence` 写实际操作与观察。交接任务的手工结果还须用 `cases` 逐项记录获批用例。 |
+| `acceptance` | 当前验收报告。手工或其他格式按相同的 `status`、`requirements` 结构记录，每条通过项用 `evidence` 写实际操作与观察。交接任务的手工结果还须用 `cases` 逐项记录获批用例。分节时 `scope` 和 `delivery_scope` 同为交接中的完整有序范围，`remaining` 写其余 ID 和当前状态。 |
 | `design_revision`、`design_sha256` | 有获批设计时提供修订和原始候审包指纹。交接任务沿用[同一交接参数与指纹](handoff.md#开发验收与评审)。 |
 
 Rigorous 用[严格流程的命令](rigorous.md)执行隐藏测试后，再分别审查需求与源码。旧调用不传 `--mode` 仍执行双评审，不代表已做隐藏测试。

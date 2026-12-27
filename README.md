@@ -41,6 +41,14 @@ Select the plugin once to start. You can refine the same design over several tur
 
 Ask for a summary to see the full proposal in chat. “Save the design” starts review and saving. “Start implementing” authorizes development.
 
+## Change a requirement or resume work
+
+Try “Keep the source file intact if import fails. Leave the export format open.” Later, say “Approve import only. Check that a failed import leaves the file unchanged.” On return, ask “What did we finish, and which results still hold?”
+
+- `/wish` and `/design` share a [revision history](plugins/software-development-framework/skills/software-development-framework/references/intake.md) for corrections, splits, merges, withdrawals, and affected tests.
+- `/approve` and `/dev` follow the [approved scope](plugins/software-development-framework/skills/software-development-framework/references/lifecycle.md). The import check must include the original-file constraint. A passing import leaves export undecided.
+- `/status` and `/resume` can [read progress](plugins/software-development-framework/skills/software-development-framework/references/progress.md) without running commands again. `/verify` checks current files and [regression gaps](plugins/software-development-framework/skills/software-development-framework/references/verify.md). `/eval` can [reveal turns in order](plugins/software-development-framework/skills/software-development-framework/references/eval.md) to test pauses and corrections.
+
 ## Installation
 
 ### Codex CLI
@@ -176,7 +184,9 @@ Development and final acceptance run in separate sessions. Standard adds a requi
 
 Ask “Estimate the token use and agent assignments for these tasks without starting development.” The plugin inspects the scope read-only and explains each estimate. During development it estimates internally by default.
 
-| Estimate | Reasoning effort | Example |
+Risk sets the scope of checks, complexity sets reasoning effort, and the token estimate guides batching. The effort column below applies to older calls that omit both `--risk` and `--complexity`.
+
+| Estimate | Legacy reasoning effort | Example |
 | --- | --- | --- |
 | **Less Token** | `high` | When editing a favorites tooltip, check the text and display conditions. Skip unrelated sync tests. |
 | **More Token** | `xhigh` | When changing sync logic, test callers in batches and cover conflicts, recovery, and cross-device integration. Avoid repeating equivalent inputs. |

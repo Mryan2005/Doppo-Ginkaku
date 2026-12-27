@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku 的 /dev、/agile 开发与 Bug 修复。用户明�
 
 # 开发与交付
 
+中途更正先查[影响范围](../software-development-framework/references/intake.md#影响范围)。把风险、复杂度和用量分别判断。执行[分节交接](../software-development-framework/references/lifecycle.md#分节批准与交接)时只实现获准范围，受影响的其他调用方仍须检查。仅同一开发者的等价可选自测可按[复用条件](../software-development-framework/references/progress.md)省去重复执行。
+
 `/dev`、`$dev` 和明确修改请求沿用最近对象、原句、纠正及限制。先定位，仍有歧义才问。咨询、许愿、设计或训练示例不授权实现。[讨论中](../design/SKILL.md#边聊边设计)只改草案。`no-save` 只给定位、拟改内容与验证计划，不建档、不运行项目。未经授权不提交、推送、合并或发布。
 
 - 新报症状、只问原因或「先别改」走[只读分析](../analyze/SKILL.md)。明确修复或同一修复未完成，按[故障修复](../software-development-framework/references/bug-repair.md)复现、定位、复验。要求提速按[性能实测](../software-development-framework/references/performance.md)。

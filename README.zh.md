@@ -39,6 +39,14 @@
 
 说「整理一下」可在对话中查看完整方案。「保存设计」会进入审查和保存流程。「开始实现」才进入开发。
 
+## 中途改需求或恢复任务
+
+例如，先说「导入失败时保留原文件，导出格式稍后定」，再说「只批准导入部分，先验证失败时源文件没有变化」。下一次回来可以直接问「上次做到哪了，哪些结果还有效？」。
+
+- `/wish` 和 `/design` 用同一份[需求清单](plugins/software-development-framework/skills/software-development-framework/references/intake.md)。更正、拆分、合并和撤回保留原话与修订，可查看受影响的设计、依赖方和测试。
+- `/approve` 和 `/dev` 依据[当前批准范围](plugins/software-development-framework/skills/software-development-framework/references/lifecycle.md)继续。保留原文件是导入的约束，不能漏掉。导出仍待定，单独通过导入验收只算该范围通过。
+- `/status`、`/resume` 可[只读恢复](plugins/software-development-framework/skills/software-development-framework/references/progress.md)。`/verify` 重新核实当前源码和每个[回归缺口](plugins/software-development-framework/skills/software-development-framework/references/verify.md)。`/eval` 支持[逐轮实验](plugins/software-development-framework/skills/software-development-framework/references/eval.md)，可验证中途暂停、纠正和恢复。
+
 ## 文档导航
 
 | 文档 | 内容 |
@@ -207,7 +215,9 @@ codex plugin add software-development-framework@mryan2005-framework
 
 可以直接问「估一下这几项任务各要用多少 Token，怎么分给 Agent，先别开发」。Framework 会只读核对范围，逐项给出档位、依据和分工。开发时默认在内部估算，无需手动选档。
 
-| 预计消耗 | 推理强度 | 例子与分工 |
+风险决定检查范围，复杂度决定推理强度，预估用量决定分批方式。仅在未传 `--risk` 和 `--complexity` 的兼容调用中按下表分配推理强度。
+
+| 预计消耗 | 兼容模式推理强度 | 例子与分工 |
 | --- | --- | --- |
 | **Less Token** | High（`high`） | 修改收藏按钮提示语。先检查按钮显示和触发条件，省去与文案无关的同步测试。 |
 | **More Token** | `xhigh` | 调整收藏同步逻辑。分批测试改动和直接调用方，保留同步冲突、失败恢复与跨端联调，省去等价输入的重复组合。 |

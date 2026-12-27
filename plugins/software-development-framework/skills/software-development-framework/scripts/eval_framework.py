@@ -9,19 +9,9 @@ from xml.etree.ElementTree import ParseError
 
 from eval_benchmark import benchmark
 from eval_metrics import paired
-from eval_protocol import PLUGIN as PLUGIN, conditions, execute, load, prompt_bytes, signature, suite_spec, tree_hash
+from eval_protocol import (ARMS as ARMS, PLUGIN as PLUGIN, conditions, execute, jobs, load, prompt_bytes,
+                           signature, suite_spec, tree_hash)
 from review_io import nonempty, run_cli
-
-
-ARMS = ("baseline", "framework")
-
-
-def jobs(cases, trials):
-    for trial in range(1, trials + 1):
-        for index, case in enumerate(cases):
-            pair = f"{case['id']}/{trial}"
-            for arm in (ARMS if (trial + index) % 2 else ARMS[::-1]):
-                yield case, pair, arm, f"{pair}/{arm}"
 
 
 def prepare(args):

@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /status 只读查询当前任务或项目进度�
 
 # 查看项目进度
 
+有任务清单时用[只读进度](../software-development-framework/references/progress.md)核对有效决定、独立历史、自测、过期原因和待办。分节通过不计为整单通过。查询本身不触发记录和重跑。
+
 `/status` 始终只读，包括 `no-save`。按[进度与版本](../software-development-framework/references/project.md#状态与恢复)检查项目根目录、分支和提交、工作树、当前任务与最近可查证的测试记录。用户给了任务号或版本号时只追踪对应范围。
 
 - 「刚改了什么」只列本轮能归属的变化，区分已有改动和本轮工作。「昨天做到哪了」按用户时区和可核实记录定位时间，不能用最后一次提交代替昨天的进度。没有对应记录时说明缺口，给最近能确认的进度。只问单项就直接答该项。

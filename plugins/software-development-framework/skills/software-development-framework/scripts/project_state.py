@@ -16,8 +16,12 @@ def project_parser(description, *, help=None):
     return cli
 
 
+def project_id(project):
+    return digest(os.fsencode(project.resolve()))
+
+
 def project_directory(project, area):
-    key = digest(os.fsencode(project.resolve()))
+    key = project_id(project)
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
     return home / "software-development-framework" / area / key
 
@@ -38,7 +42,11 @@ def read_state(path, key):
         # A concurrent or interrupted first writer can leave an empty SQLite file.
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").fetchone():
             return 0, None
-        row = db.execute("SELECT revision, data FROM documents WHERE name = ?", (key,)).fetchone()
+        return _read_document(db, key)
+
+
+def _read_document(db, key):
+    row = db.execute("SELECT revision, data FROM documents WHERE name = ?", (key,)).fetchone()
     return (row[0], json.loads(row[1])) if row else (0, None)
 
 
@@ -50,13 +58,21 @@ def write_transaction(path):
         yield db
 
 
-def replace_state(path, key, revision, value):
-    """Reject stale writes, including two concurrent first writes."""
-    data = json.dumps(value, ensure_ascii=False, allow_nan=False)
+def update_state(path, key, update):
+    """Read and update one document while holding a short transaction, never across a test run."""
     with write_transaction(path) as db:
         db.execute("CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, revision INTEGER, data TEXT)")
-        current = db.execute("SELECT revision FROM documents WHERE name = ?", (key,)).fetchone()
-        if (current[0] if current else 0) != revision:
-            raise ValueError("stale revision: read the latest state before updating")
+        revision, previous = _read_document(db, key)
+        data = json.dumps(update(revision, previous), ensure_ascii=False, allow_nan=False)
         db.execute("INSERT OR REPLACE INTO documents VALUES (?, ?, ?)", (key, revision + 1, data))
     return revision + 1
+
+
+def replace_state(path, key, revision, value):
+    """Reject stale writes, including two concurrent first writes."""
+    def replace(current, previous):
+        if current != revision:
+            raise ValueError("stale revision: read the latest state before updating")
+        return value
+
+    return update_state(path, key, replace)

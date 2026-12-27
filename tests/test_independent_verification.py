@@ -95,6 +95,27 @@ class IndependentVerification(unittest.TestCase):
             with self.subTest(role=role), self.assertRaises(ValueError):
                 check_sessions(Namespace(independent=role, developer="developer"), handoff, review)
 
+    def test_syntax_reviewer_may_repeat_only_across_artifacts(self):
+        with patch.object(sys, "path", [str(fixtures.SCRIPTS), *sys.path]):
+            from dev_handoff import rigorous_participants
+            from review_dev_change import review_participants
+            from verify_independent import check_sessions
+        receipts = {name: {"review_thread": thread} for name, thread in
+                    [("a", "syntax"), ("b", "artifact"), ("c", "artifact")]}
+        receipts["d"] = {"kind": "native"}
+        handoff = dict(designer="designer", design_reviews=dict(syntax="syntax", logic="logic"),
+                       authorization_reference="request", artifact_receipts=receipts)
+        participants = review_participants("developer", handoff)
+        self.assertTrue(rigorous_participants(handoff, participants))
+        self.assertFalse(rigorous_participants(handoff, participants - {"developer"}))
+        args = Namespace(independent="verifier", developer="developer")
+        check_sessions(args, handoff, {})
+        for role in [{"hidden": {"author": "artifact"}}, {"reviews": {"code": {"review_thread": "artifact"}}}]:
+            with self.assertRaises(ValueError):
+                check_sessions(args, handoff, role)
+        with self.assertRaises(ValueError):
+            review_participants("artifact", handoff)
+
     def test_skipped_ambiguous_missing_extra_skips_or_partial_report_never_pass(self):
         self.app.collect()
         case = '<testcase name="boundary"/>'

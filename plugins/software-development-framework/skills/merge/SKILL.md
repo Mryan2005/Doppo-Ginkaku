@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /merge check、review、status、policy 及获授
 
 # 按项目规则合并
 
+按[已授权范围](../software-development-framework/references/lifecycle.md)核对实际 PR 差异是否含未批准工作、变更后的提交和检查依据。任务的开发授权或历史验收不授予合并权限。
+
 先核对目标仓库、目标分支、PR、最新提交及项目实际要求。开发代理不能签发许可、代为投票或代点确认。
 
 - 默认按目标项目约定和 GitHub 实际保护规则处理。未接入的仓库（包括 Doppo-Ginkaku 自身）使用正常 PR 流程，不要求 Framework App、额外批准或豁免确认。已获授权时按实际检查与合并条件操作，核对结果。不要在合并时启动 `/init`。

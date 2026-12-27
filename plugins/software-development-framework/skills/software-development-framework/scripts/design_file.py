@@ -7,6 +7,7 @@ import stat
 from uuid import uuid4
 
 from dev_snapshot import project_relative_file
+from review_io import digest
 
 
 def design_path(task, revision):
@@ -26,6 +27,9 @@ def save_reviewed_design(project, checkpoint, packet, source, name=None):
     revision = checkpoint["revision"]
     if name is None or name is True:
         name = design_path(checkpoint["task"], revision)
+        if "delivery_scope" in packet:
+            key = digest("\0".join(sorted(packet["delivery_scope"])).encode())[:16]
+            name = name.removesuffix(".md") + f"-{key}.md"
     check_design_file(project, name, source, create=True)
     return {"design_file": name, "design_revision": revision}
 

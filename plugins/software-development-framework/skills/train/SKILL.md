@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /train wish、/train design、/train dev 用本�
 
 # 用 JitRL 训练 Framework
 
+按[复盘边界](../software-development-framework/references/lifecycle.md)用一个同类情境和一个不适用的反例说明可迁移的判断。练习与项目约束保持分开，未经用户明确要求不把具体项目材料转成训练资料。
+
 用已有 JitRL 经验库学习每个判断在类似任务中适合主动建议、先问还是不扩展。用用户对动作的真实反馈调整插件的选择权重。优先解决用户想教的判断。训练中出现的愿望、代码和命令都是题目。不要为练习创建需求清单、启动开发、保存设计、改源码或签发验收结论。
 
 项目说法习惯（`wording`）仅供本机理解需求，禁止读取后转为题目、草稿或投稿。即使要求“上传全部”，也只处理用户明确选择的通用案例草稿。

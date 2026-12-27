@@ -1,0 +1,218 @@
+"""Pure intake operations. Keep project lookups, revisions and writes at the CLI boundary."""
+from collections import defaultdict
+from graphlib import CycleError, TopologicalSorter
+from itertools import count
+
+from review_io import has_text_fields, nonempty
+
+
+STATUSES = {"confirmed", "pending", "excluded", "deferred"}
+KINDS = {"outcome", "guard", "suggestion", "inference"}
+FIELDS = {"source", "text", "status"}
+LINKS = ("depends_on", "protects", "supersedes")
+
+
+def items_by_id(items):
+    if not isinstance(items, list):
+        raise ValueError("expected a list of requirements")
+    indexed = {}
+    for item in items:
+        if not has_text_fields(item, "id"):
+            raise ValueError("each requirement needs an id")
+        if item["id"] in indexed:
+            raise ValueError(f"duplicate requirement {item['id']}")
+        indexed[item["id"]] = item
+    return indexed
+
+
+def identifiers(value, label):
+    if (not isinstance(value, list) or not all(nonempty(v) and v == v.strip() for v in value)
+            or len(set(value)) != len(value)):
+        raise ValueError(f"{label} needs a list of distinct IDs")
+    return set(value)
+
+
+def validate_item(item):
+    if not has_text_fields(item, *FIELDS):
+        raise ValueError("source, text and status must be nonempty strings")
+    if item["status"] not in STATUSES:
+        raise ValueError("unknown requirement status")
+    kind = item.get("kind", "outcome")
+    if not nonempty(kind) or kind not in KINDS:
+        raise ValueError("unknown requirement kind")
+    if kind in {"suggestion", "inference"} and item["status"] == "confirmed":
+        raise ValueError("suggestions and inferences stay pending until explicitly adopted as outcome or guard")
+    if "protects" in item and item["protects"] and kind != "guard":
+        raise ValueError("only a guard can protect requirements")
+
+
+def _validate_links(index, key, item, field, section):
+    targets = identifiers(item.get(field, []), field)
+    if key in targets:
+        raise ValueError(f"{key}: self-reference creates a cycle")
+    # A scoped packet can refer to retired IDs or protect additional out-of-scope
+    # targets. Only the full checkpoint can verify those links and inbound guards.
+    if section and field != "depends_on":
+        targets.intersection_update(index)
+    if unknown := targets - index.keys():
+        raise ValueError(f"{key}: unknown {field}: {', '.join(sorted(unknown))}")
+    if item["status"] != "excluded":
+        for target in targets:
+            retired = index[target]["status"] == "excluded"
+            if field == "supersedes" and not retired:
+                raise ValueError(f"{target}: already superseded by {key}")
+            if field != "supersedes" and retired:
+                raise ValueError(f"{key}: explicitly redirect {field} from excluded {target}")
+
+
+def validate_graph(items, *, section=False):
+    index = items_by_id(items)
+    for item in index.values():
+        validate_item(item)
+    for key, item in index.items():
+        for field in LINKS:
+            _validate_links(index, key, item, field, section)
+    try:
+        TopologicalSorter(dependencies(index)).prepare()
+        TopologicalSorter({k: v.get("supersedes", []) for k, v in index.items()}).prepare()
+    except CycleError as error:
+        raise ValueError("requirement cycle: " + " -> ".join(error.args[1])) from error
+    return index
+
+
+def _reserve(changes, existing):
+    reserved = set(existing)
+    for change in changes:
+        if not isinstance(change, dict):
+            raise ValueError("each change must be an object")
+        if "new_id" not in change:
+            continue
+        key = change["new_id"]
+        if ("id" in change or not nonempty(key) or not key.isprintable()
+                or key != key.strip() or any(ch.isspace() for ch in key)):
+            raise ValueError("use new_id for a stable ID without whitespace, not together with id")
+        if key in reserved:
+            raise ValueError(f"{key}: requirement ID already used")
+        reserved.add(key)
+    return reserved
+
+
+def _amend(previous, change):
+    if change.get("op") == "withdraw" and set(change) == {"id", "op", "source"}:
+        return dict(previous, status="excluded", source=change["source"])
+    if not FIELDS <= change.keys() or change.keys() - FIELDS - {"id", "kind", *LINKS}:
+        raise ValueError("each item needs source, text and status, and may specify an existing id")
+    if "supersedes" in change and change["supersedes"] != previous.get("supersedes", []):
+        raise ValueError("replacement history is immutable; use a new ID")
+    return {**previous, **change}
+
+
+def _addition(change, original, reserved, numbers):
+    if change.keys() - FIELDS - {"new_id", "kind", *LINKS}:
+        raise ValueError("unexpected requirement fields")
+    row = change.copy()
+    key = row.pop("new_id", None)
+    if key is None:
+        key = next(name for name in numbers if name not in reserved)
+        reserved.add(key)
+    replaced = identifiers(row.get("supersedes", []), "supersedes")
+    if replaced and (row.get("status") != "confirmed" or not replaced <= original.keys()
+                     or any(original[k]["status"] == "excluded" for k in replaced)):
+        raise ValueError("only confirmed new items can replace existing active IDs")
+    return key, row, replaced
+
+
+def apply_changes(checkpoint, changes):
+    if not isinstance(changes, list) or not changes:
+        raise ValueError("provide a nonempty JSON list of changed items")
+    original = items_by_id(checkpoint["items"])
+    updated = original.copy()
+    reserved = _reserve(changes, original)
+    touched, retire = set(), set()
+    numbers = (f"R{i:03}" for i in count(1))
+    for change in changes:
+        if "id" in change:
+            key = change["id"]
+            if not nonempty(key) or key not in original or key in touched:
+                raise ValueError("each updated id must exist and occur once per change list")
+            touched.add(key)
+            updated[key] = _amend(original[key], change)
+            continue
+        key, row, replaced = _addition(change, original, reserved, numbers)
+        retire.update(replaced)
+        updated[key] = dict(id=key, **row)
+    for key in retire:
+        if key in touched and updated[key].get("status") != "excluded":
+            raise ValueError(f"{key}: cannot both amend and replace an active requirement")
+        updated[key] = dict(updated[key], status="excluded")
+    items = list(updated.values())
+    validate_graph(items)
+    return dict(checkpoint, items=items)
+
+
+def dependencies(index):
+    """An unqualified protection applies to all active outcomes, never to unrelated proposals."""
+    result = {k: set(item.get("depends_on", ())) for k, item in index.items()}
+    outcomes = {k for k, item in index.items()
+                if item.get("kind", "outcome") == "outcome" and item["status"] != "excluded"}
+    for key, item in index.items():
+        if item.get("kind") != "guard" or item["status"] == "excluded":
+            continue
+        for target in item.get("protects") or outcomes:
+            if target in result:
+                result[target].add(key)
+    return result
+
+
+def closure(seeds, edges):
+    found = set(seeds)
+    stack = list(found)
+    while stack:
+        for node in edges.get(stack.pop(), ()):
+            if node not in found:
+                found.add(node)
+                stack.append(node)
+    return found
+
+
+def blockers(index):
+    """Resolve pending and deferred prerequisites once in dependency order."""
+    graph = dependencies(index)
+    waiting = {}
+    for key in TopologicalSorter(graph).static_order():
+        missing = set()
+        for need in graph[key]:
+            if index[need]["status"] != "confirmed":
+                missing.add(need)
+            missing.update(waiting.get(need, ()))
+        if missing:
+            waiting[key] = missing
+    return {k: sorted(values) for k, values in waiting.items() if index[k]["status"] == "confirmed"}
+
+
+def require_ready(items, selected=None, *, section=False):
+    """Respect dependencies everywhere, including manual checklists without a task."""
+    if not any("kind" in row or any(key in row for key in LINKS) for row in items):
+        return  # Legacy standalone acceptance maps may only carry an ID and status.
+    index = validate_graph(items, section=section)
+    for key, missing in blockers(index).items():
+        if selected is None or key in selected:
+            raise ValueError(f"{key}: unresolved dependencies or guards: {', '.join(missing)}")
+
+
+def changed_ids(before, after):
+    previous = items_by_id(before["items"])
+    return {item["id"] for item in after["items"] if previous.get(item["id"]) != item}
+
+
+def impacted(before, after, extra=()):
+    """Include callers in BOTH versions even when an edge has just been removed."""
+    changed = changed_ids(before, after) | set(extra)
+    found = set(changed)
+    for checkpoint in (before, after):
+        reverse = defaultdict(set)
+        for caller, needs in dependencies(items_by_id(checkpoint["items"])).items():
+            for key in needs:
+                reverse[key].add(caller)
+        found.update(closure(changed, reverse))
+    return found

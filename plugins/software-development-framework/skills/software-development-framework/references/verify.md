@@ -17,7 +17,7 @@
 
 `SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。使用原始评审包和对应回执，包内声明 `mode`。所有模式都须提供当前源码和测试快照，`--base` 评审的差异会重新读取。自动化验收附本轮 `--keep-junit` 留存的原始公开报告和原始 `--map`。通过 `--design` 验收时再附同一候审包。
 
-另用项目外的 `VERIFY_MAP` 保存验收者自己的 JSON。键覆盖全部且仅已确认的需求。每条 `implementation` 至少给一个快照内的真实实现位置，行号从 1 开始。每个 `assertions` 键为 JUnit 的 `classname#name`，无类名时用 `name`。记录输入、预期与断言所在文件。普通路径相对项目，`@` 开头的临时探针相对映射文件所在目录，须位于项目外。
+另用项目外的 `VERIFY_MAP` 保存验收者自己的 JSON。整单的键覆盖全部且仅已确认的需求。[分节交付](lifecycle.md#分节批准与交接)则严格等于审核过的 `delivery_scope`。每条 `implementation` 至少给一个快照内的真实实现位置，行号从 1 开始。每个 `assertions` 键为 JUnit 的 `classname#name`，无类名时用 `name`。记录输入、预期与断言所在文件。普通路径相对项目，`@` 开头的临时探针相对映射文件所在目录，须位于项目外。
 
 ```json
 {
@@ -35,7 +35,7 @@
 
 需要提前核对回归计划时，用编辑后的项目运行 `project_map.py --project "$ROOT" context --stage verify --change orders.py`，将完整 JSON 保存为项目外的 `PLAN`。按实际变更重复传入 `--change`，有 Git 基线时可改用 `--base "$BASE"`。截断时将 `--test-limit` 增至候选总数并重新导出。
 
-传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有非测试文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
+传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
 
 ```sh
 python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \
@@ -47,11 +47,38 @@ python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \
 
 - Quick 独立任务使用 `--mode quick --requirements "$CHECKLIST"` 替换模式和任务，省略 `--review`，保留开发和验收会话 ID。交接任务使用封存模式和同一 `--handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256"`，任务标识可沿用交接包。
 - 命令由验收者核实。脚本逐文件运行映射和计划中测试的并集，每次将独立参数 `{tests}` 替换为一个真实文件路径，`{junit}` 为本次临时报告位置。每个文件都必须实际收集到用例。JUnit 各层显式声明的用例数、错误数和失败数须分别与明细一致。跨目录时核实测试框架生成的选择器。有需要时使用可信适配器保留真实结果和跳过状态。
-- 重跑使用临时 Codex 目录，移除继承的 Codex 配置和 OpenAI 密钥，屏蔽测试日志。测试仍在项目目录执行，需用独立可丢弃的工作副本、隔离数据和受限权限，关闭写入缓存。脚本会复核文件和输入是否变化，无法鉴别伪造会话或伪造报告的运行器。协调者须核实会话来源，验收者须阅读实际断言。
+- 重跑使用临时 Codex 目录，移除继承的 Codex 配置和 OpenAI 密钥，屏蔽测试日志。满足完整复制条件时优先使用临时只读副本，其他情况仍在所给项目目录执行。需提供独立可丢弃的工作副本、隔离数据和受限权限，关闭写入缓存。脚本会复核文件和输入是否变化，无法鉴别伪造会话或伪造报告的运行器。协调者须核实会话来源，验收者须阅读实际断言。
 - UI 等无法输出 JUnit 的项目按项人工操作，记录 `action`、`expected`、`actual` 和 `evidence` 四个非空文本及当前 `snapshot`。单独报告独立观察和未能自动复跑的范围。无证据标记 `unverified`。
 
 ## 回放与判定
 
+分节包以 `verification=independent`、`scope_verified=true`、`delivery_verified=false` 且 `verdict=pass` 为该节通过条件。列出其余需求状态 `remaining`。仅从同一当前完整快照重跑后才可判断整单。
+
 只核对已有材料时，从上述命令去掉 `--independent`、`--independent-map`、`--regression-plan` 和 `--` 起的测试命令。独立 Quick 任务还须省略 `--developer`。纯手工回执省略 `--map` 与 `--junit`。回放结果为 `verification=replay`、`rerun=false`、`delivery_verified=false`。此时 `verdict=pass` 仅说明原始回执与输入一致。
 
-独立自动核验须同时检查 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。逐项报告来源、要求、修订、实现位置、输入与预期、断言结果，另列回归文件、通过数及未确认、延期、排除项。有清单时修订为版本号，其余使用清单或交接文件指纹。`fail` 表示实际失败，`blocked` 表示缺证、跳过、未收集、结果歧义或证据失效。列明下一项所需验证。仅核验时止于报告。
+整单独立自动核验须同时检查 `verification=independent`、`delivery_verified=true` 和 `verdict=pass`。逐项报告来源、要求、修订、实现位置、输入与预期、断言结果，另列回归文件、通过数及未确认、延期、排除项。有清单时修订为版本号，其余使用清单或交接文件指纹。`fail` 表示实际失败，`blocked` 表示缺证、跳过、未收集、结果歧义或证据失效。列明下一项所需验证。仅核验时止于报告。
+
+## R003 逐项复核静态分析缺口
+
+独立验收时查看 `regression.gaps` 的完整列表。发现缺口后，验收者使用本轮报告中 `project_context.revision`、`gap_review.basis_sha256` 和真实路径，在项目外准备如下 JSON，重跑时在 `--` 前加 `--gap-review "$GAP_REVIEW"`。回放时省略此选项。
+
+```json
+{
+  "revision": "<本轮独立验收报告中的项目修订>",
+  "basis_sha256": "<本轮 gap_review.basis_sha256>",
+  "gaps": {
+    "policy.cfg": {
+      "status": "covered", "requirement": "R001", "selector": "test_probe#test_boundary",
+      "reason": "探针读取实际配置，核对输入 5 时返回 4"
+    },
+    "sample.cfg": {
+      "status": "unrelated", "reason": "该示例由演示入口使用，本次订单入口只加载 policy.cfg",
+      "evidence": "sample.cfg:1"
+    }
+  }
+}
+```
+
+- 补证须指向当前独立映射内的需求和断言，断言及所在文件均须实测通过。排除须说明理由并指向缺口文件的有效非空行。删除的文件可引用本轮快照中仍存在的相关实现行。验收者核实理由与行为的联系。交接包标明且指纹完全一致的已保存设计稿自动列入排除项。
+- `gap_review` 分列 `covered`、`unrelated` 和 `unverified`。依据绑定项目、任务、修订、授权范围、验收会话、回归计划、测试命令、文件及原始证据。任何一项变化都需按新报告重新核实。未处理、依据过期或不匹配会阻断通过。所有回归候选仍与映射测试去重并逐文件执行。失败按实测报告。
+- 核对 `stability`。项目可按已核实的文件完整复制且支持只读权限时，在临时只读副本中重跑。其他项目在原验证目录重跑，请使用隔离工作区。整套运行前后核对全部输入。每个测试执行前后再核对该测试原件与副本，比较字节指纹、文件标识、大小及纳秒级状态变更和修改时间。缺失路径还检查最近存在的父目录，新增又删除文件也会改变目录状态。用项目外临时目录存放输出，避免在该目录创建无关缓存。文件改回、清单升版或无法取得稳定性依据时，重新核实并验收。

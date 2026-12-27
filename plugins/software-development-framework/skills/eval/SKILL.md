@@ -1,6 +1,6 @@
 ---
 name: eval
-description: "Doppo-Ginkaku 的 /eval 对照评估。用户希望比较启用框架前后的需求完成率、回归、返工或 Token 用量，或开展多版本盲测时使用。"
+description: "Doppo-Ginkaku 的 /eval 对照评估。用户希望比较启用框架前后的需求完成率、回归、返工或 Token 用量，或开展多版本盲测、多轮纠正与暂停恢复实验时使用。"
 ---
 
 # 对照评估
@@ -13,7 +13,11 @@ description: "Doppo-Ginkaku 的 /eval 对照评估。用户希望比较启用框
 
 ## 选择一种实验
 
-使用 [eval_framework.py](../software-development-framework/scripts/eval_framework.py)，保留 `prepare` 返回的 `expected`，按 `jobs` 轮换顺序，每次使用全新会话。核实实际加载版本和隔离证据，无法证实时只报告准备结果。
+保留 `prepare` 返回的 `expected`，按 `jobs` 轮换顺序，每个任务使用全新会话。核实实际加载版本和隔离证据，无法证实时只报告准备结果。
+
+- [多轮协作](../software-development-framework/references/eval.md#多轮协作)用 [eval_turns.py](../software-development-framework/scripts/eval_turns.py)。同一任务内连续对话。协调者每次只发当轮 `prompt`，冻结交付和宿主动作后再发下一轮。逐轮独立评分，暂停时写入再还原仍计越权。缺少交付、隔离、动作或断言证据则整次 `incomplete`。
+
+以下两种单轮题用 [eval_framework.py](../software-development-framework/scripts/eval_framework.py)。重复试验用 `--trials`。
 
 - [两组配对](../software-development-framework/references/eval.md#两组配对)比较原生 Codex 与当前框架。`baseline` 关闭插件，`framework` 启用固定版本。登记实际会话、模型、预算与开关，`score` 评分最终工作区。报告需求和任务的通过数、分母、通过率、变化百分点，按题号和需求 ID 定位改善、退步与持平。
 - [四组多轮盲测](../software-development-framework/references/eval.md#四组多轮盲测)用于大型项目。`prepare --benchmark` 固定原生、pstack 适配版、当前版和上一正式版，至少两轮。起点回归须通过，隐藏和回归断言分开。每次交付含返工与失败立即 `submit` 冻结并记录完成声明。全部冻结后匿名统一 `score`，评分者不看组别或成本。封存后仅可原样复评。

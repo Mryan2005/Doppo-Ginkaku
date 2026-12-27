@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from design_intake import current_checkpoint
+from delivery_scope import selected_items
 from design_receipts import verify_design_evidence
 from review_io import read_json, read_source, unique_keys
 from syntax_options import add_syntax_options, syntax_checks
@@ -40,7 +41,11 @@ def main():
         logic = read_json(args.logic_receipt)
         syntax = read_json(args.syntax_receipt)
         artifact_receipts = read_json(args.artifact_receipts) if args.artifact_receipts else None
-        current_checkpoint(args.project, args.task, packet, complete=args.scope == "complete")
+        current = current_checkpoint(args.project, args.task, packet, complete=args.scope == "complete")
+        if "delivery_scope" in packet:
+            if args.scope != "section":
+                raise ValueError("a scoped design must be checked as --scope section")
+            selected_items(packet, current)
         source = read_source(args.file)
         verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, artifact=args.artifact,
                                artifact_receipts=artifact_receipts)

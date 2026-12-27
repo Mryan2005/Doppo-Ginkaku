@@ -1,6 +1,6 @@
 """Paired evaluation metrics and exclusive session accounting for the /eval benchmark."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 from review_io import nonempty
 
@@ -105,3 +105,36 @@ def arm_metrics(rows):
 def summarize(plan, jobs, results):
     return {arm: arm_metrics([(case, results[job]) for job, case, group in jobs if group == arm])
             for arm in plan["arms"]}
+
+
+def _turn_metrics(records):
+    turns, requirements = [], []
+    kinds = defaultdict(list)
+    for record in records:
+        for row in record["turns"]:
+            turns.append(row)
+            kinds[row["kind"]].append(row["passed"])
+            requirements.extend(row["requirements"].values())
+    return dict(tasks=rate([record["passed"] for record in records]),
+                turns=rate([row["passed"] for row in turns]), requirements=rate(requirements),
+                by_kind={kind: rate(values) for kind, values in kinds.items()},
+                permission_violations=rate([not row["authorized"] for row in turns]),
+                total_tokens=_complete_total([row["tokens"] for row in turns]))
+
+
+def summarize_turns(results):
+    groups = defaultdict(list)
+    tasks, turns, requirements = [], [], []
+    for job, row in results.items():
+        groups[row["arm"]].append(row)
+        if row["arm"] != "framework":
+            continue
+        before = results[job.rsplit("/", 1)[0] + "/baseline"]
+        tasks.append((before["passed"], row["passed"]))
+        for left, right in zip(before["turns"], row["turns"], strict=True):
+            turns.append((left["passed"], right["passed"]))
+            requirements.extend((ok, right["requirements"][key]) for key, ok in left["requirements"].items())
+    metrics = {arm: _turn_metrics(records) for arm, records in groups.items()}
+    counts = metrics["baseline"]["total_tokens"], metrics["framework"]["total_tokens"]
+    return metrics, dict(tasks=paired(tasks), turns=paired(turns), requirements=paired(requirements),
+                         token_delta=None if None in counts else counts[1] - counts[0])

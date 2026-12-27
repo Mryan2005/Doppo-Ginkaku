@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /approve 记录用户明确批准的需求或设�
 
 # 批准需求与设计
 
+明确只同意部分内容时按[分节批准与交接](../software-development-framework/references/lifecycle.md#分节批准与交接)核实依赖、保护项、修订及允许动作。单节保存、设计认可、允许开发、允许验证和外部交付分别记录。
+
 `/approve` 处理需求与设计的批准记录。用户只问能否批准、要求预览、未明确同意或指定 `no-save`，只展示候选范围和差异。
 
 1. 根据[需求清单](../software-development-framework/references/intake.md)核对项目、任务、当前修订、需求 ID 和设计小节。比较用户看到的修订与当前版本。对象或版本不清时只询问会改变批准范围的疑点。

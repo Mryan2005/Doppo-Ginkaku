@@ -5,7 +5,7 @@ import json
 from xml.etree.ElementTree import ParseError
 
 from dev_snapshot import check_snapshot, project_relative_file
-from review_io import digest, nonempty, unique_keys
+from review_io import digest, distinct_sessions, nonempty, unique_keys
 from verify_dev_coverage import run_tests, validate_mapping
 
 
@@ -29,7 +29,7 @@ def check_suite(args):
 
 
 def _hidden_selectors(plan, packet, participants):
-    if not nonempty(plan.get("author")) or plan["author"] in participants:
+    if not distinct_sessions(plan.get("author"), *participants):
         raise ValueError("hidden tests need a separate author session")
     if set(plan["files"].values()) & set(packet["acceptance"]["snapshot"].values()):
         raise ValueError("hidden tests cannot copy public snapshot files")

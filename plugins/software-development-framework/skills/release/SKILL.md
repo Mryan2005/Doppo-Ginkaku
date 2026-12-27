@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /release 准备或执行项目发布。区分发�
 
 # 发布项目版本
 
+对照[交付范围](../software-development-framework/references/lifecycle.md)列明本次产物覆盖哪些需求、哪些未包含或未验证。只有目标版本的实际发布记录能证明发布完成。
+
 先确认 `/release` 指定的仓库、提交、版本、目标环境和允许执行的动作。按[发布流程](../software-development-framework/references/project.md#发布)读取已有发布约定，保留用户的工作树改动。
 
 1. 对照版本目标、交付范围、未合并变更和同一提交的验收记录。检查目标是否已发布、是否存在同名不同内容的标签或产物。需要合并时单独遵循[合并审查](../merge/SKILL.md)，不绕过项目规则。

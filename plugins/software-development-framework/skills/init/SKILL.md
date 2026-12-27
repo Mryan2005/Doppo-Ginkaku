@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /init 初始化目标项目，默认从当前源�
 
 # 初始化开发流程
 
+先按[阶段边界](../software-development-framework/references/lifecycle.md)区分已运行的行为、推断目的、已知缺陷和用户希望的结果。已有任务先核对修订，保留自定义编号。接手项目不自动批准现有行为或安装外部服务。
+
 需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 
 用 `/init` 检查指定项目如何开发和验收。先确认项目根目录、当前分支、未提交变更和生效的项目指令。只问怎么接入时给最短建议。只要求审批、检查、反推设计等单项时，限于指定范围。

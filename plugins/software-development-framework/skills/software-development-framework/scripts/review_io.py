@@ -3,6 +3,7 @@
 from functools import wraps
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -29,6 +30,17 @@ def json_command(*errors):
     return decorate
 
 
+def local_path(path):
+    """Reject links, including directory links, before reading any project or task data."""
+    path = path.absolute()
+    for part in (*reversed(path.parents), path):
+        if part.is_symlink():
+            raise ValueError(f"local paths must not follow links: {part}")
+    if path.is_file() and path.stat().st_nlink != 1:
+        raise ValueError(f"local paths must not use linked files: {path}")
+    return Path(os.path.abspath(path))
+
+
 def read_json(path: Path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
 
@@ -41,8 +53,17 @@ def digest(content):
     return hashlib.sha256(content).hexdigest()
 
 
+def fingerprint(value):
+    """Hash a JSON value independent of input key order."""
+    return digest(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
+
+
 def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def distinct_sessions(*names):
+    return all(nonempty(name) and name == name.strip() for name in names) and len(set(names)) == len(names)
 
 
 def has_text_fields(record, *fields):

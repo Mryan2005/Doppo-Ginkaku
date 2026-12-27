@@ -7,12 +7,20 @@ from pathlib import Path
 
 from design_file import save_reviewed_design
 from design_intake import current_checkpoint
+from delivery_scope import authorize_seal
 from design_receipts import verify_design_evidence
 from dev_handoff import MODES, handoff_task, load_handoff
 from dev_snapshot import approved_test_snapshot
 from project_context import check_project_context, source_context
-from review_io import digest, json_command, read_json, reject_experience, run_cli, unique_keys
+from review_io import digest, distinct_sessions, json_command, read_json, reject_experience, run_cli, unique_keys
 from syntax_options import DETAIL_CHECKS
+
+
+def _check_authorization(args, syntax, logic):
+    if not args.designer.strip() or not args.authorization_reference.strip():
+        raise ValueError("record the designer and the project's development authorization reference")
+    if not distinct_sessions(args.designer, syntax["review_thread"], logic["review_thread"]):
+        raise ValueError("design and its reviews need separate agent sessions")
 
 
 def seal(args):
@@ -23,11 +31,11 @@ def seal(args):
     source = args.design.read_bytes()
     design_sha = verify_design_evidence(raw, packet, logic, syntax, source, DETAIL_CHECKS,
                                         artifact_receipts=artifacts, author=args.designer)
-    if not args.designer.strip() or not args.authorization_reference.strip():
-        raise ValueError("record the designer and the project's development authorization reference")
-    if len({args.designer, syntax["review_thread"], logic["review_thread"]}) != 3:
-        raise ValueError("design and its reviews need separate agent sessions")
-    checkpoint = current_checkpoint(args.project, args.task or None, packet)
+    _check_authorization(args, syntax, logic)
+    partial = "delivery_scope" in packet
+    if not partial and args.scope_approval:
+        raise ValueError("scope approval requires a reviewed delivery_scope")
+    checkpoint = current_checkpoint(args.project, args.task or None, packet, complete=not partial)
     handoff = {
         "task": args.task,
         "designer": args.designer,
@@ -37,6 +45,10 @@ def seal(args):
         "packet_sha256": digest(raw),
         "reviewed_packet": raw.decode("utf-8"),
     }
+    if args.quick_dev:
+        handoff["workflow"] = "quick-dev"
+    if partial:
+        handoff.update(authorize_seal(args, checkpoint, raw, packet))
     if checkpoint is not None:
         handoff["intake_revision"] = checkpoint["revision"]
     if args.mode:
@@ -46,16 +58,21 @@ def seal(args):
     reject_experience(packet)
     reject_experience(handoff)
     if args.save_design is not None:
-        # Keep the reviewed packet byte-exact. Without a design-time map, bind
-        # the source inventory at publication for the pre-edit check only.
-        if "project_context" not in packet:
-            handoff["pre_edit_context"] = source_context(args.project)
-        handoff.update(save_reviewed_design(args.project, checkpoint, packet, source, args.save_design))
+        _publish_design(args, handoff, checkpoint, packet, source)
     return handoff
+
+
+def _publish_design(args, handoff, checkpoint, packet, source):
+    # Bind old drafts without a design-time project map at publication, before editing.
+    if "project_context" not in packet:
+        handoff["pre_edit_context"] = source_context(args.project)
+    handoff.update(save_reviewed_design(args.project, checkpoint, packet, source, args.save_design))
 
 
 def verify(args):
     handoff, _, packet = load_handoff(args.handoff, args.expected, args.developer, project=args.project)
+    if args.quick_dev and "design_file" not in handoff:
+        raise ValueError("quick-dev needs a saved, verified design before implementation")
     approved_test_snapshot(packet)
     task = handoff_task(handoff, args.task)
     # load_handoff already checked a sealed task, but the caller may add one to an unbound packet.
@@ -65,6 +82,8 @@ def verify(args):
         current_checkpoint(args.project, task, packet)
     result = {"designer": handoff["designer"], "developer": args.developer, "mode": handoff.get("mode"),
               "design_sha256": handoff["design_sha256"], "verdict": "ready"}
+    if "delivery_scope" in handoff:
+        result["delivery_scope"] = handoff["delivery_scope"]
     if "design_file" in handoff:
         if "project_context" not in packet:
             check_project_context(args.project, {"project_context": handoff["pre_edit_context"]})
@@ -88,13 +107,21 @@ def main():
                         help="bind the selected development mode to this revision")
     create.add_argument("--save-design", nargs="?", const=True, metavar="FILE.md",
                         help="save the reviewed bytes under the project (default docs/design/<task>-r<revision>.md)")
+    create.add_argument("--scope-approval", type=Path, help="exact scoped approval from design_intake.py approve")
     create.add_argument("--authorization-reference", required=True, help="reference to approval or authorized combined request")
     create.add_argument("--artifact-receipts", type=Path, help="JSON map from external skeleton IDs to their syntax receipts")
     check = actions.add_parser("verify")
     check.add_argument("handoff", type=Path)
     check.add_argument("--expected", required=True, help="SHA-256 of the sealed handoff supplied by the coordinator")
     check.add_argument("--developer", required=True, help="actual development agent session or thread ID")
+    for action in (create, check):
+        action.add_argument("--quick-dev", action="store_true", help="require a saved design for /quick-dev")
+        action.add_argument("--no-save", action="store_true", help="read-only request, forbids development handoff")
     args = cli.parse_args()
+    if args.no_save:
+        cli.error("--no-save is read-only; do not seal or start development")
+    if args.action == "seal" and args.quick_dev and args.save_design is None:
+        cli.error("/quick-dev requires --save-design and permission to save")
     if args.action == "seal" and args.save_design is not None and not (args.project and args.task and args.mode):
         cli.error("--save-design requires --project, --task and --mode")
     if args.task and args.project is None:

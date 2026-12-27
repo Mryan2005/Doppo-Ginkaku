@@ -73,6 +73,24 @@ class IndependentVerification(unittest.TestCase):
         self.assertEqual(report["requirements"]["R002"]["assertions"]["boundary"]["result"], "passed")
         self.assertEqual(sorted(p.name for p in app.project.iterdir()), ["check.py", "orders.py"])
 
+    def test_a_different_entry_cannot_pass_as_the_same_requirement(self):
+        app = self.app
+        focus = dict(target="orders", entry="new", artifact="service", keep=["no writes"])
+        app.items[0]["focus"] = focus
+        task = app.call("design_intake.py", "new")["task"]
+        app.call("design_intake.py", "update", task, "0",
+                 changes=[{k: v for k, v in item.items() if k != "id"} for item in app.items])
+        app.flags = ["--task", task]
+        app.collect("--task", task)
+        self.assertEqual(app.audit(0)["requirements"]["R001"]["focus"], focus)
+        report = self.verify()
+        self.assertEqual(report["requirements"]["R001"]["focus"], focus)
+        self.assertNotIn("focus", report["requirements"]["R002"])
+        app.data["requirements"][0]["focus"] = dict(focus, entry="reopen")
+        self.assertIn("complete request", app.audit(2)["diagnostics"][0])
+        del app.data["requirements"][0]["focus"]
+        self.assertIn("complete request", app.audit(2)["diagnostics"][0])
+
     def test_missing_or_reused_roles_and_nonexistent_source_lines_block_before_running(self):
         self.app.collect()
         for session in ("developer", "developer ", ""):

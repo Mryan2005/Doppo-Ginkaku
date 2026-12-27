@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku · /experience 管理项目知识库、按索引查�
 
 # 管理项目经验
 
-按[复盘边界](../software-development-framework/references/lifecycle.md)先分辨单次改动与项目惯例。可复用结论写明适用范围、证据位置和失效条件，避免把一次纠正自动推广到其他任务。
+按[复盘边界](../software-development-framework/references/lifecycle.md)区分目标演进与执行偏差。用户改变目标不计作错误。只有原先已有明确约束且证实遗漏时，才按遗漏复盘。可复用结论写明适用范围、证据位置和失效条件，避免把一次纠正自动推广到其他任务。
 
 `/experience` 服务当前项目的协调者或设计者。独立开发、评审、隐藏测试、验收及评测会话禁止读写经验。要求练习推断时用[训练](../train/SKILL.md)，修改当前需求直接更新该任务。
 

@@ -49,6 +49,12 @@ Try “Keep the source file intact if import fails. Leave the export format open
 - `/approve` and `/dev` follow the [approved scope](plugins/software-development-framework/skills/software-development-framework/references/lifecycle.md). The import check must include the original-file constraint. A passing import leaves export undecided.
 - `/status` and `/resume` can [read progress](plugins/software-development-framework/skills/software-development-framework/references/progress.md) without running commands again. `/verify` checks current files and [regression gaps](plugins/software-development-framework/skills/software-development-framework/references/verify.md). `/eval` can [reveal turns in order](plugins/software-development-framework/skills/software-development-framework/references/eval.md) to test pauses and corrections.
 
+### Correct just one operation
+
+“Let me pick a target for a new task” and “Open an existing record directly” can both hold. If you then ask to move only the second control, the framework checks the [target, entry point and version](plugins/software-development-framework/skills/software-development-framework/references/intake.md#更正对象与答复). Late replies are checked against intervening decisions. Independent suggestions stay visible without blocking delivery. Open user decisions still count.
+
+One command can [check multiple requirements](plugins/software-development-framework/skills/software-development-framework/references/progress.md#可选开发自测). Progress keeps separate results by behavior and environment. Try the [three multi-turn calibration tasks](benchmarks/turns) to exercise corrections, read-only design and resumption. The evaluator can also pair two plugin versions on the same turns.
+
 ## Installation
 
 ### Codex CLI

@@ -14,9 +14,10 @@ from dev_handoff import (REVIEW_MODES, add_handoff_options, check_handoff_option
 from project_context import check_project_context
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
 from dev_hidden import check_suite, run_hidden
-from requirement_graph import items_by_id, require_ready
+from requirement_graph import advisory_ids, decision_fields, items_by_id, require_ready
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
 from review_session import AGENTS, run_reviewer
+from verify_dev_coverage import receipt_items
 
 
 ROLES = {
@@ -62,7 +63,7 @@ def _review_inputs(packet):
     return requirements, acceptance, observations
 
 
-def validate_changes(packet):
+def validate_changes(packet, *, advisory=frozenset()):
     requirements, acceptance, observations = _review_inputs(packet)
     problems = []
     if acceptance.get("status") != "passed" or acceptance.get("test_exit_code", 0) != 0:
@@ -80,11 +81,40 @@ def validate_changes(packet):
             raise ValueError(f"duplicate requirement {identifier}")
         required.add(identifier)
         problems.extend(observation_errors(identifier, observations.get(identifier), design_sha))
-    extra = {identifier for identifier, row in observations.items()
-             if isinstance(row, dict) and row.get("status") not in {"excluded", "deferred"}} - required
-    if extra:
-        problems.append("review packet omits acceptance requirement IDs: " + ", ".join(sorted(extra)))
+    problems.extend(_check_extra_rows(acceptance, observations, required, advisory))
     return problems
+
+
+def _check_extra_rows(acceptance, observations, required, advisory):
+    """Independent ideas may appear in receipts but cannot substitute for observed work."""
+    notes = advisory.intersection(observations)
+    if "advisory" in acceptance and acceptance["advisory"] != sorted(notes):
+        yield "acceptance proposals differ from the original checklist"
+    for identifier in notes:
+        row = observations[identifier]
+        if (not isinstance(row, dict) or row.get("status") != "pending" or row.get("tests", {}) != {}
+                or row.get("cases", {}) != {} or row.keys() - {"status", "tests", "cases"}):
+            yield f"{identifier}: an unadopted proposal cannot supply acceptance evidence"
+    extra = {identifier for identifier, row in observations.items()
+             if isinstance(row, dict) and row.get("status") not in {"excluded", "deferred"}} - required - notes
+    if extra:
+        yield "review packet omits acceptance requirement IDs: " + ", ".join(sorted(extra))
+
+
+def _review_advisory(args, acceptance):
+    observations = acceptance.get("requirements", {})
+    if not isinstance(observations, dict) or not (args.handoff or args.design or "task" in acceptance):
+        return set()
+    pending = any(isinstance(row, dict) and row.get("status") == "pending" for row in observations.values())
+    if not acceptance.get("advisory") and not pending:
+        return set()
+    if args.handoff and "task" not in acceptance:
+        _, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
+        items = approved["requirements"]
+    else:
+        items = receipt_items(acceptance, args.project, args.design)
+    require_ready(items, set(observations))
+    return advisory_ids(items)
 
 
 def check_requirement_text(supplied, authoritative, label):
@@ -92,7 +122,7 @@ def check_requirement_text(supplied, authoritative, label):
     for requirement in supplied:
         identifier = requirement["id"]
         approved = approved_by_id.get(identifier)
-        if not approved or any(requirement[key] != approved[key] for key in ("source", "text")):
+        if not approved or decision_fields(requirement) != decision_fields(approved):
             raise ValueError(f"{identifier}: review requirement differs from the {label}")
 
 
@@ -174,6 +204,10 @@ def check_current_evidence(args, packet):
             raise ValueError("requirements changed after the acceptance run")
         check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
         require_ready(checkpoint["items"], {r["id"] for r in packet["requirements"]})
+    elif args.design and not handoff:
+        approved = receipt_items(acceptance, project, args.design, allow_coverage_only=True)
+        if approved is not None:
+            check_requirement_text(packet["requirements"], approved, "original design")
     return handoff
 
 
@@ -270,6 +304,7 @@ def review_changes(args, packet, receipt):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, help="workspace for checking current acceptance file hashes and requirements")
+    cli.add_argument("--design", type=Path, help="original standalone design when reviewing an acceptance with proposals")
     cli.add_argument("--base", help="review the actual Git diff of acceptance snapshot files against this task starting commit")
     add_handoff_options(cli)
     cli.add_argument("--mode", type=str.lower, choices=REVIEW_MODES,
@@ -295,7 +330,8 @@ def main():
             raise ValueError("review packet mode does not match --mode")
         if args.base and isinstance(packet, dict):
             packet = {**packet, "diff": ""}
-        problems = validate_changes(packet)
+        advisory = _review_advisory(args, packet.get("acceptance", {}))
+        problems = validate_changes(packet, advisory=advisory)
         receipt["diff_sha256"] = digest(packet["diff"].encode())
         if problems:
             receipt["verdict"] = "fail"

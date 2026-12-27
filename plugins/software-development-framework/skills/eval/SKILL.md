@@ -15,7 +15,7 @@ description: "Doppo-Ginkaku 的 /eval 对照评估。用户希望比较启用框
 
 保留 `prepare` 返回的 `expected`，按 `jobs` 轮换顺序，每个任务使用全新会话。核实实际加载版本和隔离证据，无法证实时只报告准备结果。
 
-- [多轮协作](../software-development-framework/references/eval.md#多轮协作)用 [eval_turns.py](../software-development-framework/scripts/eval_turns.py)。同一任务内连续对话。协调者每次只发当轮 `prompt`，冻结交付和宿主动作后再发下一轮。逐轮独立评分，暂停时写入再还原仍计越权。缺少交付、隔离、动作或断言证据则整次 `incomplete`。
+- [多轮协作](../software-development-framework/references/eval.md#多轮协作)用 [eval_turns.py](../software-development-framework/scripts/eval_turns.py)。默认比较原生与当前版。对比上版与当前版时，每个子命令都传同一 `--previous-plugin` 目录。一个任务内连续对话，每次只发当轮 `prompt`，冻结交付和宿主动作后再发下一轮。逐轮核对激活证据和外置断言，暂停时写入再还原仍计越权。缺少交付、隔离、动作或断言证据则整次 `incomplete`。单列正常目标变化和有断言依据的可避免返工，耗时与用量只报实测值。
 
 以下两种单轮题用 [eval_framework.py](../software-development-framework/scripts/eval_framework.py)。重复试验用 `--trials`。
 

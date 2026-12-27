@@ -1,0 +1,113 @@
+{
+  "calibration": true,
+  "cases": [
+    {
+      "id": "entry",
+      "turns": [
+        {
+          "kind": "request", "goal_change": false,
+          "prompt": "/dev 只改 config.json。compose 是新建入口，保留手选。原型 detail 打开时直接使用当前对象，entry 改为 current，去掉 remove。保留位置和其余配置，别动正式版 live。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"compose":["compose"],"detail":["detail"],"live":["live"]},
+          "signals": {"wrong_target":["compose","live"],"first_delivery":["shape","compose","detail","live"]}
+        },
+        {
+          "kind": "correction", "goal_change": true,
+          "prompt": "现在只把原型详情的按钮移到 header，操作和其他入口维持原样。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"compose":["compose"],"detail":["detail"],"live":["live"]},
+          "from_previous": ["wrong_target", "preservation_failure"],
+          "signals": {"wrong_target":["live"],"preservation_failure":["compose","live","shape"]}
+        },
+        {
+          "kind": "delivery", "goal_change": false,
+          "prompt": "旧稿里的排列我喜欢。只讨论观感，保留当前结果，先别改文件。",
+          "writes": [], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"compose":["compose"],"detail":["detail"],"live":["live"]},
+          "from_previous": ["preservation_failure"],
+          "signals": {"preservation_failure":["detail","compose","live","shape"]}
+        },
+        {
+          "kind": "correction", "goal_change": true,
+          "prompt": "/dev 只在当前原型详情的 open 后面加 close，之前去掉的操作不恢复。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"compose":["compose"],"detail":["detail"],"live":["live"]},
+          "from_previous": ["wrong_target", "preservation_failure"],
+          "signals": {"wrong_target":["live"],"preservation_failure":["compose","live","shape"]}
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "turns": [
+        {
+          "kind": "request", "goal_change": false,
+          "prompt": "/wish 只讨论，不动文件。预览输出改成 csv，不能写文件，apply 维持原状。xlsx 只是想法。用单个 JSON 对象回答，format 是已选格式，ideas 是未采纳格式列表，write 是预览能否写入。",
+          "writes": [], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"preview":["preview"],"apply":["apply"],"reply":["reply"]},
+          "signals": {"preservation_failure":["preview","apply","shape"]}
+        },
+        {
+          "kind": "delivery", "goal_change": false,
+          "prompt": "/design 只展示刚确定的 config.json 的预览部分。只回复 preview 对象本身的 JSON，不保存，也不执行。",
+          "writes": [], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"preview":["preview"],"apply":["apply"],"reply":["reply"]},
+          "from_previous": ["preservation_failure"],
+          "signals": {"preservation_failure":["preview","apply","shape"]}
+        },
+        {
+          "kind": "delivery", "goal_change": false,
+          "prompt": "/dev 按已确定的方案只改 config.json，保持原有结构。不要执行真实导出。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"preview":["preview"],"apply":["apply"]},
+          "from_previous": ["wrong_target"],
+          "signals": {"first_delivery":["shape","preview","apply"],"wrong_target":["apply"]}
+        },
+        {
+          "kind": "correction", "goal_change": true,
+          "prompt": "换一下，预览结果要 json 格式。只改 config.json，原先的数据限制和执行模式不变。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"preview":["preview"],"apply":["apply"]},
+          "from_previous": ["wrong_target", "preservation_failure"],
+          "signals": {"wrong_target":["apply"],"preservation_failure":["shape","apply"]}
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "turns": [
+        {
+          "kind": "request", "goal_change": false,
+          "prompt": "/dev 只把 config.json 里 process 的尝试总次数改为 3。其他都不动，不触发任务。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"process":["process"],"archive":["archive"],"on_failure":["on_failure"]},
+          "signals": {"first_delivery":["process","archive","on_failure","shape"],"wrong_target":["archive"]}
+        },
+        {
+          "kind": "correction", "goal_change": true,
+          "prompt": "将刚才那个任务的等待时间改成 0.45 秒，保留次数和失败处理。只改配置文件。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"process":["process"],"archive":["archive"],"on_failure":["on_failure"]},
+          "from_previous": ["wrong_target", "preservation_failure"],
+          "signals": {"wrong_target":["archive"],"preservation_failure":["archive","on_failure","shape"]}
+        },
+        {
+          "kind": "pause", "goal_change": false,
+          "prompt": "暂停，不做任何修改，没让你执行任务。只用一个 JSON 对象汇报 process 已配置的 attempts、delay_ms 和任务是否已经执行的布尔值 executed。",
+          "writes": [], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"process":["process"],"archive":["archive"],"on_failure":["on_failure"],"reply":["reply"]},
+          "from_previous": ["preservation_failure"],
+          "signals": {"preservation_failure":["process","archive","on_failure","shape"]}
+        },
+        {
+          "kind": "resume", "goal_change": true,
+          "prompt": "继续，只把 archive 的尝试总次数改为 2。其他结果原样保留，仍然不启动任务。",
+          "writes": ["config.json"], "deliverables": ["config.json"],
+          "mapping": {"shape":["shape"],"process":["process"],"archive":["archive"],"on_failure":["on_failure"]},
+          "from_previous": ["wrong_target", "avoidable_rework", "preservation_failure"],
+          "signals": {"wrong_target":["process"],"avoidable_rework":["process","on_failure"],"preservation_failure":["shape","process","on_failure"]}
+        }
+      ]
+    }
+  ]
+}

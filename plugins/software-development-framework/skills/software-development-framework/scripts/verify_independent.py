@@ -9,6 +9,7 @@ from design_intake import items_by_id, read_checkpoint, task_directory
 from dev_handoff import design_sessions
 from dev_snapshot import project_relative_file, tracked_change
 from project_context import check_project_context, workspace_module
+from requirement_graph import decision_fields, requirement_counts
 from review_dev_change import check_current_evidence
 from review_io import digest, distinct_sessions, has_text_fields, local_path, nonempty, read_json
 from verify_dev_coverage import run_tests
@@ -210,7 +211,7 @@ def record_assertions(report, results):
         if "assertions" not in row:
             continue
         _record_requirement(report, results, key, row)
-    report["counts"] = Counter(row["status"] for row in rows.values())
+    report["counts"] = requirement_counts(rows, set(report.get("advisory", ())))
     if any(run["status"] == "failed" for run in report["test_files"].values()):
         report["verdict"] = "fail"
     elif not report["diagnostics"] and report["counts"]["passed"] == report["confirmed"]:
@@ -291,13 +292,13 @@ def _independent_requirements(args, report, acceptance, items):
     task = acceptance.get("task")
     revision = acceptance["intake_revision"] if task else report["evidence_sha256"].get("requirements", args.handoff_sha256)
     rows = report["requirements"] = {
-        item["id"]: dict(source=item["source"], text=item["text"], revision=revision,
+        item["id"]: dict(**decision_fields(item), revision=revision,
                          status="unverified" if item["status"] == "confirmed" else item["status"])
         for item in items
     }
     report.update(verifier=args.independent, developer=args.developer, test_files={}, task=task,
                   snapshot=acceptance["snapshot"],
-                  counts=Counter(row["status"] for row in rows.values()))
+                  counts=requirement_counts(rows, set(report.get("advisory", ()))))
     return rows
 
 

@@ -2,7 +2,7 @@
 
 ## 按影响筛选自测
 
-明确为可选且等价的开发自测，可按[同一会话复用](progress.md)核对命令、文件、任务和环境。独立验收、竞态复现、性能采样、用户和项目必检一律实际运行。
+同一命令能覆盖多个需求时，用 [开发自测](progress.md#可选开发自测) 的 `--mapping` 逐项绑定实际 JUnit 选择器，一次运行分别取证。跨批次或环境的预期检查可用 `--plan` 登记，恢复时核对 `evidence[ID].checks` 中的失败和缺测。仅明确可选且等价的自测可在同一会话加 `--reuse`。独立验收、竞态复现、性能采样、用户和项目必检一律实际运行。
 
 按可验证的行为分批，避免每次编辑都启动套件。先保留能复现原问题的检查、已修改测试、已批准的用例、项目和用户必测项，以及本次变更涉及的独特边界、失败和副作用。对额外自测按以下原则取舍。
 
@@ -59,7 +59,7 @@ python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" 
   --control R001 'tests.Orders#test_success'
 ```
 
-成对传入原报告时，工具核对摘要、重算用例与断言结果，成功返回 `reports_checked: true`。省略两项只做回执一致性检查。快照中项目地图能识别的测试路径也受保护。自定义夹具与测试仍须全部列为 `--test-file`，涉及测试变更时先固定一版，再对两份实现重跑。
+成对传入原报告时，工具核对摘要、重算用例与断言结果，成功返回 `reports_checked: true`。省略两项只做回执一致性检查。若回执包含独立备选，追加 `--project "$PWD"` 核实原任务与修订。无任务时用 `--design "$PACKET"` 核实原候审包。快照中项目地图能识别的测试路径也受保护。自定义夹具与测试仍须全部列为 `--test-file`，涉及测试变更时先固定一版，再对两份实现重跑。
 
 跳过、选择器歧义或运行错误不能证明已复现。带异常类型的 `failure` 仅认可可识别的断言类型。无类型且带说明时须能识别断言信息。旧格式的空 `<failure/>` 沿用 JUnit 的失败标记。还须检查失败内容是否真是用户反馈的现象，同一测试名可能包含多条断言。
 
@@ -71,10 +71,12 @@ python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" 
 python3 "$SCRIPTS/review_dev_change.py" --mode standard --developer "$DEV_SESSION" --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
 ```
 
+公开测试使用了带备选的独立候审包，且没有任务或交接时，评审也附同一份 `--design "$PACKET"`。不要手填可免检的 ID。完整任务中的独立备选保留原状态和来源，不分配实现和断言。
+
 | 字段 | 本轮证据 |
 | --- | --- |
 | `mode` | 完成核验时必填。与命令、验收回执和封存模式一致，评审使用 `standard` 或 `rigorous`。 |
-| `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。分节交接须原样保留获批条目的 `status`、类型和关联字段。 |
+| `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。已有 `focus` 时原样带入，防止同名入口错配。分节交接须原样保留获批条目的 `status`、类型和关联字段。 |
 | `diff` | `--base` 自动读取快照内的实际差异，包括未跟踪文件。直接提供真实差异时省略 `--base`。验证已有行为可传空字符串并附源码依据。 |
 | `evidence` | 含 `source` 与 `text` 的摘录数组。列明命令或操作、可定位的结果及改动的断言。涉及复用时附设计依据、共享实现与调用点的必要摘录，尤其是差异中看不到的代码。 |
 | `acceptance` | 当前验收报告。手工或其他格式按相同的 `status`、`requirements` 结构记录，每条通过项用 `evidence` 写实际操作与观察。交接任务的手工结果还须用 `cases` 逐项记录获批用例。分节时 `scope` 和 `delivery_scope` 同为交接中的完整有序范围，`remaining` 写其余 ID 和当前状态。 |

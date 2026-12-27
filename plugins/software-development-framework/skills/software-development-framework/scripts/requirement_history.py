@@ -2,7 +2,7 @@
 from uuid import UUID
 
 from project_state import project_directory
-from requirement_graph import (blockers, changed_ids, identifiers, impacted,
+from requirement_graph import (blockers, changed_ids, closure, dependencies, identifiers, impacted,
                                items_by_id, validate_graph)
 from review_io import local_path, read_json
 
@@ -95,10 +95,7 @@ def _coverage(packet, before):
     return links
 
 
-def describe_impact(before, after, revisions, packet, files):
-    """Advisory only. A return to identical text does not invalidate the intervening history."""
-    links = _coverage(packet, before)
-    changed = changed_ids(before, after)
+def _history_impact(before, revisions):
     affected = set()
     context = False
     last = before
@@ -106,6 +103,35 @@ def describe_impact(before, after, revisions, packet, files):
         context |= last.get("wish_context") != current.get("wish_context")
         affected.update(impacted(last, current))
         last = current
+    return affected, context
+
+
+def check_answer(before, revisions, current, changes, updated):
+    """A reply may cross unrelated revisions but must not silently replace a newer decision."""
+    original = items_by_id(before["items"])
+    if any(row.get("id") not in original for row in changes):
+        raise ValueError("an answer must name existing IDs from the question revision")
+    affected, context = _history_impact(before, revisions)
+    if context or before.get("wish_context") != updated.get("wish_context"):
+        raise ValueError("the project context changed since the question; recheck the answer")
+    answers = {row["id"] for row in changes}
+    # A reply can redirect a guard or remove it altogether. Include its original
+    # targets as well as new outcomes covered by a global guard since the question.
+    related = set()
+    for version in (before, current, updated):
+        edges = dependencies(items_by_id(version["items"]))
+        related.update(closure(answers, edges))
+        related.update(key for key, needs in edges.items() if needs & answers)
+    stale = affected & related
+    if stale:
+        raise ValueError("recheck the answer against intervening changes to " + ", ".join(sorted(stale)))
+
+
+def describe_impact(before, after, revisions, packet, files):
+    """Advisory only. A return to identical text does not invalidate the intervening history."""
+    links = _coverage(packet, before)
+    changed = changed_ids(before, after)
+    affected, context = _history_impact(before, revisions)
     index = validate_graph(after["items"])
     file_hits = {key for key, row in links.items() if files.intersection(row.get("files", []))}
     missing = files - {f for row in links.values() for f in row.get("files", [])}
@@ -114,7 +140,9 @@ def describe_impact(before, after, revisions, packet, files):
         affected.update(index)
     affected.update(impacted(before, after, affected | file_hits))
     blocked = blockers(index)
+    focus = {k: index[k]["focus"] for k in sorted(affected) if "focus" in index[k]}
     return dict(task=after["task"], from_revision=before["revision"], revision=after["revision"],
+                **({"focus": focus} if focus else {}),
                 changed=sorted(changed), affected=sorted(affected - changed),
                 unaffected=sorted(index.keys() - affected), blocked=blocked,
                 recheck_handoff=bool(files or after["revision"] != before["revision"]),

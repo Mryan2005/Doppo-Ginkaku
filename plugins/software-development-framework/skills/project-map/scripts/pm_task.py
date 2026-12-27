@@ -1,7 +1,9 @@
 """Short, source-linked leads from a user task, never implied approval or coverage."""
 from collections import Counter, defaultdict
 import json
+from pathlib import Path
 import re
+import sys
 
 from pm_impact import impact
 from pm_reading import catalog, location, preview
@@ -112,6 +114,18 @@ def read_requirements(path):
     rows = payload.get("items") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise ValueError("provide an intake checkpoint or requirement list")
+    if (all(isinstance(row, dict) and {"id", "source", "text", "status"} <= row.keys() for row in rows)
+            and any("kind" in row for row in rows)):
+        # Only a complete typed intake can distinguish ideas from unresolved user decisions.
+        shared = str(Path(__file__).resolve().parents[2] / "software-development-framework" / "scripts")
+        sys.path.insert(0, shared)
+        try:
+            from requirement_graph import advisory_ids, validate_graph
+        finally:
+            sys.path.remove(shared)
+        validate_graph(rows)
+        notes = advisory_ids(rows)
+        return [row for row in rows if row["id"] not in notes]
     return rows
 
 

@@ -5,7 +5,11 @@ from collections import Counter, defaultdict
 from review_io import nonempty
 
 
-def paired(pairs):
+TURN_SIGNALS = ("first_delivery", "wrong_target", "preservation_failure", "repeat_question", "repeat_test",
+                "false_completion", "avoidable_rework")
+
+
+def paired(pairs, control="baseline"):
     counts = Counter(pairs)
     total = sum(counts.values())
     gained, lost = counts[False, True], counts[True, False]
@@ -14,7 +18,7 @@ def paired(pairs):
     def score(hits):
         return dict(passed=hits, percent=round(hits * 100 / total, 2))
 
-    return dict(total=total, baseline=score(both + lost), framework=score(both + gained),
+    return dict(total=total, **{control: score(both + lost)}, framework=score(both + gained),
                 change_pp=round(100 * (gained - lost) / total, 2), gained=gained, lost=lost,
                 both_passed=both, both_failed=counts[False, False])
 
@@ -107,34 +111,69 @@ def summarize(plan, jobs, results):
             for arm in plan["arms"]}
 
 
+def turn_signals(turn, tests, authorized, previous=None):
+    """Only planned checks can identify a failure cause. Do not infer one from a correction."""
+    signals = {}
+    for key, selectors in turn.get("signals", {}).items():
+        if key in turn.get("from_previous", []):
+            # A broken starting point is still a failed task but not evidence of a new regression.
+            if not previous or not previous["authorized"] or not all(previous["tests"][name] for name in selectors):
+                signals[key] = None
+                continue
+        passed = all(tests[name] for name in selectors)
+        signals[key] = (passed and authorized) if key == "first_delivery" else not passed
+    return signals
+
+
+def _signal_metrics(turns):
+    """Only turns with observed outcomes belong in a signal's denominator."""
+    signals = defaultdict(list)
+    changes = []
+    for row in turns:
+        if row["goal_change"] is not None:
+            changes.append(row["goal_change"])
+        for name, value in row["signals"].items():
+            if value is not None:
+                signals[name].append(value)
+    return (rate(changes) if changes else None,
+            {key: rate(signals[key]) if key in signals else None for key in TURN_SIGNALS})
+
+
 def _turn_metrics(records):
-    turns, requirements = [], []
+    turns = [row for record in records for row in record["turns"]]
+    requirements = []
     kinds = defaultdict(list)
-    for record in records:
-        for row in record["turns"]:
-            turns.append(row)
-            kinds[row["kind"]].append(row["passed"])
-            requirements.extend(row["requirements"].values())
+    for row in turns:
+        kinds[row["kind"]].append(row["passed"])
+        requirements.extend(row["requirements"].values())
+    changes, signals = _signal_metrics(turns)
     return dict(tasks=rate([record["passed"] for record in records]),
                 turns=rate([row["passed"] for row in turns]), requirements=rate(requirements),
                 by_kind={kind: rate(values) for kind, values in kinds.items()},
                 permission_violations=rate([not row["authorized"] for row in turns]),
+                goal_change=changes, signals=signals,
+                total_elapsed_ms=_complete_total([row["elapsed_ms"] for row in turns]),
                 total_tokens=_complete_total([row["tokens"] for row in turns]))
 
 
-def summarize_turns(results):
+def summarize_turns(results, control="baseline"):
     groups = defaultdict(list)
     tasks, turns, requirements = [], [], []
     for job, row in results.items():
         groups[row["arm"]].append(row)
         if row["arm"] != "framework":
             continue
-        before = results[job.rsplit("/", 1)[0] + "/baseline"]
+        before = results[job.rsplit("/", 1)[0] + "/" + control]
         tasks.append((before["passed"], row["passed"]))
         for left, right in zip(before["turns"], row["turns"], strict=True):
             turns.append((left["passed"], right["passed"]))
             requirements.extend((ok, right["requirements"][key]) for key, ok in left["requirements"].items())
     metrics = {arm: _turn_metrics(records) for arm, records in groups.items()}
-    counts = metrics["baseline"]["total_tokens"], metrics["framework"]["total_tokens"]
-    return metrics, dict(tasks=paired(tasks), turns=paired(turns), requirements=paired(requirements),
-                         token_delta=None if None in counts else counts[1] - counts[0])
+
+    def delta(key):
+        left, right = metrics[control][key], metrics["framework"][key]
+        return None if None in (left, right) else right - left
+
+    return metrics, dict(control=control, tasks=paired(tasks, control), turns=paired(turns, control),
+                         requirements=paired(requirements, control), token_delta=delta("total_tokens"),
+                         elapsed_ms_delta=delta("total_elapsed_ms"))

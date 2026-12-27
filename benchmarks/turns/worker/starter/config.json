@@ -1,0 +1,11 @@
+{
+  "process": {
+    "attempts": 1,
+    "delay_ms": 100
+  },
+  "archive": {
+    "attempts": 1,
+    "delay_ms": 250
+  },
+  "on_failure": "keep"
+}

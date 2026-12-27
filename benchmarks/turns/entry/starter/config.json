@@ -1,0 +1,19 @@
+{
+  "compose": "select",
+  "detail": {
+    "entry": "select",
+    "position": "footer",
+    "controls": [
+      "open",
+      "remove"
+    ]
+  },
+  "live": {
+    "entry": "select",
+    "position": "footer",
+    "controls": [
+      "open",
+      "remove"
+    ]
+  }
+}

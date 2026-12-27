@@ -35,14 +35,8 @@ def schedule(cases, trials):
                 yield f"{case['id']}/{trial}/{arm}", case, arm
 
 
-def pinned(args):
-    if not args.pstack or not args.previous:
-        raise ValueError("pin both --pstack and --previous directories for the benchmark")
-    base = conditions(args)
-    for path in (args.pstack.resolve(), args.previous.resolve()):
-        if args.run.is_relative_to(path) or path.is_relative_to(args.run):
-            raise ValueError("keep the adapters outside the benchmark run")
-    previous = load(args.previous / "plugin.json")
+def previous_release(path, current_version):
+    previous = load(path / "plugin.json")
     if previous["name"] != load(PLUGIN / "plugin.json")["name"]:
         raise ValueError("expected a previous release of the same Framework plugin")
 
@@ -51,15 +45,26 @@ def pinned(args):
             raise ValueError("expected a numbered Framework release")
         return tuple(map(int, value.split(".")))
 
-    if version(previous["version"]) >= version(base["plugin_version"]):
+    if version(previous["version"]) >= version(current_version):
         raise ValueError("previous release must predate the current Framework")
+    return previous["version"]
+
+
+def pinned(args):
+    if not args.pstack or not args.previous:
+        raise ValueError("pin both --pstack and --previous directories for the benchmark")
+    base = conditions(args)
+    for path in (args.pstack.resolve(), args.previous.resolve()):
+        if args.run.is_relative_to(path) or path.is_relative_to(args.run):
+            raise ValueError("keep the adapters outside the benchmark run")
+    previous_version = previous_release(args.previous, base["plugin_version"])
     if not any(p.is_file() for p in args.pstack.rglob("*")):
         raise ValueError("pstack adapter is empty")
     arms = dict(native="native", pstack=tree_hash(args.pstack), framework=base["plugin_sha256"],
                 previous=tree_hash(args.previous))
     if len(set(arms.values())) != len(arms):
         raise ValueError("provide distinct adapter snapshots")
-    return dict(base, arms=arms, previous_version=previous["version"])
+    return dict(base, arms=arms, previous_version=previous_version)
 
 
 def validate_tags(case):

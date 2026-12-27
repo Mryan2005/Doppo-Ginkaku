@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Replay delivery evidence, or additionally run an independent, requirement-based verification."""
 import argparse
-from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -14,12 +13,12 @@ from dev_handoff import (MODES, add_handoff_options, check_handoff_options, hand
                          rigorous_participants)
 from dev_junit import read_results
 from dev_snapshot import tracked_change
-from requirement_graph import require_ready
+from requirement_graph import advisory_ids, decision_fields, require_ready, requirement_counts
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                review_participants, validate_changes)
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_json, run_cli, unique_keys
 from review_session import validated_verdict
-from verify_dev_coverage import prepare_acceptance, summarize_acceptance
+from verify_dev_coverage import check_delivery_design, prepare_acceptance, summarize_acceptance
 from verify_independent import evidence_hashes, run_independent
 
 
@@ -35,8 +34,19 @@ def _validate_checklist(items):
         raise ValueError("expected a nonempty original checklist with unique IDs and statuses")
 
 
+def _task_items(current, approved, report):
+    if not approved:
+        return current["items"]
+    if "delivery_scope" in approved:
+        items = selected_items(approved, current)
+        report.update(scope_summary(approved, current))
+        return items
+    validate_checkpoint(approved, current, complete=True)
+    return current["items"]
+
+
 def authoritative_items(args, acceptance, report):
-    task, approved = args.task, None
+    task, approved, current = args.task, None, None
     if args.handoff:
         handoff, _, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
         task = handoff_task(handoff, task)
@@ -48,13 +58,7 @@ def authoritative_items(args, acceptance, report):
                 or acceptance["intake_revision"] != current["revision"]):
             raise ValueError("rerun acceptance against the latest full intake")
         report.update(task=task, intake_revision=current["revision"])
-        if approved and "delivery_scope" in approved:
-            items = selected_items(approved, current)
-            report.update(scope_summary(approved, current))
-        else:
-            if approved:
-                validate_checkpoint(approved, current, complete=True)
-            items = current["items"]
+        items = _task_items(current, approved, report)
     elif approved:
         items = approved["requirements"]
     elif args.requirements:
@@ -65,6 +69,8 @@ def authoritative_items(args, acceptance, report):
         raise ValueError("use the original --task to verify the complete intake")
     _validate_checklist(items)
     require_ready(items, section="delivery_scope" in report)
+    if not args.handoff and (args.design or "design_sha256" in acceptance):
+        check_delivery_design(acceptance, args.design, items, current)
     return items
 
 
@@ -76,8 +82,11 @@ def replay_public(args, acceptance, confirmed):
     if digest(raw) != acceptance.get("junit_sha256") or not fingerprint(acceptance.get("command_sha256")):
         raise ValueError("JUnit report or command fingerprint differs from acceptance")
     replay = {"status": "incomplete", "test_exit_code": acceptance.get("test_exit_code")}
+    # record_observations already checked every selected inactive row against the
+    # original checklist. Reproduce those rows as well as all required work.
+    requested = confirmed | acceptance["requirements"].keys()
     options = argparse.Namespace(**vars(args), snapshot=list(acceptance["snapshot"]),
-                                 context=None, requirement=[] if acceptance.get("task") else sorted(confirmed))
+                                 context=None, requirement=[] if acceptance.get("task") else sorted(requested))
     plan = prepare_acceptance(options, replay)
     results, failed, _ = read_results(raw)
     summarize_acceptance(plan, results, failed, replay)
@@ -143,7 +152,7 @@ def observed_requirement(item, row, design_sha, problems):
         state = row.get("status", "unverified")
         if state != "failed" and list(observation_errors(key, row, design_sha)):
             state = "unverified"
-    result = {"status": state, "source": item["source"], "text": item["text"]}
+    result = dict(status=state, **decision_fields(item))
     if item["status"] == "confirmed":
         if "tests" in row:
             result["tests"] = row["tests"]
@@ -154,7 +163,7 @@ def observed_requirement(item, row, design_sha, problems):
     return result
 
 
-def record_observations(report, packet, items):
+def record_observations(report, packet, items, advisory):
     observed = packet["acceptance"]["requirements"]
     rows = report["requirements"]
     problems = report["diagnostics"]
@@ -162,11 +171,13 @@ def record_observations(report, packet, items):
         key = item["id"]
         rows[key] = observed_requirement(item, observed.get(key, {}), packet.get("design_sha256"), problems)
         state = rows[key]["status"]
-        if state in ("unverified", "pending", "failed"):
+        if state in ("unverified", "pending", "failed") and key not in advisory:
             problems.append(f"{key}: {state}")
     confirmed = {item["id"] for item in items if item["status"] == "confirmed"}
     report["confirmed"] = len(confirmed)
-    report["counts"] = Counter(row["status"] for row in rows.values())
+    if advisory:
+        report["advisory"] = sorted(advisory)
+    report["counts"] = requirement_counts(rows, advisory)
     if not confirmed or {item["id"] for item in packet["requirements"]} != confirmed:
         problems.append("review must cover every confirmed requirement")
     if set(observed) - rows.keys() or any(
@@ -196,9 +207,10 @@ def audit(args, report):
     observed = acceptance["requirements"]
     check_requirement_text(packet["requirements"], items, "complete request")
     problems = report["diagnostics"]
-    confirmed = record_observations(report, packet, items)
+    advisory = advisory_ids(items)
+    confirmed = record_observations(report, packet, items, advisory)
     _prepare_packet_diff(args, packet)
-    problems.extend(validate_changes(packet))
+    problems.extend(validate_changes(packet, advisory=advisory))
     if not acceptance.get("snapshot"):
         problems.append("capture current source, dependencies and test files with --snapshot")
     if problems:

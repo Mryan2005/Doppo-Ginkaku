@@ -1,5 +1,5 @@
 """Pure intake operations. Keep project lookups, revisions and writes at the CLI boundary."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from graphlib import CycleError, TopologicalSorter
 from itertools import count
 
@@ -7,9 +7,37 @@ from review_io import has_text_fields, nonempty
 
 
 STATUSES = {"confirmed", "pending", "excluded", "deferred"}
-KINDS = {"outcome", "guard", "suggestion", "inference"}
+PROPOSALS = ("suggestion", "inference")
+KINDS = {"outcome", "guard", *PROPOSALS}
 FIELDS = {"source", "text", "status"}
 LINKS = ("depends_on", "protects", "supersedes")
+FOCUS_IDENTITY = {"target", "entry", "artifact"}
+
+
+def advisory_ids(items):
+    """Classify from a validated full checklist before narrowing any test or delivery scope."""
+    notes = {row["id"] for row in items if row.get("kind") in PROPOSALS and row["status"] == "pending"
+             and not any(row.get(field) for field in LINKS)}
+    if notes:
+        # References from a retired item are history, including after undoing a replacement.
+        notes.difference_update(target for row in items if row["status"] != "excluded"
+                                for field in LINKS for target in row.get(field, ()))
+    return notes
+
+
+def requirement_counts(rows, advisory):
+    """Only the summary gets a separate bucket. Source and evidence rows retain their status."""
+    counts = Counter()
+    for key, row in rows.items():
+        state = row["status"]
+        counts["advisory" if state == "pending" and key in advisory else state] += 1
+    return counts
+
+
+def active_coverage(links, *, proposal=False):
+    """A proposal with files attached is tied to actual work, even without a test selector."""
+    return bool(links) and (not isinstance(links, dict) or (proposal and bool(links.get("files")))
+                            or any(links.get(k) for k in ("section", "tests", "verification")))
 
 
 def items_by_id(items):
@@ -32,15 +60,31 @@ def identifiers(value, label):
     return set(value)
 
 
+def decision_fields(item):
+    """Keep the user's wording and any explicit target together in reviews and result rows."""
+    return {key: item[key] for key in ("source", "text", "focus") if key in item}
+
+
+def validate_focus(focus):
+    """Context for ambiguous corrections. Authority and guards live outside this description."""
+    if not has_text_fields(focus, "target") or focus.keys() - FOCUS_IDENTITY - {"baseline", "aspect", "keep"}:
+        raise ValueError("focus needs a target and only entry, artifact, baseline, aspect or keep")
+    if not all(nonempty(focus[k]) for k in focus.keys() - {"keep"}):
+        raise ValueError("focus descriptions must be nonempty strings")
+    identifiers(focus.get("keep", []), "focus.keep")
+
+
 def validate_item(item):
     if not has_text_fields(item, *FIELDS):
         raise ValueError("source, text and status must be nonempty strings")
     if item["status"] not in STATUSES:
         raise ValueError("unknown requirement status")
+    if "focus" in item:
+        validate_focus(item["focus"])
     kind = item.get("kind", "outcome")
     if not nonempty(kind) or kind not in KINDS:
         raise ValueError("unknown requirement kind")
-    if kind in {"suggestion", "inference"} and item["status"] == "confirmed":
+    if kind in PROPOSALS and item["status"] == "confirmed":
         raise ValueError("suggestions and inferences stay pending until explicitly adopted as outcome or guard")
     if "protects" in item and item["protects"] and kind != "guard":
         raise ValueError("only a guard can protect requirements")
@@ -100,15 +144,21 @@ def _reserve(changes, existing):
 def _amend(previous, change):
     if change.get("op") == "withdraw" and set(change) == {"id", "op", "source"}:
         return dict(previous, status="excluded", source=change["source"])
-    if not FIELDS <= change.keys() or change.keys() - FIELDS - {"id", "kind", *LINKS}:
+    if not FIELDS <= change.keys() or change.keys() - FIELDS - {"id", "kind", "focus", *LINKS}:
         raise ValueError("each item needs source, text and status, and may specify an existing id")
     if "supersedes" in change and change["supersedes"] != previous.get("supersedes", []):
         raise ValueError("replacement history is immutable; use a new ID")
-    return {**previous, **change}
+    result = {**previous, **change}
+    if "focus" in previous and isinstance(change.get("focus"), dict):
+        old, patch = previous["focus"], change["focus"]
+        if any(old[k] != patch[k] for k in old.keys() & patch.keys() & FOCUS_IDENTITY) and old.keys() - patch.keys():
+            raise ValueError("when changing targets, restate the whole focus or use another requirement")
+        result["focus"] = {**old, **patch}
+    return result
 
 
 def _addition(change, original, reserved, numbers):
-    if change.keys() - FIELDS - {"new_id", "kind", *LINKS}:
+    if change.keys() - FIELDS - {"new_id", "kind", "focus", *LINKS}:
         raise ValueError("unexpected requirement fields")
     row = change.copy()
     key = row.pop("new_id", None)
@@ -137,6 +187,8 @@ def apply_changes(checkpoint, changes):
                 raise ValueError("each updated id must exist and occur once per change list")
             touched.add(key)
             updated[key] = _amend(original[key], change)
+            if original[key].get("kind") not in PROPOSALS and updated[key].get("kind") in PROPOSALS:
+                raise ValueError(f"{key}: cannot reclassify a requirement or guard as a proposal")
             continue
         key, row, replaced = _addition(change, original, reserved, numbers)
         retire.update(replaced)
@@ -192,7 +244,7 @@ def blockers(index):
 
 def require_ready(items, selected=None, *, section=False):
     """Respect dependencies everywhere, including manual checklists without a task."""
-    if not any("kind" in row or any(key in row for key in LINKS) for row in items):
+    if not any("kind" in row or "focus" in row or any(key in row for key in LINKS) for row in items):
         return  # Legacy standalone acceptance maps may only carry an ID and status.
     index = validate_graph(items, section=section)
     for key, missing in blockers(index).items():

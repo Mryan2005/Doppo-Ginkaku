@@ -47,6 +47,12 @@
 - `/approve` 和 `/dev` 依据[当前批准范围](plugins/software-development-framework/skills/software-development-framework/references/lifecycle.md)继续。保留原文件是导入的约束，不能漏掉。导出仍待定，单独通过导入验收只算该范围通过。
 - `/status`、`/resume` 可[只读恢复](plugins/software-development-framework/skills/software-development-framework/references/progress.md)。`/verify` 重新核实当前源码和每个[回归缺口](plugins/software-development-framework/skills/software-development-framework/references/verify.md)。`/eval` 支持[逐轮实验](plugins/software-development-framework/skills/software-development-framework/references/eval.md)，可验证中途暂停、纠正和恢复。
 
+### 只改刚才说的那一处
+
+「新建时先选择目标」和「从历史记录直接进入」可以同时保留。接着说「只改后一个入口的位置」时，框架按[对象、入口和版本](plugins/software-development-framework/skills/software-development-framework/references/intake.md#更正对象与答复)找到对应决定。旧问题的答案晚到时，先核对中间的更正。未采纳的独立建议另列，真正影响交付的未决项仍保留。
+
+一条命令可以[自测多个需求](plugins/software-development-framework/skills/software-development-framework/references/progress.md#可选开发自测)。恢复时能分别看到每个行为和环境的结果。用[三组多轮校准题](benchmarks/turns)检查同名入口、只读设计和暂停恢复，或给 `/eval` 指定前版插件做逐轮对照。
+
 ## 文档导航
 
 | 文档 | 内容 |

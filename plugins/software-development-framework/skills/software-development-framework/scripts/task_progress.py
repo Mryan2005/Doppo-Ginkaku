@@ -10,7 +10,8 @@ from delivery_scope import scope_summary
 from requirement_history import checkpoint_delta, read_checkpoint as checkpoint, task_directory, validate_revision
 from project_context import check_project_context
 from project_state import project_directory, read_state, update_state
-from requirement_graph import blockers, impacted, require_ready, validate_graph
+from requirement_graph import (advisory_ids, blockers, decision_fields, impacted, require_ready,
+                               requirement_counts, validate_graph)
 from review_io import digest, distinct_sessions, fingerprint, local_path as checked_path, nonempty, unique_keys
 from verify_stability import file_snapshot, repository, verification_basis
 
@@ -49,12 +50,28 @@ def _decode(directory, version, state):
     data = state["data"]
     reports = data.pop("reports")
     data["independent"] = {key: reports[ref] for key, ref in data["independent"].items()}
+    runs = data.pop("runs", None)
+    for key, checks in data["self_tests"].items():
+        if runs is None:
+            # Older records did not identify the environment separately. Keep the
+            # original verdict, but never guess its environment or reuse it.
+            data["self_tests"][key] = [
+                dict(selector=name, environment_sha256=None, state=checks["state"], outcome="legacy",
+                     reference=checks.get("reference"), basis=checks) for name in checks["selectors"]
+            ]
+        else:
+            for check in checks:
+                check["basis"] = runs[check["basis"]]
     return data
 
 
 def _encode(directory, version, data):
-    # One shared snapshot per independent run, even for a large full checklist.
-    data = dict(data, reports={row["reference"]: row for row in data["independent"].values()},
+    # Store each run's snapshot once, regardless of how many assertions it covers.
+    tests = data["self_tests"]
+    runs = {c["basis"]["run"]: c["basis"] for checks in tests.values() for c in checks}
+    refs = {key: [dict(c, basis=c["basis"]["run"]) for c in checks] for key, checks in tests.items()}
+    data = dict(data, self_tests=refs, runs=runs,
+                reports={row["reference"]: row for row in data["independent"].values()},
                 independent={key: row["reference"] for key, row in data["independent"].items()})
     return dict(task=directory.name, project_id=directory.parent.name, version=version + 1,
                 sha256=fingerprint(data), data=data)
@@ -76,7 +93,7 @@ def save_rows(directory, group, rows, *, expected=None):
         raise ValueError("cannot save task progress") from error
 
 
-def _changes(directory, current, rows):
+def evidence_changes(directory, current, rows):
     """Walk intervening revisions so changing an item back cannot revive old evidence."""
     revision = current["revision"]
     oldest = min((row["revision"] for row in rows), default=revision)
@@ -122,15 +139,16 @@ def _describe(key, row, repo, file_reasons, changes, fingerprints, context_revis
         reasons.append("Git revision changed")
     reasons.extend(file_reasons)
     summary = dict(state=row["state"], revision=revision, reference=row.get("reference"))
-    summary.update({field: row[field] for field in ("partial", "selectors") if field in row})
+    summary.update({field: row[field] for field in ("partial", "selector", "environment_sha256", "outcome")
+                    if field in row})
     if reasons:
         summary.update(state="stale", previous_state=row["state"], reason=", ".join(reasons))
     return summary
 
 
-def _next_step(key, item, blocked, check, previous, revision):
+def _next_step(key, item, blocked, check, previous, revision, advisory):
     if item["status"] == "pending":
-        return "pending"
+        return None if key in advisory else "pending"
     if item["status"] != "confirmed":
         return None
     if key in blocked:
@@ -145,45 +163,66 @@ def _next_step(key, item, blocked, check, previous, revision):
 
 
 def _evidence_reader(directory, current, data, project):
-    # Read each file and independent report once even if it covers the whole project.
-    rows = {id(row): row for group in data.values() for row in group.values()}
-    delta, changes, fingerprints, context_revision = _changes(directory, current, rows.values())
+    # Read each file and report once even if it covers the whole project.
+    rows = {id(row): row for row in data["independent"].values()}
+    rows.update({id(c["basis"]): c["basis"] for checks in data["self_tests"].values() for c in checks})
+    delta, changes, fingerprints, context_revision = evidence_changes(directory, current, rows.values())
     repo = repository(project)
     files = file_snapshot(project, {name for row in rows.values() for name in row["files"]})
     file_reasons = {i: _file_reasons(project, row, files) for i, row in rows.items()}
 
     def describe(key, row):
-        return _describe(key, row, repo, file_reasons[id(row)], changes, fingerprints, context_revision)
+        basis = row.get("basis", row)
+        return _describe(key, {**basis, **row}, repo, file_reasons[id(basis)], changes, fingerprints, context_revision)
 
     return delta, repo, describe
 
 
+def _summarize(checks):
+    if not checks:
+        return dict(state="unknown", checks=[], reason="no development check recorded")
+    latest = max(row["revision"] for row in checks)
+    for row in checks:
+        if row["revision"] < latest and row["state"] == "self_test_passed":
+            row.update(previous_state=row["state"], state="stale", reason="not repeated for the newer revision")
+    # Only the complete set can be green. Keep every reason and original outcome
+    # in the details, including stale checks next to a current failure.
+    priority = ("failed", "stale", "incomplete", "self_test_passed")
+    worst = min(checks, key=lambda row: priority.index(row["state"]))
+    refs = {c["reference"] for c in checks}
+    summary = {k: worst[k] for k in ("state", "revision", "reason", "previous_state") if k in worst}
+    return dict(summary, checks=checks, selectors=sorted({c["selector"] for c in checks}),
+                reference=worst["reference"] if len(refs) == 1 else None)
+
+
 def _brief(result, index, delta, evidence, independent, todo):
     stale = {k for group in (evidence, independent) for k, v in group.items() if v["state"] == "stale"}
-    return dict(result, counts=Counter(row["status"] for row in index.values()),
+    stale.update(k for k, v in evidence.items() if any(c["state"] == "stale" for c in v["checks"]))
+    return dict(result, counts=requirement_counts(index, set(result.get("advisory", ()))),
                 changed=[change["after"]["id"] for change in delta["changes"]],
                 stale=sorted(stale), todo=Counter(todo.values()))
 
 
 def status(project, directory, current, brief=False):
     index = validate_graph(current["items"])
+    advisory = advisory_ids(current["items"])
     blocked = blockers(index)
     data = progress(directory)
     delta, repo, describe = _evidence_reader(directory, current, data, project)
     evidence, independent, todo = {}, {}, {}
     for key, item in index.items():
-        for target, kind in ((evidence, "self_tests"), (independent, "independent")):
-            row = data[kind].get(key)
-            if row:
-                target[key] = describe(key, row)
-        evidence.setdefault(key, dict(state="unknown", reason="no development check recorded"))
-        step = _next_step(key, item, blocked, evidence[key], independent.get(key), current["revision"])
+        evidence[key] = _summarize([describe(key, row) for row in data["self_tests"].get(key, [])])
+        if key in data["independent"]:
+            independent[key] = describe(key, data["independent"][key])
+        step = _next_step(key, item, blocked, evidence[key], independent.get(key), current["revision"], advisory)
         if step:
             todo[key] = step
     if current != checkpoint(directory):
         raise ValueError("intake changed while reading progress")
     result = dict(task=current["task"], revision=current["revision"], repository=repo,
                   context_changed=delta["context_changed"], delivery_verified=False, scope_verified=False)
+    if advisory:
+        result["advisory"] = sorted(advisory)
     if brief:
         return _brief(result, index, delta, evidence, independent, todo)
     return dict(result, items=current["items"], changes=delta["changes"], evidence=evidence,
@@ -198,11 +237,14 @@ def _check_coverage_scope(report, current, index, rows, covered):
     if partial:
         packet = dict(report, requirements=[index[key] for key in rows])
         summary = scope_summary(packet, current)
-        if any(report.get(name) != value for name, value in summary.items()):
+        if "advisory" in report or any(report.get(name) != value for name, value in summary.items()):
             raise ValueError("partial verification does not match the selected and remaining requirements")
-    elif ("remaining" in report or rows.keys() != index.keys()
-          or any(i["status"] == "pending" for i in index.values())):
-        raise ValueError("full verification must cover the whole checklist")
+    else:
+        advisory = advisory_ids(current["items"])
+        if ("remaining" in report or rows.keys() != index.keys()
+                or report.get("advisory", []) != sorted(advisory)
+                or any(i["status"] == "pending" and key not in advisory for key, i in index.items())):
+            raise ValueError("full verification must cover the whole checklist")
 
 
 def _coverage(report, directory, current):
@@ -223,8 +265,10 @@ def _coverage(report, directory, current):
         item = index[key]
         expected = "passed" if key in covered else item["status"]
         if (not isinstance(row, dict) or row.get("status") != expected
-                or any(row.get(field) != item[field] for field in ("source", "text"))):
+                or decision_fields(row) != decision_fields(item)):
             raise ValueError(f"verification differs from {key}")
+        if expected == "pending" and any(row.get(field) for field in ("assertions", "tests", "implementation", "observation")):
+            raise ValueError(f"{key}: proposals cannot have verification evidence")
         validate_revision(row.get("revision"), current, key)
     require_ready(current["items"], covered)
     return covered

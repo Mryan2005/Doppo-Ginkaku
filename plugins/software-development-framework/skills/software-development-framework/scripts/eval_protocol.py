@@ -15,11 +15,11 @@ PLUGIN = Path(__file__).resolve().parents[3]
 ARMS = ("baseline", "framework")
 
 
-def jobs(cases, trials):
+def jobs(cases, trials, arms=ARMS):
     for trial in range(1, trials + 1):
         for index, case in enumerate(cases):
             pair = f"{case['id']}/{trial}"
-            for arm in (ARMS if (trial + index) % 2 else ARMS[::-1]):
+            for arm in (arms if (trial + index) % 2 else arms[::-1]):
                 yield case, pair, arm, f"{pair}/{arm}"
 
 
@@ -90,6 +90,11 @@ def prompt_bytes(case):
     return ("\n".join(lines) + "\n").encode()
 
 
+def fingerprints(suite, *, exact=False):
+    return dict(suite_sha256=tree_hash(suite, exact=exact), plugin_version=load(PLUGIN / "plugin.json")["version"],
+                plugin_sha256=tree_hash(PLUGIN, exact=exact))
+
+
 def conditions(args, *, exact=False):
     if args.run.is_relative_to(PLUGIN):
         raise ValueError("use a fresh run directory outside the plugin")
@@ -99,8 +104,7 @@ def conditions(args, *, exact=False):
         "{junit}" in a for a in args.command[1:]
     ):
         raise ValueError("give the trusted test command with {checks} and {junit} after --")
-    return dict(suite_sha256=tree_hash(args.suite, exact=exact), command_sha256=signature(args.command),
-                plugin_version=load(PLUGIN / "plugin.json")["version"], plugin_sha256=tree_hash(PLUGIN))
+    return dict(fingerprints(args.suite, exact=exact), command_sha256=signature(args.command))
 
 
 def _validate_results(case, job, run, results, failed, *, include_regression):

@@ -11,7 +11,7 @@ from uuid import uuid4
 from project_context import check_project_context, read_context
 from project_state import project_parser
 from requirement_graph import STATUSES as STATUSES, apply_changes, items_by_id, require_ready
-from requirement_history import (checkpoint_delta, describe_impact, read_checkpoint, task_directory,
+from requirement_history import (check_answer, checkpoint_delta, describe_impact, read_checkpoint, task_directory,
                                  undo_change, validate_revision)
 from review_io import json_command, read_json, run_cli, unique_keys
 
@@ -91,6 +91,10 @@ def update_checkpoint(args, directory, current):
     updated = apply_changes(current, changes)
     if args.context:
         updated["wish_context"] = read_context(args.project, args.context, "wish")
+    asked = getattr(args, "answer_to", None)
+    if asked is not None:
+        before = baseline(directory, current, asked)
+        check_answer(before, revision_stream(directory, asked, current), current, changes, updated)
     return commit_update(args, directory, current, updated)
 
 
@@ -133,6 +137,12 @@ def progress_options(commands):
     entry.add_argument("--verification", type=Path, required=True)
 
 
+def baseline(directory, current, revision):
+    if not 0 <= revision <= current["revision"]:
+        raise ValueError("expected a nonnegative revision no later than the current checkpoint")
+    return current if revision == current["revision"] else read_checkpoint(directory, revision)
+
+
 def revision_stream(directory, start, current):
     for rev in range(start + 1, current["revision"] + 1):
         yield current if rev == current["revision"] else read_checkpoint(directory, rev)
@@ -160,6 +170,7 @@ def main():
     update.add_argument("task")
     update.add_argument("revision", type=int)
     update.add_argument("--delta", action="store_true", help="return only this update's effective changes")
+    update.add_argument("--answer-to", type=int, metavar="REV", help="check a reply against the revision when asked")
     update.add_argument("--context", type=Path, help="project-map context --stage wish, stored separately from user items")
     change_options(commands)
     progress_options(commands)
@@ -185,9 +196,7 @@ def main():
         return issue(args, current)
     if args.since is None:
         return current
-    if not 0 <= args.since <= current["revision"]:
-        raise ValueError("expected a nonnegative revision no later than the current checkpoint")
-    before = current if args.since == current["revision"] else read_checkpoint(directory, args.since)
+    before = baseline(directory, current, args.since)
     if args.command == "impact":
         return describe_impact(before, current, revision_stream(directory, args.since, current),
                                args.packet, set(args.changed_file))

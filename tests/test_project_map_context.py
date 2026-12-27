@@ -164,6 +164,21 @@ class ProjectWorkflow(MapCase):
         self.assertEqual(large["requirementSignals"], small["requirementSignals"])
         self.assertNotIn("private", json.dumps(large))
 
+    def test_unadopted_independent_ideas_do_not_expand_the_task(self):
+        checklist = self.work / "intake.json"
+        rows = [dict(id="A", source="create", text="create", status="confirmed"),
+                dict(id="I", source="suggestion", text="create", status="pending", kind="suggestion")]
+        args = ("wish", "--task", "submit", "--requirements", checklist)
+        checklist.write_text(json.dumps(dict(items=rows)))
+        report = self.page(*args)
+        self.assertEqual(report["tokenEstimate"]["level"], "low")
+        self.assertFalse(report["requirementSignals"]["items"])
+        rows[0]["depends_on"] = ["I"]
+        checklist.write_text(json.dumps(rows))
+        report = self.page(*args)
+        self.assertEqual(report["tokenEstimate"]["level"], "high")
+        self.assertEqual(report["requirementSignals"]["items"][0]["ids"], ["A", "I"])
+
     def test_regression_estimate_ignores_browsing_results_and_test_limit(self):
         pair = self.page("verify", "--change", "orders.py", "--change", "test_api.py")
         self.assertEqual(pair["tokenEstimate"]["level"], "low")

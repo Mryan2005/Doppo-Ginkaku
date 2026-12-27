@@ -26,7 +26,7 @@ description: "Doppo-Ginkaku 的 /dev、/agile 开发与 Bug 修复。用户明�
 `/agile <需求>` 或直接做，需求清楚就直接开发，默认不另写设计稿。裸命令沿用唯一明确待办，否则只问要做什么。咨询、引用、示例与 `/agile no-save` 均只读。小改沿用上述循环，自动选档时高风险改动仍走 Rigorous。先保存设计再开发走快速开发。
 
 - 先查源码、契约和已答内容。行为、权限、数据去留或范围需用户决定时，在发现时立即提问，说明影响和选项。同批异步问清已知疑点。等待答复期间继续独立的实现和测试。沉默和预选不算同意。全受阻则报告进度和阻塞点。
-- 更正按 ID 更新相关实现与测试，保留其余确认项，直接续办，无需用户再发 `/dev`。风险或已批契约改变时补审。按全部生效答复独立验收，未决项不得报为完成。
+- 更正按 ID 更新相关实现与测试。[迟到答复](../software-development-framework/references/intake.md#更正对象与答复)先核对提问时的修订，保留其余确认项，直接续办，无需用户再发 `/dev`。风险或已批契约改变时补审。按全部生效答复独立验收，未决项不得报为完成。
 
 ## 开发中检索知识库
 
@@ -45,6 +45,8 @@ description: "Doppo-Ginkaku 的 /dev、/agile 开发与 Bug 修复。用户明�
 `/dev quick`、`/dev standard`、`/dev rigorous` 首参数按完整单词匹配，忽略大小写。显式命令或自然语言指定仅本次生效。引用、示例和文件名不切档。范围扩大时自动升档补前置，手动档保留并说明和验证额外风险。各档保留用户指定与项目必检项。
 
 ## 实施与核验
+
+多入口或跨产物变更先核对[实际操作与保留项](../software-development-framework/references/lifecycle.md#把更正落到具体操作)。优先打通一条可操作的完整路径，验证关键结果、失败恢复和相邻入口，再扩到其余已授权路径。对同一命令覆盖多项的开发自测可[按断言分项记录](../software-development-framework/references/progress.md)。仅演示、模拟或单环境成功时明确证据边界。
 
 1. 旧稿先查[需求编号](../software-development-framework/references/intake.md#旧稿需求编号)。按有效 ID 和小节定位真实入口、旧调用方和断言。与已批契约冲突时只退回相关小节重审交接。分批说明余项。
 2. 按[方案取舍](../software-development-framework/references/quality.md#方案取舍)复用实现，减少状态和重复工作。界面按[职责查重](../software-development-framework/references/design-ui.md#页面职责查重)和[取舍](../software-development-framework/references/design-ui.md#界面取舍)保护共享流程、彩蛋和必要入口。仅实际开发且明确借鉴 App 时按[参考规则](../software-development-framework/references/design-ui.md#开发时参考现有应用)查图。

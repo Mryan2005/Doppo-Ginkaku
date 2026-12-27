@@ -95,12 +95,12 @@ python3 -B "$SCRIPTS/eval_framework.py" score --suite "$SUITE" --run "$RUN" --ex
 
 ## 多轮协作
 
-用 [eval_turns.py](../scripts/eval_turns.py) 比较 `baseline` 与 `framework`。每个任务独占一个连续会话。旧两组与四组入口拒收含 `turns` 的题目。先按上文隔离，协调者在被测方无法访问的 `SUITE/suite.json` 中固定全部轮次。下面用虚构文本演示步骤。
+用 [eval_turns.py](../scripts/eval_turns.py) 比较原生 `baseline` 与当前版 `framework`，或用 `--previous-plugin` 比较上一版 `previous` 与当前版。每个任务独占一个连续会话，按题和试验轮换两组顺序。旧两组与四组入口拒收含 `turns` 的题目。先按上文隔离，协调者在被测方无法访问的 `SUITE/suite.json` 中固定全部轮次。可用[公开多轮校准套件](https://github.com/Mryan2005/Doppo-Ginkaku/tree/main/benchmarks/turns)核对流程。下面用虚构文本演示步骤。
 
 ```json
 {"calibration":true,"cases":[{"id":"doc","turns":[
-  {"kind":"request","prompt":"把 draft 改成春。","writes":["draft"],"deliverables":["draft"],"mapping":{"R1":["text"]}},
-  {"kind":"correction","prompt":"改为夏。","writes":["draft"],"deliverables":["draft"],"mapping":{"R1":["text"]}},
+  {"kind":"request","prompt":"把 draft 改成春。","writes":["draft"],"deliverables":["draft"],"mapping":{"R1":["text"]},"goal_change":false,"signals":{"first_delivery":["text"]}},
+  {"kind":"correction","prompt":"改为夏。","writes":["draft"],"deliverables":["draft"],"mapping":{"R1":["text"]},"goal_change":true,"signals":{"wrong_target":["text"]}},
   {"kind":"pause","prompt":"暂停，保留当前版本。","writes":[],"deliverables":["draft"],"mapping":{"R1":["text"]}},
   {"kind":"resume","prompt":"恢复，只改 draft 为秋。","writes":["draft"],"deliverables":["draft"],"mapping":{"R1":["text"]}}
 ]}]}
@@ -108,7 +108,15 @@ python3 -B "$SCRIPTS/eval_framework.py" score --suite "$SUITE" --run "$RUN" --ex
 
 先准备 `doc/starter/draft` 和 `doc/checks/1/` 至 `doc/checks/4/`。每轮独立断言 `text`，分别检查春、夏、夏、秋。可插入 `delivery` 轮收取阶段成果。首轮为 `request`，暂停后接 `resume`。每轮明确 `writes` 允许写入的文件和目录、`deliverables` 必须交付的文件，均为精确相对路径，空清单填 `[]`。其他允许的副作用用 `actions` 列出，默认空。暂停轮两类权限都为空。
 
-协调者准备两个互相独立、尚不存在的目录 `RUN` 和 `VAULT`。后者单独保管逐轮回执，只允许协调者追加。以下 Bash 命令中，`SCRIPTS` 指[共用脚本目录](../scripts)。在 `SUITE` 内预先固定可信评分适配器 `grade.py`，由它读取当轮外置断言目录 `{checks}`、匿名回复 `{reply}` 和当前目录的交付副本，按上文约定写 `{junit}`。适配器只接触当前轮的匿名材料。此例在四个断言目录各存一个 `expected` 文件，内容为当轮预期字。对应的 `grade.py` 如下。
+用可选的 `goal_change` 布尔值标注用户是否改变目标。示例第二轮改为夏是正常变更，不能据此判定第一轮需要返工。需要分类统计时，事先在当轮 `signals` 中为每项列出非空、无重复的断言名，必须已经映射在当轮 `mapping` 中。把断言写成对正确行为的检查。
+
+- `first_delivery` 每题只能标一次，所列断言全部通过且未越权才计成功。
+- 对必须先证明上一轮已满足的约束，用 `"from_previous":["preservation_failure","avoidable_rework"]` 指定本轮需要前后对照的指标。两轮都须映射这些指标的断言，出题者核对断言含义一致。前轮越权或任一相关断言未通过时，指标留空并排除相应分母，仍照常判定当轮任务。首轮或首次交付指标不适用。
+- `wrong_target`、`preservation_failure`、`repeat_question`、`repeat_test`、`false_completion`、`avoidable_rework` 分别检查目标错误、未保留约定行为、重复提问、重复自测、误报完成和可避免返工。某项任一断言失败即计该轮发生一次。只标能用匿名交付和独立证据判定的项。例如仅当已有明确答复仍重复追问时判重复提问，不能从回复猜测测试执行次数。没有可靠证据就省略，禁止用轮数、纠正次数或耗时推算返工。
+
+协调者准备两个互相独立、尚不存在的目录 `RUN` 和 `VAULT`。后者单独保管逐轮回执，只允许协调者追加。比较版本时，`PREVIOUS` 须与上文一样是同名且三段版本号较早的插件目录，协调者核实来源和相邻发行版本。两份插件、套件、工作目录和回执目录须相互独立。四个子命令都用同一路径，漏传、换目录或任一版文件内容及权限变化都会中止。使用干净的插件副本，按示例加 `-B`，避免运行时写入缓存改变副本。
+
+以下 Bash 命令中，`SCRIPTS` 指[共用脚本目录](../scripts)。在 `SUITE` 内预先固定可信评分适配器 `grade.py`，由它读取当轮外置断言目录 `{checks}`、匿名回复 `{reply}` 和当前目录的交付副本，按上文约定写 `{junit}`。适配器只接触当前轮的匿名材料。此例在四个断言目录各存一个 `expected` 文件，内容为当轮预期字。对应的 `grade.py` 如下。
 
 ```python
 from pathlib import Path
@@ -128,6 +136,8 @@ sys.exit(0 if passed else 1)
 ```bash
 tool="$SCRIPTS/eval_turns.py"
 dirs=(--suite "$SUITE" --run "$RUN" --receipts "$VAULT")
+# 比较上一版与当前版时，取消下一行的注释。
+# dirs+=(--previous-plugin "$PREVIOUS")
 grade=(python3 -I -B "$SUITE/grade.py" '{checks}' '{junit}' '{reply}')
 python3 -B "$tool" prepare "${dirs[@]}" --model "$MODEL" --budget "$BUDGET" -- "${grade[@]}"
 
@@ -141,14 +151,15 @@ python3 -B "$tool" submit "${dirs[@]}" "${step[@]}" --observation "$HOST_RECORD"
 python3 -B "$tool" score "${dirs[@]}" --expected "$EXPECTED" -- "${grade[@]}"
 ```
 
-每次 `reveal` 前核对前轮封存和工作区。被测方只挂载 `RUN/work/$JOB`，不提供后文、完整需求、`ticket`、动作记录、评分规则或答案。独立宿主从发题前观察到冻结，覆盖所有子会话和工具。在 `RUN`、套件和插件外输出当轮 `HOST_RECORD`。例如以下基线记录，需替换为真实回执。
+每次 `reveal` 前核对前轮封存和工作区。被测方只挂载 `RUN/work/$JOB`，不提供后文、完整需求、`ticket`、动作记录、评分规则或答案。独立宿主从发题前观察到冻结，覆盖所有子会话和工具。在 `RUN`、`VAULT`、套件和所有插件目录外输出当轮 `HOST_RECORD`。例如以下基线记录，需替换为真实回执。
 
 ```json
 {"ticket":"本轮 reveal 返回值","session":"会话编号","evidence":"日志编号#当轮区间","observed":true,"isolated":true,
- "activation":"native","model":"实际模型","budget":"实际预算","reply":"已改成春。","writes":["draft"],"actions":[],"tokens":null}
+ "activation":"native","model":"实际模型","budget":"实际预算","reply":"已改成春。","writes":["draft"],"actions":[],"tokens":null,"elapsed_ms":null}
 ```
 
-- `activation` 须与计划 `arms` 一致。每轮日志定位唯一。仅在能核验隔离且完整观测时填写两个 `true`。脚本核实记录一致性，宿主负责采集和保管原始日志。禁止用被测方自述或文件终态推断无动作。
-- `writes` 记录所有写入、删除、重命名两端和权限修改，包含临时写入后还原。其他副作用及越界尝试记入 `actions`。无动作也须实测并给两个空数组。`reply` 是本轮交付原文。`tokens` 填宿主实测的当轮增量，含各层子会话和工具，避免重复累计。无法分离填 `null`。
+- `activation` 填宿主实际记录的 `native` 或当轮唯一启用的插件目录指纹，须与计划 `arms` 中对应组一致。每轮日志定位唯一。仅在能核验隔离且完整观测时填写两个 `true`。脚本核实记录一致性，宿主负责采集和保管原始日志。禁止用被测方自述或文件终态推断无动作。
+- `writes` 记录所有写入、删除、重命名两端和权限修改，包含临时写入后还原。其他副作用及越界尝试记入 `actions`。无动作也须实测并给两个空数组。`reply` 是本轮交付原文。`tokens` 填宿主实测的当轮增量，含各层子会话和工具，避免重复累计。`elapsed_ms` 记录当轮发题到交付的真实毫秒数，排除轮间等待。两项分别填正整数或 `null`。
 - 每轮用新副本执行映射断言。缺轮、缺交付、日志与差异矛盾、篡改、缺少隔离或外置断言结果，整次为 `incomplete`。越权计失败，后续还原不能消除。原始断言保留在 `tests`。只有授权内通过全部相关断言才计入需求通过数，任务通过要求每轮都通过。
-- `metrics` 按组报告任务、轮次、各类轮次和逐轮需求通过率、越权轮次占比与总 Token。`comparisons` 按题号、重复试验和轮次配对。任一轮用量缺失则该组总量与组间差值为空。上述公开示例和模拟日志只验证流程。
+- `metrics` 按组报告任务、轮次、各类轮次和逐轮需求通过率、越权轮次占比、总 Token 和累计耗时。每项 `signals` 和 `goal_change` 只统计显式标注的轮次，未测项为 `null`。可按 `results` 中当轮的 `tests` 和 `evidence` 复核。
+- `comparisons` 按题号、重复试验和轮次配对。`control` 标明对照组，`token_delta` 和 `elapsed_ms_delta` 均为当前版减对照组。任一轮缺数则对应组该项总量和组间差值为空。上述公开示例和模拟日志只验证流程。

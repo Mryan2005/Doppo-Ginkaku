@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 if __package__:
     from .project_cli import PLUGIN, temp_root
@@ -50,10 +51,20 @@ class TurnTests(unittest.TestCase):
         self.case = dict(id="doc", turns=self.turns)
         self.spec.write_text(json.dumps({"cases": [self.case]}))
         self.flags = ["--model", "mock", "--budget", "fixed"]
+        self.previous = None
+
+    def previous_release(self):
+        self.previous = self.root / "previous"
+        self.previous.mkdir()
+        (self.previous / "plugin.json").write_text(json.dumps(
+            dict(name="software-development-framework", version="0.0.1")))
+        (self.previous / "SKILL.md").write_text("Previous edition")
 
     def invoke(self, action, *flags, ok=True):
         command = [sys.executable, "-B", self.scripts / "eval_turns.py", action, "--suite", self.suite,
                    "--run", self.run_dir, "--receipts", self.vault, *flags]
+        if self.previous is not None:
+            command.extend(["--previous-plugin", self.previous])
         if action != "prepare":
             command.extend(["--expected", self.plan["expected"]])
         if action in ("prepare", "score"):
@@ -91,6 +102,8 @@ class TurnTests(unittest.TestCase):
             baseline = job.endswith("baseline")
             for index in range(1, 5):
                 row = self.reveal(job, index)
+                if restore and not (baseline and index == 3):
+                    row["elapsed_ms"] = 50
                 if index != 3:
                     draft.write_text("bad" if baseline and wrong and index == 1 else str(index))
                     row["writes"] = ["draft"]
@@ -123,6 +136,11 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(report["comparisons"]["turns"]["change_pp"], 25)
         self.assertEqual(report["comparisons"]["requirements"]["change_pp"], 25)
         self.assertIsNone(report["comparisons"]["token_delta"])
+        self.assertIsNone(report["comparisons"]["elapsed_ms_delta"])
+        self.assertIsNone(report["metrics"]["baseline"]["total_elapsed_ms"])
+        self.assertEqual(report["metrics"]["framework"]["total_elapsed_ms"], 200)
+        self.assertIsNone(report["metrics"]["baseline"]["goal_change"])
+        self.assertIsNone(report["metrics"]["baseline"]["signals"]["avoidable_rework"])
         self.assertEqual(report, self.invoke("score"))
 
     def test_each_snapshot_is_scored_and_every_frozen_record_is_required(self):
@@ -163,7 +181,8 @@ class TurnTests(unittest.TestCase):
         self.reveal(other, 1)
         self.submit(other, 1, row, ok=False)
         for change in (dict(isolated=False), dict(observed=None), dict(writes=None), dict(actions=None),
-                       dict(reply=""), dict(tokens=0), dict(activation=None), dict(evidence="")):
+                       dict(reply=""), dict(tokens=0), dict(activation=None), dict(evidence=""),
+                       dict(elapsed_ms=True), dict(elapsed_ms=-1), dict(elapsed_ms=1.5)):
             self.submit(job, 1, dict(row, **change), ok=False)
         draft.write_text("1")
         self.submit(job, 1, row, ok=False)
@@ -187,13 +206,24 @@ class TurnTests(unittest.TestCase):
         (self.run_dir / "submissions" / job / "1/observation.json").write_text("{}")
         self.invoke("reveal", "--job", job, "--turn", "3", ok=False)
 
+    def test_observations_stay_outside_the_vault(self):
+        self.prepare()
+        job = self.plan["jobs"][0]
+        record = self.reveal(job, 1)
+        self.observation = self.vault / "host.json"
+        self.submit(job, 1, record, ok=False)
+        self.observation = self.root / "host.json"
+        self.assertEqual(self.submit(job, 1, record)["status"], "submitted")
+
     def test_existing_prompt_bytes_and_invalid_plan(self):
         probe = ("from eval_protocol import prompt_bytes; import sys; "
                  "sys.stdout.buffer.write(prompt_bytes(dict(prompt='请求', requirements={'z':'保留','a':'改正'})))")
         prompt = subprocess.check_output([sys.executable, "-B", "-c", probe], cwd=self.scripts)
         self.assertEqual(prompt, "请求\nz 保留\na 改正\n".encode())
         for change in (dict(writes=["draft"]), dict(actions=["publish"]), dict(mapping={}),
-                       dict(deliverables=["../draft"]), dict(kind="resume")):
+                       dict(deliverables=["../draft"]), dict(kind="resume"), dict(goal_change=1),
+                       dict(signals={"avoidable_rework": ["missing"]}), dict(signals={"repeat_test": []}),
+                       dict(signals={"unknown": ["private_check"]}), dict(signals={"wrong_target": "private_check"})):
             turns = self.turns[:]
             turns[2] = dict(turns[2], **change)
             self.spec.write_text(json.dumps({"cases": [dict(self.case, turns=turns)]}))
@@ -216,3 +246,160 @@ class TurnTests(unittest.TestCase):
             self.assertEqual(process.returncode, 2)
             self.assertIn("eval_turns", json.loads(process.stdout)["diagnostic"])
             self.assertFalse(self.run_dir.exists())
+
+    def test_rotated_versions_measure_only_planned_signals_and_observed_costs(self):
+        self.previous_release()
+        self.turns[0].update(goal_change=False, signals={name: ["private_check"] for name in
+                             ("wrong_target", "first_delivery", "avoidable_rework")})
+        self.turns[1].update(goal_change=True, signals={"preservation_failure": ["private_check"]})
+        self.spec.write_text(json.dumps({"cases": [dict(self.case, turns=self.turns[:2])]}))
+        self.plan = self.invoke("prepare", *self.flags, "--trials", "2")
+        self.assertEqual(self.plan["jobs"], ["doc/1/previous", "doc/1/framework",
+                                             "doc/2/framework", "doc/2/previous"])
+        self.assertEqual(self.plan["previous_version"], "0.0.1")
+        self.assertEqual(set(self.plan["arms"]), {"previous", "framework"})
+        self.assertNotIn("private_check", json.dumps(self.plan))
+        for job in self.plan["jobs"]:
+            current = job.endswith("framework")
+            for index in (1, 2):
+                row = self.reveal(job, index)
+                wrong = job == "doc/1/previous" and index == 1
+                (self.run_dir / "work" / job / "draft").write_text("bad" if wrong else str(index))
+                row.update(writes=["draft"], elapsed_ms=20 if current else 30, tokens=10 if current else 9)
+                self.submit(job, index, row)
+        report = self.invoke("score")
+        self.assertEqual(report["arms"], self.plan["arms"])
+        comparison = report["comparisons"]
+        self.assertEqual(comparison["control"], "previous")
+        self.assertEqual(comparison["turns"]["previous"]["passed"], 3)
+        self.assertEqual(comparison["turns"]["framework"]["passed"], 4)
+        self.assertNotIn("baseline", comparison["turns"])
+        self.assertEqual(comparison["turns"]["change_pp"], 25)
+        self.assertEqual(comparison["token_delta"], 4)
+        self.assertEqual(comparison["elapsed_ms_delta"], -40)
+        previous, current = (report["metrics"][arm] for arm in ("previous", "framework"))
+        self.assertEqual(previous["goal_change"], dict(count=2, total=4, percent=50))
+        self.assertEqual(previous["signals"]["first_delivery"], dict(count=1, total=2, percent=50))
+        self.assertEqual(previous["signals"]["wrong_target"]["count"], 1)
+        self.assertEqual(previous["signals"]["avoidable_rework"]["count"], 1)
+        self.assertEqual(current["signals"]["avoidable_rework"]["count"], 0)
+        self.assertEqual(current["signals"]["preservation_failure"]["count"], 0)
+        self.assertIsNone(previous["signals"]["repeat_question"])
+        rows = report["results"]["doc/1/previous"]["turns"]
+        self.assertEqual(rows[0]["elapsed_ms"], 30)
+        self.assertTrue(rows[0]["signals"]["wrong_target"])
+        self.assertFalse(rows[0]["signals"]["first_delivery"])
+        self.assertTrue(rows[1]["goal_change"])
+        self.assertNotIn("avoidable_rework", rows[1]["signals"])
+        self.assertEqual(report, self.invoke("score"))
+        (self.previous / "SKILL.md").write_text("Changed before scoring")
+        self.invoke("score", ok=False)
+        self.previous = None
+        self.invoke("score", ok=False)
+
+    def test_prior_failure_is_not_new_rework(self):
+        (self.suite / "doc/checks/2/expected").write_text("1")
+        self.turns[1].update(signals={"avoidable_rework": ["private_check"]},
+                             from_previous=["avoidable_rework"])
+        self.spec.write_text(json.dumps({"cases": [dict(self.case, turns=self.turns[:2])]}))
+        self.prepare()
+        for job in self.plan["jobs"]:
+            for n in (1, 2):
+                row = self.reveal(job, n)
+                # One side never met the constraint. The other side regressed in turn two.
+                draft = self.run_dir / "work" / job / "draft"
+                draft.write_text("1" if n == 1 and job.endswith("framework") else "bad")
+                row.update(writes=["draft"])
+                self.submit(job, n, row)
+        report = self.invoke("score")
+        self.assertIsNone(report["metrics"]["baseline"]["signals"]["avoidable_rework"])
+        self.assertEqual(report["metrics"]["framework"]["signals"]["avoidable_rework"]["count"], 1)
+        self.assertFalse(report["results"][self.plan["jobs"][0]]["turns"][1]["passed"])
+
+    def test_transition_signals_need_a_matching_previous_check(self):
+        for index, signal in ((0, "wrong_target"), (1, "first_delivery"), (1, "wrong_target")):
+            turns = json.loads(json.dumps(self.turns[:2]))
+            turns[index].update(signals={signal: ["private_check"]}, from_previous=[signal])
+            if index == 1 and signal == "wrong_target":
+                turns[0]["mapping"] = {"other": ["different"]}
+            self.spec.write_text(json.dumps({"cases": [dict(self.case, turns=turns)]}))
+            self.invoke("prepare", *self.flags, ok=False)
+            self.assertFalse(self.run_dir.exists())
+        for turn in self.turns[:2]:
+            turn.update(signals={"first_delivery": ["private_check"]})
+        self.spec.write_text(json.dumps({"cases": [dict(self.case, turns=self.turns[:2])]}))
+        self.invoke("prepare", *self.flags, ok=False)
+
+    def test_paired_turns_pin_the_run_suite_and_plugin_permissions(self):
+        self.previous_release()
+        self.plan = self.invoke("prepare", *self.flags)
+        flags = ["--job", self.plan["jobs"][0], "--turn", "1"]
+        for key in ("suite", "run_dir"):
+            original = getattr(self, key)
+            with self.subTest(key=key), patch.object(self, key, shutil.copytree(original, self.root / (key + "-copy"))):
+                self.invoke("reveal", *flags, ok=False)
+        if sys.platform != "win32":
+            for path in (self.previous / "SKILL.md", self.scripts / "eval_metrics.py"):
+                mode = path.stat().st_mode
+                path.chmod(mode ^ 0o100)
+                self.invoke("reveal", *flags, ok=False)
+                path.chmod(mode)
+        self.invoke("reveal", *flags)
+
+    def test_pin_both_plugins_and_reject_missing_swapped_or_changed_inputs_before_freeze(self):
+        self.previous_release()
+        self.plan = self.invoke("prepare", *self.flags)
+        job, other = self.plan["jobs"]
+        original = self.previous
+        duplicate = self.root / "duplicate"
+        shutil.copytree(original, duplicate)
+        for self.previous in (None, duplicate):
+            self.invoke("reveal", "--job", job, "--turn", "1", ok=False)
+        self.previous = original
+        scripts = self.scripts
+        copied = self.root / "copied-current"
+        shutil.copytree(self.root / "plugin", copied)
+        self.scripts = copied / scripts.relative_to(self.root / "plugin")
+        self.invoke("reveal", "--job", job, "--turn", "1", ok=False)
+        self.scripts = scripts
+        for path in (self.previous / "SKILL.md", self.scripts / "eval_metrics.py"):
+            old = path.read_text()
+            path.write_text(old + "\n")
+            self.invoke("reveal", "--job", job, "--turn", "1", ok=False)
+            path.write_text(old)
+        for key, wrong in ((job, "framework"), (other, "previous")):
+            row = self.reveal(key, 1)
+            for activation in ("native", self.plan["arms"][wrong], None):
+                self.submit(key, 1, dict(row, activation=activation), ok=False)
+            self.previous = None
+            self.submit(key, 1, row, ok=False)
+            self.previous = original
+            manifest = self.previous / "plugin.json"
+            old = manifest.read_text()
+            manifest.write_text(old.replace("0.0.1", "0.0.2"))
+            self.submit(key, 1, row, ok=False)
+            manifest.write_text(old)
+            self.submit(key, 1, row)
+        self.invoke("score", ok=False)
+
+    def test_previous_must_be_an_older_sibling_snapshot_separate_from_all_inputs(self):
+        self.previous_release()
+        manifest = self.previous / "plugin.json"
+        valid = json.loads(manifest.read_text())
+        version = json.loads((self.root / "plugin/plugin.json").read_text())["version"]
+        for change in (dict(name="other"), dict(version=version), dict(version="999.0.0"), dict(version="old")):
+            manifest.write_text(json.dumps(dict(valid, **change)))
+            self.invoke("prepare", *self.flags, ok=False)
+        manifest.write_text(json.dumps(valid))
+        for root in (self.root / "plugin", self.suite):
+            self.previous = root / "nested"
+            shutil.copytree(self.root / "previous", self.previous)
+            self.invoke("prepare", *self.flags, ok=False)
+            shutil.rmtree(self.previous)
+        self.previous = self.root / "previous"
+        self.run_dir = self.previous / "run"
+        self.invoke("prepare", *self.flags, ok=False)
+        self.run_dir, self.vault = self.root / "run", self.previous / "vault"
+        self.invoke("prepare", *self.flags, ok=False)
+        self.assertFalse(self.run_dir.exists())
+        self.assertFalse(self.vault.exists())

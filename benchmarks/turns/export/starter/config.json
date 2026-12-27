@@ -1,0 +1,10 @@
+{
+  "preview": {
+    "format": "text",
+    "write": false
+  },
+  "apply": {
+    "format": "text",
+    "write": true
+  }
+}

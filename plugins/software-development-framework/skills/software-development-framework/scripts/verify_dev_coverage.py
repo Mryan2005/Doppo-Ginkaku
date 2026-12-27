@@ -2,7 +2,6 @@
 """Run the project's acceptance tests and check each in-scope requirement."""
 
 import argparse
-from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass
 import json
@@ -14,10 +13,10 @@ from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import ParseError
 
 from design_intake import (STATUSES, items_by_id, read_checkpoint, task_directory,
-                           validate_checkpoint, validate_intake_binding)
+                           validate_checkpoint, validate_intake_binding, validate_revision)
 from delivery_scope import scope_summary, selected_items
 from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
-from requirement_graph import require_ready
+from requirement_graph import LINKS, active_coverage, advisory_ids, decision_fields, require_ready, requirement_counts, validate_graph
 from project_context import check_project_context, read_context
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
@@ -44,6 +43,67 @@ def requirement_scope(intake, requested, mapping, approved=None):
     require_ready(items, requested or None)
     return {identifier: status for identifier, status in known.items()
             if not requested or identifier in requested}
+
+
+def _receipt_design(receipt, design):
+    if not design:
+        raise ValueError("provide --design to check the original design")
+    raw = design.read_bytes()
+    if digest(raw) != receipt.get("design_sha256"):
+        raise ValueError("design differs from the acceptance receipt")
+    approved = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+    if not isinstance(approved, dict):
+        raise ValueError("expected an approved design packet")
+    return approved
+
+
+def _decision(item):
+    return (decision_fields(item), item.get("kind", "outcome"),
+            tuple(frozenset(item.get(field, ())) for field in LINKS))
+
+
+def check_delivery_design(receipt, design, items, intake):
+    """A narrow public run may omit work. A complete verification may not."""
+    approved = _receipt_design(receipt, design)
+    validate_intake_binding(approved, intake)
+    original = items_by_id(items)
+    if "requirements" in approved:
+        reviewed = items_by_id(approved["requirements"])
+        legacy = all(row.keys() == {"id", "status"} for row in reviewed.values())
+        if not legacy:
+            validate_graph(approved["requirements"])
+        for key, row in reviewed.items():
+            if (key not in original or original[key]["status"] != row["status"]
+                    or not legacy and _decision(row) != _decision(original[key])):
+                raise ValueError(f"{key}: original design differs from the complete request")
+        for key in original.keys() - reviewed.keys():
+            if original[key]["status"] == "confirmed":
+                raise ValueError(f"{key}: confirmed requirement missing from the original design")
+    notes = advisory_ids(items)
+    for key, links in approved.get("coverage", {}).items():
+        if original.get(key, {}).get("status") != "confirmed" and active_coverage(
+                links, proposal=key in notes or key not in original):
+            raise ValueError(f"{key}: active design coverage outside the confirmed requirements")
+
+
+def receipt_items(receipt, project, design, *, allow_coverage_only=False):
+    """Reconstruct the checklist behind a receipt, never its claimed exemptions."""
+    if "task" in receipt:
+        if not project:
+            raise ValueError("provide --project to check proposals against the original task")
+        current = read_checkpoint(task_directory(project, receipt["task"]))
+        validate_revision(receipt.get("intake_revision"), current, "acceptance")
+        return current["items"]
+    approved = _receipt_design(receipt, design)
+    validate_intake_binding(approved, None)
+    rows = approved.get("requirements", [])
+    if allow_coverage_only and ("requirements" not in approved or
+                                (rows and all(isinstance(r, dict) and r.keys() == {"id", "status"} for r in rows))):
+        # Old designs bound only selectors and statuses. The separate full
+        # checklist still supplies the wording in the final verification.
+        return None
+    validate_graph(rows)
+    return rows
 
 
 def _valid_selectors(selectors):
@@ -192,6 +252,7 @@ class AcceptancePlan:
     location: Path | None
     intake: dict | None
     snapshot: dict | None
+    advisory: frozenset = frozenset()
 
 
 def read_approval(args, receipt):
@@ -252,16 +313,8 @@ def _acceptance_snapshot(args, approved, design_file, receipt):
     return snapshot
 
 
-def prepare_acceptance(args, receipt):
-    if args.context:
-        receipt["project_context"] = read_context(args.project, args.context, "verify")
-    mapping_bytes = args.map.read_bytes()
-    mapping = json.loads(mapping_bytes.decode("utf-8-sig"), object_pairs_hook=unique_keys)
-    receipt["mapping_sha256"] = digest(mapping_bytes)
-    if not isinstance(mapping, dict):
-        raise ValueError("expected a JSON acceptance map")
-
-    task, design, approved, design_file = read_approval(args, receipt)
+def _acceptance_scope(args, receipt, mapping, task, approved):
+    """Bind the requested IDs to a full intake or the exact sealed section."""
     if not task and not args.requirement:
         raise ValueError("provide --task or the known --requirement IDs separately from the test map")
     location = task_directory(args.project, task) if task else None
@@ -278,10 +331,29 @@ def prepare_acceptance(args, receipt):
         if (requested and requested != ids) or mapping.keys() != ids:
             raise ValueError("tests must cover exactly the approved delivery scope")
         requested = ids
-    scope = requirement_scope(intake, requested, mapping, approved)
+    return requirement_scope(intake, requested, mapping, approved), location, intake
+
+
+def prepare_acceptance(args, receipt):
+    if args.context:
+        receipt["project_context"] = read_context(args.project, args.context, "verify")
+    mapping_bytes = args.map.read_bytes()
+    mapping = json.loads(mapping_bytes.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+    receipt["mapping_sha256"] = digest(mapping_bytes)
+    if not isinstance(mapping, dict):
+        raise ValueError("expected a JSON acceptance map")
+
+    task, design, approved, design_file = read_approval(args, receipt)
+    scope, location, intake = _acceptance_scope(args, receipt, mapping, task, approved)
     mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
+    items = intake["items"] if intake else (approved or {}).get("requirements", [])
+    advisory = advisory_ids(items)
+    if approved:
+        for key in advisory:
+            if active_coverage(approved["coverage"].get(key), proposal=True):
+                raise ValueError(f"{key}: an unadopted proposal cannot have active coverage")
     snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
-    return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot)
+    return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot, frozenset(advisory.intersection(scope)))
 
 
 def run_tests(project, command, receipt, *, private=False, timeout=None, keep_junit=None, strict=False, log=None):
@@ -316,7 +388,9 @@ def run_tests(project, command, receipt, *, private=False, timeout=None, keep_ju
 def summarize_acceptance(plan, results, suite_failed, receipt):
     rows = acceptance_results(plan.mapping, plan.scope, results, plan.approved_cases)
     receipt["requirements"] = rows
-    counts = Counter(row["status"] for row in rows.values())
+    if plan.advisory:
+        receipt["advisory"] = sorted(plan.advisory)
+    counts = requirement_counts(rows, plan.advisory)
     receipt["confirmed"] = counts["passed"] + counts["failed"] + counts["unverified"]
     receipt["passed"] = counts["passed"]
     if plan.location and read_checkpoint(plan.location) != plan.intake:
@@ -332,13 +406,14 @@ def brief_result(receipt, results):
     """Show blockers without replacing the original evidence in the review pipeline."""
     rows = receipt["requirements"]
     summary = {key: receipt[key] for key in ("status", "test_exit_code", "diagnostic", "intake_revision",
-                                                              "delivery_scope", "remaining")
+                                                              "delivery_scope", "remaining", "advisory")
                if key in receipt}
-    summary["counts"] = Counter(row["status"] for row in rows.values())
+    advisory = set(receipt.get("advisory", ()))
+    summary["counts"] = requirement_counts(rows, advisory)
     attention, mapped = {}, set()
     for identifier, row in rows.items():
         mapped.update(row["tests"])
-        if row["status"] in {"failed", "unverified", "pending"}:
+        if identifier not in advisory and row["status"] in {"failed", "unverified", "pending"}:
             issues = {key: state for key, state in row["tests"].items() if state != "passed"}
             missing = [case for case, tests in row.get("cases", {}).items() if not tests]
             attention[identifier] = {"status": row["status"], "tests": issues, "missing_cases": missing}

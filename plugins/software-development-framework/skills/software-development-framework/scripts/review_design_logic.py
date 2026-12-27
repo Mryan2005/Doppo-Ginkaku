@@ -9,7 +9,8 @@ from functools import partial
 
 from design_markdown import design_index, design_parts, validate_markdown
 from dev_snapshot import approved_test_snapshot
-from requirement_graph import STATUSES, identifiers, items_by_id, require_ready
+from requirement_graph import (STATUSES, active_coverage, advisory_ids, identifiers, items_by_id,
+                               require_ready, requirement_counts)
 from review_io import digest, has_text_fields, nonempty, run_cli, unique_keys
 from review_session import AGENTS, run_design_review, run_reviewer
 
@@ -87,15 +88,18 @@ def _acceptance_errors(identifier, links, known_tests, linked, require_tests):
         yield f"{identifier}: missing acceptance case or explicit review criterion"
 
 
-def _inactive_errors(identifier, status, links):
-    if status == "pending":
+def _inactive_errors(identifier, status, links, advisory):
+    if status == "pending" and identifier not in advisory:
         yield f"{identifier}: unresolved requirement affecting this review"
-    if links and (not isinstance(links, dict) or any(links.get(k) for k in ("section", "tests", "verification"))):
+    if active_coverage(links, proposal=identifier in advisory):
         yield f"{identifier}: {status} requirement cannot have active coverage"
 
 
 def _reviewed_items(candidate):
     requirements = items_by_id(candidate["requirements"])
+    for identifier, row in requirements.items():
+        if not has_text_fields(row, "source", "text", "status") or row["status"] not in STATUSES:
+            raise ValueError(f"{identifier}: requirements need id, source, text and a valid status")
     section = "delivery_scope" in candidate
     if section and (identifiers(candidate["delivery_scope"], "delivery_scope") != requirements.keys()
                     or any(row.get("status") != "confirmed" for row in requirements.values())):
@@ -108,15 +112,16 @@ def _coverage_diagnostics(candidate, parts, require_tests):
     sections, known_tests = design_index(parts)
     coverage = candidate["coverage"]
     requirements = _reviewed_items(candidate)
+    advisory = advisory_ids(candidate["requirements"])
     linked = set()
     errors = []
+    if advisory and not requirement_counts(requirements, advisory)["confirmed"]:
+        errors.append("review needs a confirmed requirement")
     for identifier, requirement in requirements.items():
-        status = requirement.get("status")
-        if not has_text_fields(requirement, "source", "text", "status") or status not in STATUSES:
-            raise ValueError(f"{identifier}: requirements need id, source, text and a valid status")
+        status = requirement["status"]
         links = coverage.get(identifier)
         if status != "confirmed":
-            errors.extend(_inactive_errors(identifier, status, links))
+            errors.extend(_inactive_errors(identifier, status, links, advisory))
             continue
         if not isinstance(links, dict) or not nonempty(links.get("section")):
             errors.append(f"{identifier}: missing design section")

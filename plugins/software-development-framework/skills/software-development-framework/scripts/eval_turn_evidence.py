@@ -6,6 +6,7 @@ import shutil
 from tempfile import TemporaryDirectory
 
 from eval_benchmark import write_json
+from eval_metrics import TURN_SIGNALS
 from eval_protocol import PLUGIN, case_list, load, signature, tree_files, tree_hash
 from review_io import nonempty, unique_keys
 from verify_dev_coverage import validate_mapping
@@ -23,6 +24,35 @@ def names(values, *, paths=False):
     return set(values)
 
 
+def validate_signals(turn, mapping, previous):
+    if "goal_change" in turn and type(turn["goal_change"]) is not bool:
+        raise ValueError("goal_change must be a boolean when supplied")
+    signals = turn.get("signals", {})
+    validate_mapping(signals, dict.fromkeys(TURN_SIGNALS))
+    selectors = {key for group in mapping.values() for key in group}
+    if any(not group or not set(group) <= selectors for group in signals.values()):
+        raise ValueError("map signals to nonempty groups of this turn's external assertions")
+    transitions = names(turn.get("from_previous", []))
+    if (transitions - signals.keys() or "first_delivery" in transitions
+            or any(not set(signals[key]) <= previous for key in transitions)):
+        raise ValueError("from_previous requires a matching assertion from the preceding turn")
+    return selectors
+
+
+def _check_turn_order(turn, index, paused):
+    kind = turn["kind"]
+    if (kind not in {"request", "delivery", "correction", "pause", "resume"}
+            or (index == 1 and kind != "request") or paused != (kind == "resume")
+            or not nonempty(turn["prompt"])):
+        raise ValueError("start with a request, follow pauses with a resume and supply each prompt")
+    writes = names(turn["writes"], paths=True)
+    actions = names(turn.get("actions", []))
+    if kind == "pause" and (writes or actions):
+        raise ValueError("no writes or other side effects during a pause")
+    names(turn["deliverables"], paths=True)
+    return kind == "pause"
+
+
 def turn_cases(root):
     cases = case_list(load(root / "suite.json"))
     for case in cases:
@@ -30,21 +60,16 @@ def turn_cases(root):
         turns = case["turns"]
         if not (folder / "starter").is_dir() or not isinstance(turns, list) or len(turns) < 2:
             raise ValueError("supply a starter and at least two turns")
-        paused = False
+        paused, first, previous = False, False, set()
         for index, turn in enumerate(turns, 1):
-            kind = turn["kind"]
-            if (kind not in {"request", "delivery", "correction", "pause", "resume"}
-                    or (index == 1 and kind != "request") or paused != (kind == "resume")
-                    or not nonempty(turn["prompt"])):
-                raise ValueError("start with a request, follow pauses with a resume and supply each prompt")
-            paused = kind == "pause"
-            writes = names(turn["writes"], paths=True)
-            actions = names(turn.get("actions", []))
-            if paused and (writes or actions):
-                raise ValueError("no writes or other side effects during a pause")
-            names(turn["deliverables"], paths=True)
+            paused = _check_turn_order(turn, index, paused)
             mapping = turn["mapping"]
             validate_mapping(mapping, mapping)
+            previous = validate_signals(turn, mapping, previous)
+            if "first_delivery" in turn.get("signals", {}):
+                if first:
+                    raise ValueError("mark the first delivery only once per case")
+                first = True
             checks = folder / "checks" / str(index)
             if not mapping or not all(mapping.values()) or not any(p.is_file() for p in checks.rglob("*")):
                 raise ValueError("each turn needs mapped external assertions and a checks/<turn> directory")
@@ -58,9 +83,10 @@ def observe(plan, arm, ticket, row, before, after, turn):
             or row["activation"] != plan["arms"][arm] or row["model"] != plan["model"]
             or row["budget"] != plan["budget"] or not all(nonempty(row[k]) for k in ("evidence", "session", "reply"))):
         raise ValueError("require independent host evidence, isolation, matching ticket and a delivered reply")
-    tokens = row.get("tokens")
-    if tokens is not None and (type(tokens) is not int or tokens <= 0):
-        raise ValueError("supply positive measured turn tokens or null")
+    for key in ("tokens", "elapsed_ms"):
+        value = row.get(key)
+        if value is not None and (type(value) is not int or value <= 0):
+            raise ValueError(f"supply positive measured turn {key} or null")
     writes = names(row["writes"], paths=True)
     actions = names(row["actions"])
     changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
@@ -120,8 +146,9 @@ def advance(args, plan, case, arm):
     if load(vault / "ticket.json") != ticket:
         raise ValueError("mismatched turn ticket")
     path = args.observation
+    excluded = (PLUGIN, args.run, args.suite, args.receipts, args.previous_plugin)
     if (not path or not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1
-            or any(path.resolve().is_relative_to(root) for root in (PLUGIN, args.run, args.suite))):
+            or any(path.resolve().is_relative_to(root) for root in excluded if root)):
         raise ValueError("supply a separate trusted host observation outside the run")
     raw = path.read_bytes()
     row = json.loads(raw, object_pairs_hook=unique_keys)

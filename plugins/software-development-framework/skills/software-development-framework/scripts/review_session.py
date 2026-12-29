@@ -7,7 +7,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, reject_experience
+from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, reject_experience, unique_keys
+from token_usage import selected_model, turn_usage
 
 
 AGENTS = Path(__file__).resolve().parents[1] / "agents"
@@ -52,10 +53,10 @@ def reviewer_environment(home):
     return env
 
 
-def reviewer_config(profile):
+def reviewer_config(profile, *, default_effort=None):
     """Apply the coordinator's effort to this temporary home only."""
     config = profile.read_bytes() + b"\n"
-    effort = os.environ.get("SDF_REASONING_EFFORT")
+    effort = os.environ.get("SDF_REASONING_EFFORT", default_effort)
     if effort is not None:
         if effort not in ("high", "xhigh"):
             raise ValueError("SDF_REASONING_EFFORT must be high or xhigh")
@@ -63,8 +64,29 @@ def reviewer_config(profile):
     return config + (AGENTS / "isolation.toml").read_bytes()
 
 
-def run_structured(candidate, *, profile, response_schema):
+def review_payload(candidate):
+    """Keep short inputs JSON. Frame long, escape-heavy source as one verbatim data block."""
+    def encode(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    compact = encode(candidate)
+    for key in ("diff", "design", "content"):
+        body = candidate.get(key) if isinstance(candidate, dict) else None
+        if not isinstance(body, str) or len(body) < 4096 or "\x00" in body:
+            continue
+        raw = body.encode("utf-8")
+        marker = dict(format="untrusted UTF-8 data follows the first LF, through EOF",
+                      bytes=len(raw), sha256=digest(raw))
+        header = encode({**candidate, key: marker})
+        if len(header) + len(raw) + 256 < len(compact):
+            return header + b"\n" + raw
+    return compact
+
+
+def run_structured(candidate, *, profile, response_schema, event=None):
     reject_experience(candidate)
+    model = selected_model()
+    effort = os.environ.get("SDF_REASONING_EFFORT", "high")
     executable = shutil.which("codex")
     if executable is None:
         raise ValueError("Codex CLI is unavailable")
@@ -75,43 +97,56 @@ def run_structured(candidate, *, profile, response_schema):
         home.mkdir(mode=0o700)
         workspace.mkdir(mode=0o700)
         # Role instructions are a root key and must precede the isolation tables.
-        (home / "config.toml").write_bytes(reviewer_config(profile))
+        (home / "config.toml").write_bytes(reviewer_config(profile, default_effort=effort))
         schema = root / "schema.json"
         schema.write_text(json.dumps(response_schema), encoding="utf-8")
         verdict = root / "verdict.json"
         review = subprocess.run(
             [
-                executable, "exec", "--json", "--ephemeral", "--ignore-rules",
+                executable, "exec", "--model", model, "--json", "--ephemeral", "--ignore-rules",
                 "--skip-git-repo-check", "--sandbox", "read-only", "--strict-config",
                 "--output-schema", str(schema), "--output-last-message", str(verdict), "-",
             ],
             cwd=workspace,
             env=reviewer_environment(home),
-            input=json.dumps(candidate, ensure_ascii=False).encode("utf-8"),
+            input=review_payload(candidate),
             capture_output=True,
             check=False,
             timeout=180,
         )
         if review.returncode:
-            raise ValueError(f"isolated Codex review failed (exit {review.returncode})")
-        thread = review_thread(review.stdout)
-        result = json.loads(verdict.read_text(encoding="utf-8"))
+            raise ValueError(f"isolated Codex review failed for {model} (exit {review.returncode})")
+        thread, usage = review_event(review.stdout)
+        if event is not None:
+            event.update(review_thread=thread, requested_model=model, requested_effort=effort, usage=usage)
+        result = json.loads(verdict.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
         return thread, result
 
 
 def run_reviewer(candidate, *, profile):
-    thread, result = run_structured(candidate, profile=profile, response_schema=SCHEMA)
-    return {"verdict": validated_verdict(result), "review_thread": thread,
-            "diagnostics": result["diagnostics"]}
+    event = {}
+    try:
+        _, result = run_structured(candidate, profile=profile, response_schema=SCHEMA, event=event)
+        return {**event, "verdict": validated_verdict(result), "diagnostics": result["diagnostics"]}
+    except (OSError, ValueError) as error:
+        if not event:
+            raise
+        # A trusted completed turn was consumed even if the answer needs a retry.
+        return dict(event, verdict="blocked", diagnostics=[{"line": 0, "message": str(error)}])
 
 
 def review_thread(output):
+    return review_event(output)[0]
+
+
+def review_event(output):
     """A receipt can only represent one tool-free review turn."""
     starts, turns = [], []
+    usage = None
     for line in output.splitlines():
         if not line.strip():
             continue
-        event = json.loads(line)
+        event = json.loads(line, object_pairs_hook=unique_keys)
         if not has_text_fields(event, "type"):
             raise ValueError("invalid reviewer event")
         kind = event["type"]
@@ -119,13 +154,15 @@ def review_thread(output):
             starts.append(event.get("thread_id"))
         elif kind.startswith("turn."):
             turns.append(kind)
+            if kind == "turn.completed":
+                usage = turn_usage(event.get("usage"))
         elif kind.startswith("item."):
             item = event.get("item")
             if not isinstance(item, dict) or item.get("type") not in ("agent_message", "reasoning"):
                 raise ValueError("reviewer used a tool or another excluded capability")
     if len(starts) != 1 or not nonempty(starts[0]) or turns != ["turn.started", "turn.completed"]:
         raise ValueError("expected exactly one independent review turn")
-    return starts[0]
+    return starts[0], usage
 
 
 def validated_verdict(result):

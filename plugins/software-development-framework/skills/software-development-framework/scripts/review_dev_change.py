@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 
+from counterexamples import check_receipt_pairs
 from design_intake import read_checkpoint, task_directory
 from delivery_scope import scope_summary
 from dev_handoff import (REVIEW_MODES, add_handoff_options, check_handoff_options, design_sessions,
@@ -17,7 +18,7 @@ from dev_hidden import check_suite, run_hidden
 from requirement_graph import advisory_ids, decision_fields, items_by_id, require_ready
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
 from review_session import AGENTS, run_reviewer
-from verify_dev_coverage import receipt_items
+from verify_dev_coverage import receipt_design, receipt_items
 
 
 ROLES = {
@@ -182,8 +183,29 @@ def check_handoff_evidence(args, packet):
     elif "delivery_scope" in acceptance:
         raise ValueError("full handoff cannot supply a scoped acceptance")
     check_requirement_text(packet["requirements"], approved["requirements"], "approved handoff")
+    check_receipt_pairs(approved, acceptance)
     _check_approved_cases(packet["requirements"], approved, acceptance)
     return handoff
+
+
+def _check_request(args, packet, handoff):
+    acceptance = packet["acceptance"]
+    project = args.project
+    if not handoff and "counterexamples" in acceptance and not args.design:
+        raise ValueError("provide the approved design to verify counterexamples")
+    if "task" in acceptance:
+        if args.design and not handoff:
+            receipt_design(acceptance, args.design)
+        checkpoint = read_checkpoint(task_directory(project, acceptance["task"]))
+        if (type(acceptance.get("intake_revision")) is not int
+                or checkpoint["revision"] != acceptance["intake_revision"]):
+            raise ValueError("requirements changed after the acceptance run")
+        check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
+        require_ready(checkpoint["items"], {r["id"] for r in packet["requirements"]})
+    elif args.design and not handoff:
+        approved = receipt_items(acceptance, project, args.design, allow_coverage_only=True)
+        if approved is not None:
+            check_requirement_text(packet["requirements"], approved, "original design")
 
 
 def check_current_evidence(args, packet):
@@ -197,17 +219,7 @@ def check_current_evidence(args, packet):
     elif any("tests" in row for row in acceptance["requirements"].values() if isinstance(row, dict)):
         raise ValueError("rerun acceptance with --snapshot before reviewing this project")
     handoff = check_handoff_evidence(args, packet)
-    if "task" in acceptance:
-        checkpoint = read_checkpoint(task_directory(project, acceptance["task"]))
-        if (type(acceptance.get("intake_revision")) is not int
-                or checkpoint["revision"] != acceptance["intake_revision"]):
-            raise ValueError("requirements changed after the acceptance run")
-        check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
-        require_ready(checkpoint["items"], {r["id"] for r in packet["requirements"]})
-    elif args.design and not handoff:
-        approved = receipt_items(acceptance, project, args.design, allow_coverage_only=True)
-        if approved is not None:
-            check_requirement_text(packet["requirements"], approved, "original design")
+    _check_request(args, packet, handoff)
     return handoff
 
 

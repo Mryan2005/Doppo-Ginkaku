@@ -240,6 +240,12 @@ codex plugin add software-development-framework@mryan2005-framework
 
 两档都优先节省总 Token。能复用同一职责的会话就复用，仅在任务彼此独立且并行能减少总消耗时拆分。Quick、Standard、Rigorous 另按风险确定，保留各自的必检项和角色隔离。
 
+默认固定宿主可用的最强适用模型。独立评审默认请求 `gpt-6.3-astra`，可由协调者按主机支持情况用 `SDF_MODEL` 指定本次型号。不会为了少用 Token 自动换小模型。评审使用隔离会话，不改全局配置。仅有请求参数不能证明实际用量，宿主提供完整数据后才[按成功交付统计](plugins/software-development-framework/skills/software-development-framework/references/eval.md#用量汇总)。
+
+从需求和真实调用中找可能破坏现有行为的条件，按[反例与对照](plugins/software-development-framework/skills/software-development-framework/references/design-acceptance.md#反例与对照)复用已有验收。比如保存响应迟到时检查新草稿是否还在，同时验证正常保存。已确认且在授权范围内的缺陷由开发阶段修复。独立验收分别重跑两种情况。
+
+[按符号读代码](plugins/software-development-framework/skills/project-map/references/symbols.md)支持 Python、TypeScript、TSX。先看签名与调用线索，核对版本后展开原文。同名候选和未解析的引用需要回查。长日志可以[先看异常和行号](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#读取长输出)，保留完整证据。
+
 需求清单有可信上版时，`/wish` 和 `/design` 可只读本轮变化，交付前仍逐项核对。`/dev` 的 [`--brief-dir`](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#可执行验收) 让模型先看计数与问题，原始测试日志、JUnit 和完整回执保存在项目外，供复查与验收。
 
 两档都可[精简开发自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。按改动影响挑选测试，不设固定数量上限。项目地图沿 Python 和 SQL 依赖、Java/Kotlin 导入与符号、Go 同包引用、JS/TS 相对导入和 C/C++ 相对头文件查找候选测试。缺口会标出，运行仍用项目原有工具。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。

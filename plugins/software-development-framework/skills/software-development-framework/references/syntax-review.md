@@ -2,6 +2,8 @@
 
 从项目根目录调用 Python 3.10+。`SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。SQL 检查另需 `python3 -m pip install -r "$SCRIPTS/requirements-sql.txt"`。独立审查需要可用的 Codex CLI 和文件登录或已有的 `OPENAI_API_KEY`。
 
+审查前按[模型与分工](engineering-team.md#按预计用量安排-agent)固定本次模型和强度。短材料直接传 JSON。转义开销较大的长文本以首行 JSON 和随后完整原文传给模型，字段标明字节数及 SHA-256。两位审查员独立读取证据，原始输入、验收条件、回执指纹和保存门槛不变。
+
 ## 独立逻辑审查与需求覆盖
 
 将候审 Markdown 全文、清单条目、覆盖映射和必要的项目证据组成 UTF-8 JSON。每项证据含 `source` 和 `text`。有影响的未决项标 `pending`。概念稿可用对应小节内的 `verification` 代替用例，并将 `tests` 留空。建档稿将清单的 `task` 和 `intake_revision` 一起写入包顶层，取值为任务 UUID 和清单的整数 `revision`。保存核验、交接及带清单验收用同一项目和 `--task`。无任务草稿和旧格式可同时省略两项。

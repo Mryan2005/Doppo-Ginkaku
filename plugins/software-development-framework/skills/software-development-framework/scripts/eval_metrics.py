@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from review_io import nonempty
+from token_usage import exclusive_tokens
 
 
 TURN_SIGNALS = ("first_delivery", "wrong_target", "preservation_failure", "repeat_question", "repeat_test",
@@ -16,10 +16,10 @@ def paired(pairs, control="baseline"):
     both = counts[True, True]
 
     def score(hits):
-        return dict(passed=hits, percent=round(hits * 100 / total, 2))
+        return dict(passed=hits, percent=round(hits * 100 / total, 2) if total else None)
 
     return dict(total=total, **{control: score(both + lost)}, framework=score(both + gained),
-                change_pp=round(100 * (gained - lost) / total, 2), gained=gained, lost=lost,
+                change_pp=round(100 * (gained - lost) / total, 2) if total else None, gained=gained, lost=lost,
                 both_passed=both, both_failed=counts[False, False])
 
 
@@ -27,29 +27,11 @@ def _complete_total(values):
     return sum(values) if None not in values else None
 
 
-def exclusive_tokens(job, row, model, budget, seen, references):
-    """Sum a complete host run only once, including every descendant."""
-    if not isinstance(row.get("subagents"), list):
-        raise ValueError(f"{job}: list all child sessions, including descendants")
-    counts = []
-    for agent in [row, *row["subagents"]]:
-        key = agent["session"]
-        if not nonempty(key) or key.strip() in seen:
-            raise ValueError(f"{job}: use a unique fresh session for each participant")
-        seen.add(key.strip())
-        evidence = agent.get("evidence")
-        if not nonempty(evidence) or evidence.strip() in references:
-            raise ValueError(f"{job}: provide a distinct host evidence locator for each participant")
-        references.add(evidence.strip())
-        if agent["model"] != model or agent["budget"] != budget:
-            raise ValueError(f"{job}: model or budget changed")
-        if agent is not row and agent.get("subagents"):
-            raise ValueError(f"{job}: flatten child sessions before scoring")
-        tokens = agent.get("tokens")
-        if tokens is not None and (type(tokens) is not int or tokens <= 0):
-            raise ValueError(f"{job}: require positive exclusive token totals or null")
-        counts.append(tokens)
-    return _complete_total(counts)
+def _delivery_cost(tokens, passed):
+    # Count the work spent on failures and retries even when they did not deliver.
+    total, delivered = _complete_total(tokens), sum(passed)
+    return dict(total_tokens=total, successful_tasks=delivered,
+                tokens_per_success=round(total / delivered, 2) if total is not None and delivered else None)
 
 
 def validate_sessions(plan, sessions, jobs):
@@ -101,7 +83,7 @@ def arm_metrics(rows):
         regression_defects=defects,
         duplicate_delta=_complete_total(deltas),
         mean_rework=round(rework / len(rows), 4),
-        total_tokens=_complete_total(usage),
+        **_delivery_cost(usage, (attempt["passed"] for _, attempt in final)),
         false_completion=_false_completion(claims),
     )
 
@@ -141,19 +123,20 @@ def _signal_metrics(turns):
 
 def _turn_metrics(records):
     turns = [row for record in records for row in record["turns"]]
+    delivered = [record["passed"] for record in records]
     requirements = []
     kinds = defaultdict(list)
     for row in turns:
         kinds[row["kind"]].append(row["passed"])
         requirements.extend(row["requirements"].values())
     changes, signals = _signal_metrics(turns)
-    return dict(tasks=rate([record["passed"] for record in records]),
+    return dict(tasks=rate(delivered),
                 turns=rate([row["passed"] for row in turns]), requirements=rate(requirements),
                 by_kind={kind: rate(values) for kind, values in kinds.items()},
                 permission_violations=rate([not row["authorized"] for row in turns]),
                 goal_change=changes, signals=signals,
                 total_elapsed_ms=_complete_total([row["elapsed_ms"] for row in turns]),
-                total_tokens=_complete_total([row["tokens"] for row in turns]))
+                **_delivery_cost([row["tokens"] for row in turns], delivered))
 
 
 def summarize_turns(results, control="baseline"):

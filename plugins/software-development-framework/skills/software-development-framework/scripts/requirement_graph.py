@@ -37,6 +37,7 @@ def requirement_counts(rows, advisory):
 def active_coverage(links, *, proposal=False):
     """A proposal with files attached is tied to actual work, even without a test selector."""
     return bool(links) and (not isinstance(links, dict) or (proposal and bool(links.get("files")))
+                            or "counterexamples" in links
                             or any(links.get(k) for k in ("section", "tests", "verification")))
 
 

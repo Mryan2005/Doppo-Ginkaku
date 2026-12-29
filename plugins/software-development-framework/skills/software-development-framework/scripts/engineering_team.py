@@ -8,6 +8,7 @@ import sys
 
 from dev_snapshot import project_relative_file
 from review_io import nonempty, read_json, read_source, unique_keys
+from token_usage import measured_range, selected_model
 
 
 PROFILES = {
@@ -148,16 +149,17 @@ def execution_steps(mode, sessions, parallel):
     return steps
 
 
-def _usage_range(args, effort):
+def _attach_range(args, plan):
     if os.environ.get("SDF_ISOLATED_REVIEW") == "1":
         raise ValueError("isolated review cannot access --usage")
-    from token_usage import measured_range
     try:
         usage = read_json(args.usage)
     except (OSError, ValueError) as error:
         raise ValueError("cannot read --usage as JSON with unique keys") from error
-    return measured_range(usage, mode=args.mode, effort=effort, workload=args.workload,
-                          model=args.model, project=args.project)
+    measured = measured_range(usage, mode=args.mode, effort=plan["reasoning_effort"],
+                              workload=args.workload, model=args.model, project=args.project)
+    if measured is not None and not plan["provisional"] and plan.get("model", args.model) == args.model:
+        plan["measuredRange"] = measured
 
 
 def _dimensions(args):
@@ -183,10 +185,10 @@ def execution_plans(args, sessions):
         effort = "high" if dimensions["complexity"] in ("low", "medium") else "xhigh"
     plan = dict(label=label, reasoning_effort=effort, provisional=provisional, batching=batching,
                 steps=execution_steps(args.mode, sessions, args.parallel_confirmed))
+    if dimensions or "SDF_MODEL" in os.environ:
+        plan["model"] = selected_model()
     if args.usage:
-        measured = _usage_range(args, effort)
-        if measured is not None and not provisional:
-            plan["measuredRange"] = measured
+        _attach_range(args, plan)
     return dict(**dimensions, tokenPlan=plan, testPlan=dev_test_plan(args, load, report))
 
 

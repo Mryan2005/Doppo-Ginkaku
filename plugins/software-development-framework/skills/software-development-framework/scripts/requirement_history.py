@@ -1,6 +1,7 @@
 """Compare immutable checkpoints without reviving old approvals or erasing later decisions."""
 from uuid import UUID
 
+from counterexamples import case_pairs
 from project_state import project_directory
 from requirement_graph import (blockers, changed_ids, closure, dependencies, identifiers, impacted,
                                items_by_id, validate_graph)
@@ -87,11 +88,12 @@ def _coverage(packet, before):
     if (any(index.get(k) != row for k, row in reviewed.items())
             or not isinstance(links, dict) or links.keys() - reviewed.keys()):
         raise ValueError("impact packet does not match baseline requirements")
-    for entry in links.values():
+    for key, entry in links.items():
         if not isinstance(entry, dict) or not isinstance(entry.get("section", ""), str):
             raise ValueError("expected design coverage with section names")
         for field in ("tests", "files"):
             identifiers(entry.get(field, []), field)
+        case_pairs(key, entry)
     return links
 
 
@@ -127,6 +129,25 @@ def check_answer(before, revisions, current, changes, updated):
         raise ValueError("recheck the answer against intervening changes to " + ", ".join(sorted(stale)))
 
 
+def _verification_links(index, affected, links):
+    """Recheck applicable guards without marking them edited or expanding to unrelated consumers."""
+    active = {key for key in affected if index[key]["status"] == "confirmed"}
+    guards = {key for key in closure(active, dependencies(index))
+              if index[key].get("kind") == "guard" and index[key]["status"] == "confirmed"}
+    review = affected | guards
+    selected = sorted(review & links.keys())
+    report = dict(sections=sorted({links[k]["section"] for k in selected if links[k].get("section")}),
+                  tests=sorted({t for k in selected for t in links[k].get("tests", [])}),
+                  unmapped_requirements=sorted(review - links.keys()))
+    if guards:
+        report["recheck_guards"] = sorted(guards)
+    pairs = {k: links[k]["counterexamples"] for k in selected
+             if "counterexamples" in links[k] and index[k]["status"] == "confirmed"}
+    if pairs:
+        report["counterexamples"] = pairs
+    return report
+
+
 def describe_impact(before, after, revisions, packet, files):
     """Advisory only. A return to identical text does not invalidate the intervening history."""
     links = _coverage(packet, before)
@@ -147,6 +168,4 @@ def describe_impact(before, after, revisions, packet, files):
                 unaffected=sorted(index.keys() - affected), blocked=blocked,
                 recheck_handoff=bool(files or after["revision"] != before["revision"]),
                 context_changed=context, unmapped_files=sorted(missing),
-                sections=sorted({links[k]["section"] for k in affected & links.keys() if links[k].get("section")}),
-                tests=sorted({t for k in affected & links.keys() for t in links[k].get("tests", [])}),
-                unmapped_requirements=sorted(affected - links.keys()))
+                **_verification_links(index, affected, links))

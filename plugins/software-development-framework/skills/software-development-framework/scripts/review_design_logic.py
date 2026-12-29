@@ -7,6 +7,7 @@ import json
 import re
 from functools import partial
 
+from counterexamples import design_pairs
 from design_markdown import design_index, design_parts, validate_markdown
 from dev_snapshot import approved_test_snapshot
 from requirement_graph import (STATUSES, active_coverage, advisory_ids, identifiers, items_by_id,
@@ -51,6 +52,10 @@ def _candidate_diagnostics(candidate, require_tests, require_behavior):
     # Report missing links with their requirement IDs before general syntax errors.
     parts = list(design_parts(candidate["design"]))
     diagnostics = _coverage_diagnostics(candidate, parts, require_tests)
+    try:
+        design_pairs(candidate, coverage, parts=parts)
+    except ValueError as error:
+        diagnostics.append({"line": 0, "message": str(error)})
     if require_behavior and not diagnostics:
         validate_markdown(parts, require_tests=require_tests, require_behavior=True)
     return diagnostics

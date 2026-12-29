@@ -48,9 +48,22 @@ python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map 
 - 有[项目地图](project-context.md)时追加 `--context "$CURRENT_CONTEXT"`，取编辑后 `context --stage verify` 的 JSON。测试和评审都会复核本次源码版本。
 - `--snapshot` 逐个列出相关实现、测试、配置与夹具，包括本轮直接复用且影响结果的项目源码，即使该文件没有改动。获批验收文件自动纳入。工具替换 `{junit}` 并记录报告和文件指纹。检查回执的 `scope` 和 `status`。漏测、跳过、歧义、未知或失败均不能计为通过。
 
+### 读取长输出
+
+只取获准读取的当期公开构建或测试日志，保留原文件和退出码。短输出直接读。`--brief-dir` 遇到警告或错误线索时附 `log_alerts` 数量、行号和指纹，不改原证据或判定。
+
+```sh
+python3 -B "$SCRIPTS/brief_output.py" "$RUN/tests.log"
+python3 -B "$SCRIPTS/brief_output.py" "$RUN/tests.log" --expect "$SHA" --line 42
+```
+
+只折叠整行成功项和空白分隔。`attention`、`other` 分页，`next` 非空时带上 `--expect` 和 `--start` 续读。`--find` 搜索原始行，含折叠项。按行号展开长行。分类可能误判或漏报，先看失败、跳过与警告，再查相关上下文。不得由计数推定通过、以摘要替换 JUnit 或向开发者暴露隐藏日志。
+
 ### 核验修复
 
 按[故障修复](bug-repair.md)从同一入口复验。修复前后各运行一次上面的公开验收命令，保持需求、映射、相对参数、测试、夹具和快照路径一致。用 `--keep-junit` 分别保留两个原报告，回执也分别保存。原版因目标断言失败而返回非零是预期现象，先核实实际失败点。每个测试或夹具用 `--test-file`，每个反例用 `--witness`。限定修改范围时可加 `--control 需求ID 选择器` 指定要保持原状的相邻场景。该断言须在两版都通过，不能与反例使用同一选择器。两个参数都可以重复。
+
+已有[反例与对照](design-acceptance.md#反例与对照)时，保留两份原始 JUnit，使用 `--design "$PACKET" --map "$MAP" --counterexample R001 stale` 即可取代该对的 `--witness` 和 `--control`。核验会从原映射重建两轮用例，原先确实有专属断言失败、修后通过且对照始终通过，才能认定该反例修复。
 
 ```sh
 python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" \

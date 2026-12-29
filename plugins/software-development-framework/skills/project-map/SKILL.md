@@ -81,6 +81,8 @@ Framework 的 `/wish`、`/design`、`/dev`、`/verify` 按[分阶段读取](../s
 
 ## 提取事实
 
+已知 Python、TS 或 TSX 路径和符号时，用 [`symbol` 按需读取定义](references/symbols.md)。先看签名、行号和静态引用，确需实现细节时带同一修订展开正文。
+
 ```sh
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read
 python3 -B "$MAP/scripts/project_map.py" --project "$ROOT" read --query "$TERM_TO_FIND"

@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from xml.etree.ElementTree import ParseError
 
+from counterexamples import independent_observations
 from design_intake import items_by_id, read_checkpoint, task_directory
 from dev_handoff import design_sessions
 from dev_snapshot import project_relative_file, tracked_change
@@ -54,12 +55,22 @@ def _implementation_files(root, key, locations, snapshot):
         yield name
 
 
-def check_mapping(root, mapping, rows, snapshot):
+def _independent_cases(key, acceptance, assertions, row):
+    if pairs := acceptance.get("counterexamples", {}).get(key):
+        linked = independent_observations(key, pairs, acceptance["requirements"][key]["cases"], assertions)
+        row["counterexamples"] = pairs
+        for selector, name in linked.items():
+            row["assertions"][selector]["case"] = name
+
+
+def check_mapping(root, mapping, rows, snapshot, acceptance=None):
     confirmed = {key for key, row in rows.items() if row["status"] == "unverified"}
     if not isinstance(mapping, dict) or set(mapping) != confirmed:
         raise ValueError("independent map must cover exactly the confirmed requirements")
     sources, tests = set(), set()
     for key, entry in mapping.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"{key}: expected an independent map entry")
         locations = entry.get("implementation")
         assertions = entry.get("assertions")
         sources.update(_implementation_files(root, key, locations, snapshot))
@@ -73,6 +84,7 @@ def check_mapping(root, mapping, rows, snapshot):
             selector: dict(file=assertion["file"], expected=assertion["expected"], result="unverified")
             for selector, assertion in assertions.items()
         })
+        _independent_cases(key, acceptance or {}, assertions, rows[key])
     return sources, tests
 
 
@@ -316,7 +328,8 @@ def run_independent(args, report, packet, items, handoff):
     if (args.command[1:].count("{tests}") != 1
             or not any("{junit}" in arg for arg in args.command[1:])):
         raise ValueError("provide a trusted test command with {tests} and {junit} after --")
-    sources, tests = check_mapping(args.project.resolve(), read_json(args.independent_map), rows, acceptance["snapshot"])
+    sources, tests = check_mapping(args.project.resolve(), read_json(args.independent_map), rows,
+                                   acceptance["snapshot"], acceptance)
     tests.update(project_scope(args, report, acceptance, review.get("base_revision"),
                                implementation=sources, mapped_tests=tests))
     if sources & tests:

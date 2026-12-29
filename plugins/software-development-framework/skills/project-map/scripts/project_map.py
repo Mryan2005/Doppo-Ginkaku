@@ -298,8 +298,8 @@ def parse_args():
         cli.error(f"{args.command} requires a single --project")
     if multi and args.github:
         cli.error("a single --github revision cannot identify multiple projects")
-    if args.command == "analyze" and (args.notes is not None or args.pypi):
-        cli.error("analyze uses only local project evidence, without --notes or --pypi")
+    if args.command in ("analyze", "symbol") and (args.notes is not None or args.pypi):
+        cli.error(f"{args.command} uses only local project evidence, without --notes or --pypi")
     return args, roots
 
 
@@ -307,16 +307,29 @@ def indexed_report(root, args):
     pin, fingerprints = manifest(root, args.file)
     if getattr(args, "expect", None) is not None and args.expect != pin["revision"]:
         raise ValueError("project context changed; refresh source evidence before editing")
-    index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
-                        measure=args.command == "quality")
-    snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
-    if args.command == "quality":
+    if args.command == "symbol":
+        from pm_symbols import check_query, symbol_report
+        check_query(args, fingerprints)
+    index = None
+    # A pinned definition needs neither a second whole-project graph nor the persisted cache.
+    if args.command == "symbol" and args.body and args.path.endswith(".py"):
+        index = SourceIndex(root, [args.path], fingerprints=fingerprints)
+    elif args.command != "symbol" or args.path.endswith(".py"):
+        index = SourceIndex(root, fingerprints, fingerprints=fingerprints, persist=args.index and not args.no_save,
+                            measure=args.command == "quality")
+    if args.command == "symbol":
+        result = symbol_report(root, args, pin["revision"], fingerprints, index)
         if manifest(root, args.file)[0] != pin:
-            raise ValueError("project changed during the scan; re-run quality")
-        result = quality_report(root, index.rows, args, pin, fingerprints)
+            raise ValueError("project changed during the scan; re-run symbol")
     else:
-        result = change_context(root, snapshot.data, args, pin, list(fingerprints), index=index)
-    if index.path:
+        snapshot = Snapshot(root, set(args.pypi), args.notes, index=index)
+        if args.command == "quality":
+            if manifest(root, args.file)[0] != pin:
+                raise ValueError("project changed during the scan; re-run quality")
+            result = quality_report(root, index.rows, args, pin, fingerprints)
+        else:
+            result = change_context(root, snapshot.data, args, pin, list(fingerprints), index=index)
+    if index and index.path:
         index.save()
         result["index"] = index.stats
     return result
@@ -376,7 +389,7 @@ def run(args, roots):
     if args.command == "analyze":
         from pm_analysis import analyze
         return analyze(root, args.path, args.start, args.limit)
-    if args.command in ("context", "quality"):
+    if args.command in ("context", "quality", "symbol"):
         return indexed_report(root, args)
     if args.command == "text":
         from pm_text_export import curated, export_text
@@ -401,7 +414,7 @@ def main():
         args, roots = parse_args()
         result = run(args, roots)
         if result is not None:
-            compact = args.command == "context" and args.stage == "dev"
+            compact = args.command == "symbol" or (args.command == "context" and args.stage == "dev")
             print(json.dumps(result, ensure_ascii=False, separators=(",", ":") if compact else None))
     except KeyboardInterrupt:
         return 0

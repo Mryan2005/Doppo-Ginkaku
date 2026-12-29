@@ -74,6 +74,22 @@ python3 -B "$SCRIPTS/eval_framework.py" score --suite "$SUITE" --run "$RUN" \
 
 `comparisons` 按题号和轮次将当前 Framework 分别与其余三组配对。`requirements` 和 `tasks` 列出变化百分点，`differences` 定位逐条改善和退步，`token_delta` 为当前总量减对照总量，任一方缺失则为空。报告独立题数、轮次、各组实测值、失败明细和限制。事前约定基准组、质量相当的判据和样本要求。只有真实完整配对且质量相当时才计算 `(基准总 Token − 当前总 Token) ÷ 基准总 Token`，保留负值。**节省 20% 是待验证目标**。未经约定、缺项、模拟记录、静态检查或小型公开校准均不能证明达标。全部结束后，只有相同验收结果和实际用量才可作为[Token 经验](experience-records.md)。
 
+## 用量汇总
+
+协调者只用宿主提供的当次脱敏实测。独立评审回执的 `usage` 来自 `codex exec --json` 的 `turn.completed`，失败判定也计入。`requested_model` 和 `requested_effort` 是请求值，需与宿主实际设置核对。不读历史聊天，不把用量交给评审。
+
+```sh
+python3 -B "$SCRIPTS/token_usage.py" "$HOST_RECORD" --review "$REVIEW"
+```
+
+输入是上文格式的一个宿主会话记录，附 `source="usage"` 和 `complete`。由宿主核对完整的 `subagents` 列表，含失败、重试和全部后代。独占实测填 `tokens` 或 `usage` 对象。输入加输出即总量，缓存输入和推理输出已分别包含。同一审查可留空 `tokens`，用多个 `--review` 文件按实际 `review_thread` 匹配，支持单份设计或多个角色的开发回执。缺测、未确认完整时 `total_tokens` 为 `null`。多源计数互补，输入、输出、缓存或推理计数冲突时拒绝汇总。重号、证据重复、型号或预算不一致也不合计。
+
+```json
+{"source":"usage","complete":true,"session":"main","model":"host-model","budget":"high","evidence":"run#1","usage":{"input_tokens":300,"output_tokens":50},"subagents":[{"session":"review","model":"host-model","budget":"high","evidence":"run#2","tokens":null}]}
+```
+
+示例数字只说明格式。输出保留主会话独占 `tokens` 和各子会话用量。附有 `project`、`mode`、`workload` 的完整记录可组成数组交给[同类任务预估](engineering-team.md#何时给出-token-数值)。四组与多轮评测中 `tokens_per_success` 为全组总量除以最终通过的任务数 `successful_tasks`。分子含未通过任务的消耗。分母为零或用量不全时留空。与需求完成、首次验收、回归、越权、返工和错误完成声明一起比较。
+
 ## 两组配对
 
 原有[词典联想样例](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/tree/main/benchmarks/dictionary) 和未标注隐藏、回归的旧套件沿用两组命令。这里用已装 pytest 的隔离环境。

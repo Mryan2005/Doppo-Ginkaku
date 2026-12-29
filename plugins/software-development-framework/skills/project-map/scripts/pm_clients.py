@@ -205,7 +205,7 @@ def script_source(file, raw):
     return bytes(result)
 
 
-def parse_clients(root, clients, warn, *, modules=False):
+def parse_clients(root, clients, warn, *, modules=False, symbols=False):
     try:
         from tree_sitter import Language, Parser
         import tree_sitter_typescript as ts
@@ -226,7 +226,7 @@ def parse_clients(root, clients, warn, *, modules=False):
         if len(raw) > 2 * 1024 * 1024:
             warn(file, 0, "跳过超过 2 MiB 的前端文件")
             continue
-        if not modules and b"fetch" not in raw and b"axios" not in raw:
+        if not modules and not symbols and b"fetch" not in raw and b"axios" not in raw:
             continue
         if modules and (not parsers or not re.search(rb"\b(?:class|interface|enum|import|export|require)\b", raw)):
             yield file, raw, None

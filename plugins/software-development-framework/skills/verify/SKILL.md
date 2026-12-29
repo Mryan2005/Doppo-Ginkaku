@@ -18,7 +18,7 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 ## 独立取证
 
-从[原操作](../software-development-framework/references/lifecycle.md#把更正落到具体操作)和相邻对照分别取证。核实条目的 `focus` 与实际对象、入口及交付物相符。原型操作、模拟响应、真实服务和发布结果只证明各自观察到的部分。未采纳的独立备选按原清单识别，普通待定项仍阻止整单通过。
+从[原操作](../software-development-framework/references/lifecycle.md#把更正落到具体操作)和相邻对照分别取证。按[配对用例](../software-development-framework/references/design-acceptance.md#反例与对照)独立找漏测的输入，核对真实动作与副作用。核实条目的 `focus` 与实际对象、入口及交付物相符。原型操作、模拟响应、真实服务和发布结果只证明各自观察到的部分。未采纳的独立备选按原清单识别，普通待定项仍阻止整单通过。
 
 用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage verify --no-save` 查变更后的入口、共享依赖和越界差异。回读调用与断言，逐项独立映射实现、输入、预期和测试文件。核对成功、失败、边界与禁止副作用，另找反例。修复任务按[修复前后证据](../software-development-framework/references/dev-evidence.md#核验修复)独立核实输入、分支、失败原因和修复结果，跨层故障从[原入口](../software-development-framework/references/runtime.md)核对最终结果。只验到下层时保留缺口。界面变更按[界面取舍](../software-development-framework/references/design-ui.md#界面取舍)验证删减后任务仍可完成，涉及彩蛋时复验正常触发与防误触，检查残留空菜单、失效控件和重复触发。检查优化是否偏离用户指定做法、遗漏结果或改变副作用。对性能要求和提速结论按[同条件测量](../software-development-framework/references/performance.md)独立复测，分别报告功能和性能证据。
 

@@ -21,6 +21,8 @@
 
 另用项目外的 `VERIFY_MAP` 保存验收者自己的 JSON。整单的键覆盖全部且仅已确认的需求。[分节交付](lifecycle.md#分节批准与交接)则严格等于审核过的 `delivery_scope`。每条 `implementation` 至少给一个快照内的真实实现位置，行号从 1 开始。每个 `assertions` 键为 JUnit 的 `classname#name`，无类名时用 `name`。记录输入、预期与断言所在文件。普通路径相对项目，`@` 开头的临时探针相对映射文件所在目录，须位于项目外。
 
+有[配对用例](design-acceptance.md#反例与对照)时，另选边界输入或执行顺序，分别验证反例和对照。已唯一关联的选择器自动识别，新选择器在对应 `assertions` 条目填 `case`。不能把共享检查重贴为某一侧证据。
+
 ```json
 {
   "R001": {

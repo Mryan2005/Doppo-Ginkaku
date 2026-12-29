@@ -18,6 +18,8 @@ from delivery_scope import scope_summary, selected_items
 from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
 from requirement_graph import LINKS, active_coverage, advisory_ids, decision_fields, require_ready, requirement_counts, validate_graph
 from project_context import check_project_context, read_context
+from brief_output import page as log_page
+from counterexamples import check_receipt_pairs, design_pairs, distinct_observations
 from dev_junit import read_results
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
 from review_io import digest, nonempty, run_cli, unique_keys
@@ -45,7 +47,7 @@ def requirement_scope(intake, requested, mapping, approved=None):
             if not requested or identifier in requested}
 
 
-def _receipt_design(receipt, design):
+def receipt_design(receipt, design):
     if not design:
         raise ValueError("provide --design to check the original design")
     raw = design.read_bytes()
@@ -54,6 +56,7 @@ def _receipt_design(receipt, design):
     approved = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     if not isinstance(approved, dict):
         raise ValueError("expected an approved design packet")
+    check_receipt_pairs(approved, receipt)
     return approved
 
 
@@ -64,7 +67,7 @@ def _decision(item):
 
 def check_delivery_design(receipt, design, items, intake):
     """A narrow public run may omit work. A complete verification may not."""
-    approved = _receipt_design(receipt, design)
+    approved = receipt_design(receipt, design)
     validate_intake_binding(approved, intake)
     original = items_by_id(items)
     if "requirements" in approved:
@@ -94,7 +97,7 @@ def receipt_items(receipt, project, design, *, allow_coverage_only=False):
         current = read_checkpoint(task_directory(project, receipt["task"]))
         validate_revision(receipt.get("intake_revision"), current, "acceptance")
         return current["items"]
-    approved = _receipt_design(receipt, design)
+    approved = receipt_design(receipt, design)
     validate_intake_binding(approved, None)
     rows = approved.get("requirements", [])
     if allow_coverage_only and ("requirements" not in approved or
@@ -185,6 +188,13 @@ def expand_approved_cases(mapping, scope, approved):
             continue
         result[identifier] = _case_selectors(identifier, coverage, mapping)
     return result
+
+
+def case_mapping(approved_cases):
+    return {
+        identifier: list(dict.fromkeys(selector for tests in cases.values() for selector in tests))
+        for identifier, cases in approved_cases.items()
+    }
 
 
 def acceptance_results(mapping, scope, results, approved_cases=None):
@@ -279,18 +289,31 @@ def _check_active_selectors(mapping, scope, detailed):
             raise ValueError(f"{identifier}: {status} requirement cannot have mapped tests")
 
 
+def approved_mapping(mapping, scope, approved):
+    """Use the same approved case binding for acceptance, replay and repair."""
+    if not isinstance(mapping, dict):
+        raise ValueError("expected an acceptance map")
+    _check_active_selectors(mapping, scope, True)
+    cases = expand_approved_cases(mapping, scope, approved)
+    selected = design_pairs(approved, scope)
+    for identifier, pairs in selected.items():
+        distinct_observations(identifier, pairs, cases.get(identifier, {}))
+    selectors = case_mapping(cases)
+    validate_mapping(selectors, scope)
+    return selectors, cases, selected
+
+
 def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
-    _check_active_selectors(mapping, scope, design is not None)
     approved_cases = None
     if design is not None:
         validate_approved_requirements(approved, intake, scope)
-        approved_cases = expand_approved_cases(mapping, scope, approved)
-        mapping = {
-            identifier: list(dict.fromkeys(selector for tests in cases.values() for selector in tests))
-            for identifier, cases in approved_cases.items()
-        }
+        mapping, approved_cases, selected = approved_mapping(mapping, scope, approved)
+        if selected:
+            receipt["counterexamples"] = selected
         receipt["design_sha256"] = digest(design)
-    validate_mapping(mapping, scope)
+    else:
+        _check_active_selectors(mapping, scope, False)
+        validate_mapping(mapping, scope)
     receipt["scope"] = list(scope)
     if not scope:
         raise ValueError("empty verification scope")
@@ -429,7 +452,15 @@ def output_result(receipt, results, directory):
                 print(json.dumps(receipt, ensure_ascii=False), file=stream)
         except OSError as error:
             receipt.update(status="incomplete", diagnostic=f"cannot save full receipt: {error}")
-        print(json.dumps(brief_result(receipt, results), ensure_ascii=False))
+        summary = brief_result(receipt, results)
+        try:
+            log = log_page(directory / "tests.log", limit=3)
+            if log["alerts"]:
+                summary["log_alerts"] = dict(count=log["alerts"], lines=[n for n, _ in log["attention"]],
+                                             sha256=log["sha256"])
+        except (OSError, ValueError):
+            summary["log_unavailable"] = True
+        print(json.dumps(summary, ensure_ascii=False))
     else:
         print(json.dumps(receipt, ensure_ascii=False))
 

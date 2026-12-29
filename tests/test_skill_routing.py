@@ -32,7 +32,7 @@ COMMANDS = {
     "train": ["/train", "/train wish", "/train design", "/train dev", "/train cases",
               "/train case", "/train create", "/train upload"],
     "experience": ["/experience"],
-    "status": ["/status"],
+    "status": ["/status", "/status kanban"],
     "resume": ["/resume"],
     "version": ["/version", "/version goal", "/version plan"],
     "merge": ["/merge", "/merge check", "/merge status", "/merge review", "/merge policy"],

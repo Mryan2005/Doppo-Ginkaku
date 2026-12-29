@@ -15,6 +15,7 @@
 | 你说 | 插件怎么处理 |
 | --- | --- |
 | 昨天做到哪了？ | 按时间核对进度，指出还差什么，保持只读 |
+| @Software Development Framework 看看还有什么没完成 | Codex 对话里直接显示[四列看板](plugins/software-development-framework/skills/software-development-framework/references/progress.md#对话内看板)。点卡片查看来源、前置项和测试依据。也可用 `/status kanban` |
 | 这个按钮在哪改？ | 给出相关文件、行号和点击后调用的函数 |
 | 就把刚才那个按钮改成“收藏”，其他别动 | 沿用刚才定位的对象，限定范围修改并验证 |
 | 收藏后刷新就没了，查下原因，先别改 | 只读排查，给出证据和修复建议 |

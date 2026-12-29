@@ -69,6 +69,9 @@ sys.exit(int(action == "error"))
         self.assertTrue(self.batch("--reuse")["reused"])
 
     def test_original_cli_preserves_failure_and_missing_until_each_is_fixed(self):
+        def card():
+            return self.app.call("kanban", self.app.task)["groups"][0]["cards"][0]
+
         self.write_report('<testcase name="check"><failure/></testcase>')
         self.batch(selector="check", ok=False)
         self.write_report('<testcase name="check"/>')
@@ -76,13 +79,17 @@ sys.exit(int(action == "error"))
         self.batch(selector="check", env="other")
         evidence = self.status()["R001"]
         self.assertEqual(evidence["state"], "failed")
+        self.assertEqual(card()["lane"], "blocked")
+        self.assertEqual(card()["checks"], evidence["checks"])
         self.assertCountEqual([c["outcome"] for c in evidence["checks"]], ["passed", "failed", "missing"])
         self.assertEqual(len({c["environment_sha256"] for c in evidence["checks"]}), 2)
         self.batch(selector="check")
         self.assertEqual(self.status()["R001"]["state"], "incomplete")
+        self.assertEqual(card()["reason"], "incomplete")
         self.write_report('<testcase name="missing"/>')
         self.batch(selector="missing")
         self.assertEqual(self.status()["R001"]["state"], "self_test_passed")
+        self.assertEqual(card()["reason"], "tested")
 
     def test_plan_is_additive_scoped_and_private(self):
         self.plan.write_text(json.dumps({"R001": {"sensitive-label": ["check"]}, "R002": {"linux": ["Suite#two"]}}))

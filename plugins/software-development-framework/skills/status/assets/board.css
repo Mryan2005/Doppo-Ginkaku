@@ -1,0 +1,80 @@
+@scope (#sdf-kanban-__INSTANCE__) {
+  :scope {
+    container: kanban / inline-size;
+    --paper: light-dark(#fff, #1e2438);
+    --base: light-dark(#f8f9fc, #121626);
+    --ink: light-dark(#1c253d, #f2f4ff);
+    --muted-text: light-dark(#606c85, #b4bfd9);
+    --line: light-dark(#e3e7f0, #35415c);
+    --todo: light-dark(#455ed4, #98aeff);
+    --blocked: light-dark(#c7314b, #ff95a6);
+    --recheck: light-dark(#a5590d, #ffc17b);
+    --review: light-dark(#7541c3, #caa6ff);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    color: var(--ink); background: var(--base); overflow-wrap: anywhere;
+  }
+  * { box-sizing: border-box; min-width: 0 }
+  [hidden] { display: none !important }
+  [data-lane=todo] { --tone: var(--todo) }
+  [data-lane=blocked] { --tone: var(--blocked) }
+  [data-lane=recheck] { --tone: var(--recheck) }
+  [data-lane=review] { --tone: var(--review) }
+  button { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0 }
+  .glyph { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
+  .lanes { display: grid; align-items: start; gap: 9px; grid-template-columns: repeat(4, minmax(0,1fr)); padding: 3px 2% 18px }
+  .lane { padding: 9px; background: color-mix(in srgb, var(--tone) 4.5%, var(--base)); border-radius: 14px; display: grid; gap: 10px }
+  .lane:only-child { grid-column: 1 / -1 }
+  .lane:only-child .stack { grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)) }
+  .stack { display: grid; gap: 9px }
+  h2, h3, p { margin: 0 }
+  h2, .meta, .facts, .detail-bar, .related { display: flex; align-items: center; gap: 7px }
+  h2 { line-height: 1.5; font-size: 14px; font-weight: 650; padding: 1px 3px }
+  h2 .glyph, .impact { color: var(--tone) }
+  .chip { background: color-mix(in srgb, var(--tone) 9%, var(--paper)); color: var(--tone); font-size: 12px; line-height: 21px; padding: 0 6px; border-radius: 6px; font-weight: 550 }
+  .item {
+    display: grid; gap: 7px; width: 100%; padding: 12px; border: 1px solid var(--line);
+    border-radius: 11px; background: var(--paper); box-shadow: 0 2px 4px color-mix(in srgb, var(--ink) 5%, transparent)
+  }
+  .item:hover, .related:hover { border-color: var(--tone) }
+  @media (prefers-reduced-motion: no-preference) {
+    .item { transition: transform .15s, border-color .15s }
+    .item:hover { transform: translateY(-1px) }
+  }
+  .meta { justify-content: space-between; flex-wrap: wrap; gap: 4px }
+  .id { font: 600 12px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace; color: var(--muted-text) }
+  .title { font-weight: 600; line-height: 1.55; text-wrap: wrap }
+  .facts { margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--muted-text); flex-wrap: wrap }
+  .fact { display: grid; gap: 0 }
+  .facts .glyph { width: 14px; height: 14px }
+  .facts > .glyph { margin-left: auto }
+  .blank, .more { text-align: center; padding: 14px 3px; color: var(--muted-text); font-size: 13px }
+  .more { color: var(--tone); font-weight: 600 }
+  .details { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px }
+  .details h2 { font-size: 17px; padding: 0; white-space: pre-wrap }
+  .details h3 { font-size: 13px; font-weight: 650; margin-bottom: 3px }
+  .details p { font-size: 13px; color: var(--muted-text); white-space: pre-wrap }
+  .detail-bar { flex-wrap: wrap }
+  .detail-bar .id { margin-right: auto }
+  .detail-bar button, .related { padding: 6px 9px; background: color-mix(in srgb, var(--tone) 7%, var(--paper)); color: var(--tone); border-radius: 7px; font-size: 13px }
+  .related { width: 100%; margin-top: 5px; border: 1px solid transparent }
+  .related .glyph { margin-left: auto }
+  .detail-bar button:hover { text-decoration: underline }
+  @container kanban (max-width: 850px) {
+    .lane { padding: 7px; gap: 8px }
+    .lanes, .stack { gap: 7px }
+    h2 { gap: 5px }
+    .item { padding: 10px; gap: 6px }
+    .title { font-size: 13.5px }
+    .id, .chip { font-size: 11.5px }
+    .chip { padding: 0 5px }
+    .facts { gap: 5px }
+    .facts > .glyph { display: none }
+  }
+  @container kanban (max-width: 689px) {
+    .lanes { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  }
+  @container kanban (max-width: 389px) {
+    .lanes { grid-template-columns: 1fr }
+  }
+  @media (pointer: coarse) { button { min-height: 44px } }
+}

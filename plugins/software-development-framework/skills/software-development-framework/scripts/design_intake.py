@@ -131,6 +131,14 @@ def progress_options(commands):
     query = commands.add_parser("status", help="read local task progress without replaying any action")
     query.add_argument("task", nargs="?")
     query.add_argument("--brief", action="store_true", help="omit source text and group next steps")
+    view = commands.add_parser("kanban", help="show remaining work directly in a Codex conversation")
+    scope = view.add_mutually_exclusive_group()
+    scope.add_argument("task", nargs="?", help="limit the snapshot to one intake UUID")
+    scope.add_argument("--checklist", action="append", metavar="FILE.md", help="project checklist, or - for stdin")
+    view.add_argument("--lane", choices=("todo", "blocked", "recheck", "review"), help="show only this column")
+    target = view.add_mutually_exclusive_group()
+    target.add_argument("--inline-dir", type=Path, metavar="DIR", help="Codex visualization directory for this turn")
+    target.add_argument("--no-save", action="store_true", help="only return grouped progress as JSON")
     entry = commands.add_parser("record", help="remember a historical independent receipt")
     entry.add_argument("task")
     entry.add_argument("revision", type=int)
@@ -175,6 +183,9 @@ def main():
     change_options(commands)
     progress_options(commands)
     args = parser.parse_args()
+    if args.command == "kanban":
+        from status_board import board
+        return board(args)
     if args.command in {"status", "record"}:
         from task_progress import run
         return run(args)

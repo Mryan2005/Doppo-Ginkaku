@@ -228,9 +228,13 @@ if sys.argv[3] == "first":
         self.assertFalse(history["delivery_verified"] or history["scope_verified"])
         self.assertTrue(history["independent"]["R001"]["partial"])
         self.assertNotIn("R002", history["independent"])
+        partial = self.call("kanban", self.task)
+        self.assertEqual(partial["groups"][0]["cards"][0]["reason"], "partial")
+        self.assertEqual(partial["follow_up"], 2)
         record(report, ok=True)
         history = self.call("status", self.task)
         self.assertFalse(history["independent"]["R001"]["partial"])
+        self.assertEqual(self.call("kanban", self.task)["follow_up"], 0)
         self.assertFalse(self.check()["reused"])
         (self.project / "a.py").write_text("changed")
         record(report)
@@ -238,6 +242,10 @@ if sys.argv[3] == "first":
         (self.project / "a.py").write_text("value = 1\n")
         record(report)
         self.assertEqual(self.call("status", self.task)["independent"]["R001"]["state"], "stale")
+        self.check()
+        first = self.call("kanban", self.task)["groups"][0]["cards"][0]
+        self.assertEqual(first["lane"], "review")
+        self.assertEqual(first["prior"]["state"], "stale")
 
     def test_small_high_risk_task_one_sample(self):
         usage = self.root / "usage.json"

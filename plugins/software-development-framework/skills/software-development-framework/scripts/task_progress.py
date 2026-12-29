@@ -146,6 +146,11 @@ def _describe(key, row, repo, file_reasons, changes, fingerprints, context_revis
     return summary
 
 
+def current_history(check, previous, revision):
+    return (previous and previous["state"] == "independent_history" and previous["revision"] == revision
+            and check["state"] not in {"failed", "incomplete", "stale"})
+
+
 def _next_step(key, item, blocked, check, previous, revision, advisory):
     if item["status"] == "pending":
         return None if key in advisory else "pending"
@@ -153,8 +158,7 @@ def _next_step(key, item, blocked, check, previous, revision, advisory):
         return None
     if key in blocked:
         return "blocked by " + ", ".join(blocked[key])
-    if (previous and previous["state"] == "independent_history" and previous["revision"] == revision
-            and check["state"] not in {"failed", "incomplete", "stale"}):
+    if current_history(check, previous, revision):
         scope = "scope" if previous["partial"] else "task"
         return f"previous {scope} verified; reverify for a new delivery"
     if check["state"] != "self_test_passed" or check["revision"] != revision:
@@ -203,7 +207,7 @@ def _brief(result, index, delta, evidence, independent, todo):
                 stale=sorted(stale), todo=Counter(todo.values()))
 
 
-def status(project, directory, current, brief=False):
+def status(project, directory, current, brief=False, *, include_blockers=False):
     index = validate_graph(current["items"])
     advisory = advisory_ids(current["items"])
     blocked = blockers(index)
@@ -225,6 +229,8 @@ def status(project, directory, current, brief=False):
         result["advisory"] = sorted(advisory)
     if brief:
         return _brief(result, index, delta, evidence, independent, todo)
+    if include_blockers:
+        result["blocked"] = blocked
     return dict(result, items=current["items"], changes=delta["changes"], evidence=evidence,
                 independent=independent, todo=todo)
 
@@ -311,18 +317,21 @@ def record(args, project, directory, current):
                 delivery_verified=False, scope_verified=False)
 
 
+def task_directories(project):
+    root = checked_path(project_directory(project, "intake"))
+    for directory in sorted(root.iterdir()) if root.exists() else []:
+        try:
+            task = str(UUID(directory.name))
+        except ValueError:
+            continue
+        if task == directory.name:
+            yield checked_path(directory)
+
+
 def run(args):
     project = local_project(args.project)
     if args.task is None:
-        root = checked_path(project_directory(project, "intake"))
-        candidates = []
-        for directory in sorted(root.iterdir()) if root.exists() else []:
-            try:
-                task = str(UUID(directory.name))
-            except ValueError:
-                continue
-            if task == directory.name:
-                candidates.append(dict(task=task, revision=checkpoint(directory)["revision"]))
+        candidates = [dict(task=d.name, revision=checkpoint(d)["revision"]) for d in task_directories(project)]
         if len(candidates) != 1:
             return dict(candidates=candidates, state="ambiguous" if candidates else "unknown")
         args.task = candidates[0]["task"]

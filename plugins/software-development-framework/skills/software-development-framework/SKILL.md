@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码、问进度、接着做、排错、改功能和边聊边设计。用户直接描述软件目标、故障、疑问、修改、验收或交付，补充上一轮、说继续或要求跨阶段处理时，按意图衔接本插件的技能。也支持命令、用法咨询和预估任务 Token 消耗。"
+description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码、问进度、接着做、排错、改功能、边聊边设计，也可独立起草和核对毕业设计任务书、开题报告与论文。用户直接描述软件目标、故障、疑问、修改、验收或交付，补充上一轮、说继续或要求跨阶段处理时，按意图衔接本插件的技能。也支持命令、用法咨询和预估任务 Token 消耗。"
 ---
 
 # Software Development Framework
@@ -32,6 +32,7 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码�
 | 修好它、加功能、重构、实测提速、敏捷开发 · `/agile`、`/dev`、`/dev quick`、`/dev standard`、`/dev rigorous` | [自动或指定开发模式](../dev/SKILL.md) |
 | 给我看看现在做出来的页面 · `/preview` | [预览](../preview/SKILL.md) |
 | 按描述生成测试用例、训练集或练习题 · `/test-cases`、`/dataset`、`/test-data` | [生成测试用例与训练集](../test-data/SKILL.md) |
+| 按学校模板写任务书、改开题报告、续写或核对毕业论文 · `/graduation-docs` | [毕业设计文档写作](../graduation-docs/SKILL.md) |
 | 按最初的要求逐条验一下，看看漏了什么 · `/verify` | [验收](../verify/SKILL.md) |
 | 比较两个版本的完成率、返工和用量 · `/eval` | [对照评估](../eval/SKILL.md) |
 | 这个按钮在哪改、谁调用它、为什么闪退、找隐患或优化机会 · `/analyze` | [只读体检](../analyze/SKILL.md) |
@@ -49,6 +50,7 @@ description: "Doppo-Ginkaku 的自然语言自动路由入口。日常查代码�
 
 ## 处理复合请求
 
+- 「按任务书写开题报告」「根据测试记录续写论文」直接走毕业设计文档写作。只写材料不启动项目流程，不改代码、不写平台。
 - `/train wish` 只练习，`/design review` 只评审，「看看能不能合」只查合并条件。生成用例与训练集只用当次要求和指定结构，不启动项目流程。案例和反馈直接交专属技能。
 - 直接做走[敏捷开发](../dev/SKILL.md#敏捷开发)，先存稿再做走 [快速开发](../quick-dev/SKILL.md)。`/dev quick` 指定小改档。「用满血版开发」走 `/dev rigorous`，仅提及不切档。
 - 项目任务核对根目录、指令、分支和现有差异。日常小改走[开发循环](../dev/SKILL.md#日常小改)。其余需要分工时按[用量预估](references/project-context.md#任务-token-预估)选择 Less Token 或 More Token，按[角色分配](references/engineering-team.md)隔离独立会话，不传经验、解题思路和通过结论。

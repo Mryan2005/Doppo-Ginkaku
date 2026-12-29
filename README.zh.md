@@ -97,7 +97,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ## 按任务选技能
 
-插件提供 23 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+插件提供 24 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
 
 | 要做的事 | 可单独使用的技能 |
 | --- | --- |
@@ -108,6 +108,7 @@ codex plugin add software-development-framework@mryan2005-framework
 | 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | 实现需求、独立验收、对照评估 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md)、[`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
 | 按描述生成测试用例、训练集或练习题 | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
+| 起草、续写和核对毕业设计任务书、开题报告与论文 | [`$graduation-docs`](plugins/software-development-framework/skills/graduation-docs/SKILL.md) |
 | 查进度、恢复任务、规划版本 | [`$status`](plugins/software-development-framework/skills/status/SKILL.md)、[`$resume`](plugins/software-development-framework/skills/resume/SKILL.md)、[`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
 | 审查 PR、发布指定版本 | [`$merge`](plugins/software-development-framework/skills/merge/SKILL.md)、[`$release`](plugins/software-development-framework/skills/release/SKILL.md) |
 | 练习判断、管理项目经验、报告插件问题 | [`$train`](plugins/software-development-framework/skills/train/SKILL.md)、[`$experience`](plugins/software-development-framework/skills/experience/SKILL.md)、[`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
@@ -125,6 +126,15 @@ codex plugin add software-development-framework@mryan2005-framework
 ```
 
 [生成技能](plugins/software-development-framework/skills/test-data/SKILL.md)提供测试伪代码、含输入与期望结果及判断标准的 JSONL，或独立的 Markdown 题本和答案。要求两类都用 JSONL 时，测试用例也会保留结构化输入和预期。需要文件时说明保存位置，`no-save` 只在回复中展示。生成过程不会运行测试、启动训练或上传数据。
+
+### 写毕业设计文档
+
+```text
+/graduation-docs no-save 依据任务书写开题报告，只保留范文中的栏目，逐栏给出可粘贴的纯文本。
+/graduation-docs 按论文模板另存 Word 副本，结合测试记录续写测试结果，缺少证据的地方单独告诉我。
+```
+
+也可以直接说「按课题和学校表格起草任务书」。技能会区分计划与实际结果，写作本身不会启动开发或提交表单。
 
 ### 用 JitRL 训练愿望推断
 

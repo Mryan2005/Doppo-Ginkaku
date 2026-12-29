@@ -70,7 +70,7 @@ Register the marketplace with the first command above. Open **Plugins** in Codex
 
 ## Choose a skill
 
-The plugin includes 23 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
+The plugin includes 24 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
 
 `/` introduces a request to the Framework. `$` identifies a skill.
 
@@ -83,6 +83,7 @@ The plugin includes 23 skills. Select a card or ask [`$software-development-fram
 | Set a UI theme and preview existing features | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md), [`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | Implement, independently verify, and benchmark | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md), [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md), [`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
 | Generate test cases, datasets or practice questions | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
+| Draft or review Chinese graduation assignments, proposals and theses | [`$graduation-docs`](plugins/software-development-framework/skills/graduation-docs/SKILL.md) |
 | Check progress, resume a task, and plan a version | [`$status`](plugins/software-development-framework/skills/status/SKILL.md), [`$resume`](plugins/software-development-framework/skills/resume/SKILL.md), [`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
 | Review a PR and publish a version | [`$merge`](plugins/software-development-framework/skills/merge/SKILL.md), [`$release`](plugins/software-development-framework/skills/release/SKILL.md) |
 | Practice decisions, manage project lessons, and report plugin issues | [`$train`](plugins/software-development-framework/skills/train/SKILL.md), [`$experience`](plugins/software-development-framework/skills/experience/SKILL.md), [`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
@@ -102,6 +103,15 @@ Describe the rules and the examples you need. If you provide a data structure, t
 ```
 
 The [generator](plugins/software-development-framework/skills/test-data/SKILL.md) produces test pseudocode, JSONL with inputs, expected results and criteria, or separate Markdown exercises and answers. Request JSONL for both outputs to keep test inputs and expected values in machine-readable form. Ask for files to save a new bundle. `no-save` keeps the results in the reply. Generating examples leaves training, test execution and uploads to separate requests.
+
+### Write graduation documents
+
+```text
+/graduation-docs no-save Draft a Chinese proposal from the assignment. Keep the sample’s headings and give me plain text for each field.
+/graduation-docs Continue the thesis in a separate Word copy. Use the test log for results and flag missing evidence separately.
+```
+
+The skill follows the supplied template and keeps planned work separate from observed results. Drafting does not start development or submit a form.
 
 ### Reconstruct a design from existing code
 

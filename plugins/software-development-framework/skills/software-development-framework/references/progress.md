@@ -1,6 +1,6 @@
 # 恢复任务与开发自测
 
-协调者在目标项目根目录执行。将 `SCRIPTS` 设为[共用脚本](../scripts)的绝对路径。状态只在本项目、本任务内查询，不加载聊天、经验库或其他项目。隔离评审和验收角色不读取进度。未允许保存、`no-save` 或单独查询时只用以下读取命令。
+协调者在目标项目根目录执行。将 `SCRIPTS` 设为[共用脚本](../scripts)的绝对路径。状态只在本项目、指定范围内查询，不加载聊天、经验库或其他项目。隔离评审和验收角色不读取进度。待办总览直接用[对话内看板](#对话内看板)。文字查询和 `no-save` 只用以下读取命令，不生成文件。
 
 ```sh
 python3 -B "$SCRIPTS/design_intake.py" --project "$PWD" status
@@ -14,6 +14,18 @@ python3 -B "$SCRIPTS/design_intake.py" --project "$PWD" status "$TASK"
 - `items` 保留原句、有效决定与依赖，`changes` 比较上一修订。更早的变化用 [清单](intake.md) 的 `show TASK --since REV` 和 `impact TASK --since REV`。先处理 `todo` 中阻塞下游的待定项。
 - `repository` 给出当前 Git 分支和提交，非 Git 项目为空。逐项查 `evidence[ID].checks` 的开发检查和 `independent` 的历史验收。无记录为 `unknown`。遇到 `stale` 看 `reason` 和 `previous_state`。仅影响其他需求的清单变更不抹掉本项历史。清单升版后重新核实授权与交接，重新自测和验收。项目地图的依据改变时，`context_changed` 标明最近修订的变化，期间改后还原也会使旧证据过期。
 - 核对指纹 `reference` 对应的本轮原始材料。查询只提供进度线索，`delivery_verified`、`scope_verified` 始终为假。历史通过不免除任何新验收。
+
+## 对话内看板
+
+从当前项目和已确认范围直接生成本轮回复的内容。使用宿主的 `visualize` 对话渲染约定。`VIS_DIR` 取本线程在可写根目录列出的可视化目录，没有时用宿主明确支持的项目外工作目录。不要猜测线程 ID、写入项目、调用浏览器或启动服务。
+
+```sh
+python3 -B "$SCRIPTS/design_intake.py" --project "$PWD" kanban --inline-dir "$VIS_DIR"
+```
+
+- 看单个完整任务时在 `kanban` 后传 UUID。指定版本、分节或多个编号时先核实范围，只将选中条目交给 `--checklist -`，不叠加 UUID。项目总览按本项目各任务分别读证据，同号不互认。只问阻塞加 `--lane blocked`。查询不能转为继续开发。
+- 没有登记任务时只查根目录与 `docs/` 中的 TODO、TASKS、ROADMAP Markdown 清单。指定清单用 `--checklist docs/计划.md`。只追踪部分范围或没有清单时，可把本轮从明确计划和实际依据逐条核实的待办通过 `--checklist -` 送入标准输入，用 `## 待办`、`## 有阻塞`、`## 待复查`、`## 待验收` 与 `- [ ] 内容（文件及行号）`。不把示例、勾选、分节通过或未查到任务当作交付完成。无依据保留未知。
+- 返回的 `inline` 是本轮对话内容引用所需的绝对路径和宽模式。按宿主约定在最终回复中单独一行原样嵌入，只显示看板。若宿主不支持交互显示，省略 `--inline-dir`，直接在回复里排四列 Markdown。超出内嵌容量按任务拆分，不漏项。不上传任务数据。
 
 ## 按风险规划
 

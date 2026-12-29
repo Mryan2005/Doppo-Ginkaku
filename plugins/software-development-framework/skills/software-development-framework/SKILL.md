@@ -1,6 +1,6 @@
 ---
 name: software-development-framework
-description: "Doppo-Ginkaku 自然语言自动路由。定位代码、讨论需求和设计、排错、开发、验收、交付、进度、毕业设计文档，支持多轮纠正、继续与用量预估。"
+description: "Doppo-Ginkaku 自然语言自动路由。问还有什么没完成、还差哪些或哪些卡住了直接查看进度看板。定位代码、讨论需求和设计、排错、开发、验收、交付、进度、毕业设计文档，支持多轮纠正、继续与用量预估。"
 ---
 
 # 按当前目标选技能
@@ -11,6 +11,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。定位代码、讨论需�
 - 明确批准需求或设计时按指定修订登记并回读。讨论、认可方案本身不授权修改、推送、合并或发布。「继续」只接续唯一已授权的未完成步骤。
 - 按[本轮指向](references/lifecycle.md#把更正落到具体操作)核实简称、截图、迟到答复与实际入口。只改指定部分。换项目、已结束或多义时先查证，[惯用说法](references/design-experience.md#项目说法)仅消歧。仅问尚影响结果的疑点。
 - 单独 @Software Development Framework 时接上当前目标问从哪步继续，无上下文只问「想让我帮你做什么？」不列菜单、不扫库。有任务直接做，问位置或原因先给结论和依据。[边聊边设计](../design/SKILL.md#边聊边设计)中「改成弹窗」默认改草案，明确转阶段再切换。
+- 「@Software Development Framework 看看还有什么没完成」「还差哪些」「哪些卡住了」「给我看看板」等待办总览，直接走[进度看板](../status/SKILL.md#进度看板)，在 Codex 回复中显示四列卡片，无需命令或确认。单项、纯文字或 `no-save` 只答文字。PR 审批走合并，实际重验走验收，要求实现看板功能走开发。
 
 ## 命令与技能
 
@@ -33,7 +34,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。定位代码、讨论需�
 | 统一代理规则 · `$agent-rules` | [规则](../agent-rules/SKILL.md) |
 | 练习、创建或投稿案例 · `/train`、`/train wish`、`/train design`、`/train dev`、`/train cases`、`/train case`、`/train create`、`/train upload` | [训练](../train/SKILL.md) |
 | 查询、更正、停用经验 · `/experience` | [经验](../experience/SKILL.md) |
-| 做到哪、还差什么 · `/status` | [进度](../status/SKILL.md) |
+| 做到哪、未完成事项与进度看板 · `/status`、`/status kanban` | [进度](../status/SKILL.md) |
 | 接续旧任务 · `/resume` | [恢复](../resume/SKILL.md) |
 | 查询、规划版本目标 · `/version`、`/version plan`、`/version goal` | [版本](../version/SKILL.md) |
 | 跟进 PR 或合并 · `/merge`、`/merge check`、`/merge status`、`/merge review`、`/merge policy` | [合并](../merge/SKILL.md) |

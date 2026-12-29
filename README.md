@@ -17,6 +17,7 @@ Select **Software Development Framework** in Codex and describe the task. The pl
 | You say | What happens |
 | --- | --- |
 | “Where did we leave off yesterday?” | Checks dated progress and remaining work without changing files. |
+| “@Software Development Framework What's still unfinished?” | Shows a [four-column Kanban board](plugins/software-development-framework/skills/software-development-framework/references/progress.md#对话内看板) directly in Codex. Select a card for sources, blockers and checks. Also available as `/status kanban`. |
 | “Where would I change this button?” | Locates the file, line and click handler. |
 | “Rename just that button to Favorite.” | Uses the previous location, limits the edit to that button and verifies it. |
 | “My favorites disappear when I refresh. Find out why. Leave the code alone for now.” | Investigates without editing and reports evidence and possible fixes. |

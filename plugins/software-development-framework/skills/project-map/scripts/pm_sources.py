@@ -86,6 +86,10 @@ def read_imports(tree, warn, file):
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             target = node.func
+            if getattr(target, "attr", getattr(target, "id", None)) == "spec_from_file_location":
+                # A loader's module name need not match its file or the runtime working directory.
+                warn(file, node.lineno, "按文件路径动态加载模块，需核对关联测试")
+                continue
             if not ((isinstance(target, ast.Attribute) and target.attr == "import_module"
                      and getattr(target.value, "id", "") == "importlib")
                     or getattr(target, "id", "") in ("__import__", "import_module")):

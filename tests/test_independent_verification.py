@@ -215,6 +215,31 @@ class IndependentVerification(unittest.TestCase):
         location.write_text(json.dumps(context))
         self.assertTrue(self.verify(0, *flags)["delivery_verified"])
 
+    def test_uncertain_scope_runs_affected_tests_and_blocks_on_the_gap(self):
+        app = self.app
+        (app.project / "conftest.py").write_text("# shared fixtures\n")
+        (app.project / "test_orders.py").write_text(fixtures.RUN)
+        marker = app.root / "unrelated-ran"
+        (app.project / "test_unrelated.py").write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()")
+        app.collect("--snapshot", "conftest.py")
+        result = self.verify(2)
+        self.assertFalse(marker.exists())
+        self.assertEqual(set(result["test_files"]), {"check.py", "@probe.py", "test_orders.py"})
+        self.assertEqual(result["test_files"]["test_orders.py"]["status"], "passed")
+        self.assertIn("conftest.py", result["gap_review"]["unverified"])
+        self.assertFalse(result["delivery_verified"])
+
+    def test_runtime_file_loader_cannot_silently_hide_a_regression(self):
+        app = self.app
+        (app.project / "test_runtime.py").write_text(
+            "import importlib.util as util\nspec = util.spec_from_file_location('cap', 'orders.py')\n"
+            "module = util.module_from_spec(spec)\nspec.loader.exec_module(module)\nassert module.count(7) == 7\n")
+        app.collect()
+        result = self.verify(2)
+        self.assertIn("test_runtime.py", result["gap_review"]["unverified"])
+        self.assertNotIn("test_runtime.py", result["test_files"])
+        self.assertFalse(result["delivery_verified"])
+
     def test_a_valid_map_pin_cannot_hide_failures_by_omitting_or_narrowing_the_plan(self):
         app = self.app
         extra = app.project / "test_orders.py"
@@ -243,7 +268,9 @@ class IndependentVerification(unittest.TestCase):
         page = app.root / "context.json"
         page.write_text(json.dumps(context))
         self.assertIn(extra.name, self.verify(2, "--regression-plan", page)["diagnostics"][0])
-        self.assertEqual(self.verify()["test_files"][extra.name]["status"], "passed")
+        unconfirmed = self.verify(2)
+        self.assertFalse(unconfirmed["rerun"])
+        self.assertIn(extra.name, unconfirmed["diagnostics"][0])
         self.mapping["R001"]["assertions"]["small"]["file"] = extra.name
         result = self.verify(0, "--regression-plan", page)
         self.assertTrue(result["delivery_verified"])
@@ -267,7 +294,21 @@ class IndependentVerification(unittest.TestCase):
         self.assertEqual(planned, expected)
         self.assertEqual(report["regression_basis"], "git")
         self.assertFalse(report["regression"]["truncated"])
-        self.assertEqual(project_scope(args, {}, app.data["acceptance"], None), expected | {"test_billing.py"})
+        with self.assertRaisesRegex(ValueError, "test_billing.py"):
+            project_scope(args, {}, app.data["acceptance"], None, implementation={"orders.py"})
+        args.regression_plan = app.root / "plan.json"
+        page = app.call(fixtures.MAP, "context", "--stage", "verify", "--change", "orders.py", "--test-limit", "51")
+        args.regression_plan.write_text(json.dumps(page))
+        acceptance = dict(app.data["acceptance"], edit_scope={"changed": ["orders.py"]})
+        self.assertEqual(project_scope(args, {}, acceptance, None), expected)
+        wider = app.call(fixtures.MAP, "context", "--stage", "verify", "--change", "orders.py",
+                         "--change", "billing.py", "--test-limit", "52")
+        args.regression_plan.write_text(json.dumps(wider))
+        with self.assertRaisesRegex(ValueError, "unchanged files: billing.py"):
+            project_scope(args, {}, acceptance, None)
+        with patch.object(pm_regression, "git_changes", return_value=["orders.py"]):
+            with self.assertRaisesRegex(ValueError, "unchanged files: billing.py"):
+                project_scope(args, {}, app.data["acceptance"], "base")
 
     def test_strict_junit_distinguishes_errors_from_failures_at_each_suite_level(self):
         with patch.object(sys, "path", [str(fixtures.SCRIPTS), *sys.path]):
@@ -308,7 +349,10 @@ class IndependentVerification(unittest.TestCase):
         narrow = self.verify(2, "--regression-plan", path)
         self.assertFalse(narrow["rerun"])
         self.assertIn("CapTest.java", narrow["diagnostics"][0])
-        report = self.verify(2)
+        self.assertFalse(self.verify(2)["rerun"])
+        page = app.call(fixtures.MAP, "context", "--stage", "verify", "--change", "orders.py", "--change", "Cap.java")
+        path.write_text(json.dumps(page))
+        report = self.verify(2, "--regression-plan", path)
         self.assertFalse(report["delivery_verified"])
         self.assertEqual(report["regression"]["tests"], ["CapTest.java"])
         self.assertEqual(report["test_files"]["CapTest.java"]["status"], "unverified")

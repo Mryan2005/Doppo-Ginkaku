@@ -102,21 +102,18 @@ def additional_tests(extra, changed, affected, reverse, gaps):
 
 
 def affected_sources(changed, rows, consumers, extra, gaps):
-    broad = False
     seeds = set(changed)
     for file in changed:
         name = Path(file).name
         if name == "conftest.py" or name in BUILDS or name.startswith("requirements"):
-            broad = True
+            gaps.add(file)  # Shared inputs need a scope review, not repository-wide discovery.
         if file in extra:
             continue
         if file not in rows or (file.endswith(".sql") and not rows[file]["tables"]):
             gaps.add(file)
-            if file.endswith((".sql", ".py")):
-                broad = True  # Deleted schema / import may no longer be discoverable.
         for table, *_ in rows.get(file, {}).get("tables", []):
             seeds.update(consumers[table.casefold()])
-    return seeds, broad
+    return seeds
 
 
 def regression_context(root, changed, limit, *, index=None, development=False):
@@ -127,18 +124,16 @@ def regression_context(root, changed, limit, *, index=None, development=False):
     index = index or SourceIndex(root, sources(root))
     rows = index.rows
     reverse, consumers, gaps = reverse_dependencies(rows, changed)
-    unknown_python = bool(gaps)  # Unknown imports/SQL can hide an upstream test.
     extra, uncertain = extend_regression(index, changed, reverse, gaps)
-    seeds, broad = affected_sources(changed, rows, consumers, extra, gaps)
-    broad = broad or unknown_python
+    seeds = affected_sources(changed, rows, consumers, extra, gaps)
     affected = callers(seeds, reverse)
     gaps.update(affected & uncertain)
     candidates = additional_tests(extra, changed, affected, reverse, gaps)
-    candidates.update(file for file in rows if test_module(file) and (broad or file in affected))
+    candidates.update(file for file in affected if file in rows and test_module(file))
     tests = sorted(candidates)
     plan = dict(changed=changed, tests=tests[:limit], total=len(tests), truncated=len(tests) > limit,
-                scope="all-python-tests" if broad else "static", gapCount=len(gaps), gaps=sorted(gaps))
+                scope="static", gapCount=len(gaps), gaps=sorted(gaps))
     report = dict(regression=plan)
-    if development and not (broad or gaps or plan["truncated"]):
+    if development and not (gaps or plan["truncated"]):
         report.update(dev_test_scope(changed, tests, rows, reverse, consumers))
     return report

@@ -24,7 +24,7 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 用[项目地图](../software-development-framework/references/project-context.md)的 `context --stage verify --no-save` 查变更后的入口、共享依赖和越界差异。回读调用与断言，逐项独立映射实现、输入、预期和测试文件。核对成功、失败、边界与禁止副作用，另找反例。修复任务按[修复前后证据](../software-development-framework/references/dev-evidence.md#核验修复)独立核实输入、分支、失败原因和修复结果，跨层故障从[原入口](../software-development-framework/references/runtime.md)核对最终结果。只验到下层时保留缺口。界面变更按[界面取舍](../software-development-framework/references/design-ui.md#界面取舍)验证删减后任务仍可完成，涉及彩蛋时复验正常触发与防误触，检查残留空菜单、失效控件和重复触发。检查优化是否偏离用户指定做法、遗漏结果或改变副作用。对性能要求和提速结论按[同条件测量](../software-development-framework/references/performance.md)独立复测，分别报告功能和性能证据。
 
-在隔离数据和权限的可丢弃副本中，按[重跑步骤](../software-development-framework/references/verify.md#独立重跑)用 [verify_delivery.py](../software-development-framework/scripts/verify_delivery.py) 核对原始快照和回执，传 `--independent`、`--independent-map`，逐文件运行映射及完整回归计划的并集。补查静态分析缺口。无法生成 JUnit 时记录手工动作、预期、实际、证据和快照，单列未自动复跑范围。
+在隔离数据和权限的可丢弃副本中，按[重跑步骤](../software-development-framework/references/verify.md#独立重跑)用 [verify_delivery.py](../software-development-framework/scripts/verify_delivery.py) 核对原始快照和回执，传 `--independent`、`--independent-map`，逐文件运行映射及全部受影响测试的并集。随开发验收时遵守[回归范围](../software-development-framework/references/dev-evidence.md#按影响筛选自测)，未创建新版本时不跑全仓回归。逐项补查静态缺口。无法生成 JUnit 时记录手工动作、预期、实际、证据和快照，单列未自动复跑范围。
 
 ## 判定
 

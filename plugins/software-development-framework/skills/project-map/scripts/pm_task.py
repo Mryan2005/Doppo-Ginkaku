@@ -92,8 +92,6 @@ class TaskScope:
             if regression["gapCount"]:
                 gap = True
                 reasons.insert(0, "回归范围待核实")
-            if regression["scope"] == "all-python-tests":
-                reasons.append("需全量 Python 回归")
             if len(regression["changed"]) >= 3 or regression["total"] >= 3:
                 reasons.append(f"变更 {len(regression['changed'])} 个文件，候选测试文件 {regression['total']} 个")
         return dict(level="high" if reasons else "low", provisional=gap, suggestedLimit=4 if reasons else 2,

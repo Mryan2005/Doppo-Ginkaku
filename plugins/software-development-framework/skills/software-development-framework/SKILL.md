@@ -27,7 +27,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。问还有什么没完成�
 | 直接做、修复、重构、提速 · `/agile`、`/dev`、`/dev quick`、`/dev standard`、`/dev rigorous` | [开发](../dev/SKILL.md) |
 | 看当前页面 · `/preview` | [预览](../preview/SKILL.md) |
 | 生成测试用例、训练集或练习 · `/test-cases`、`/dataset`、`/test-data` | [生成](../test-data/SKILL.md) |
-| 任务书、开题报告、毕业论文 · `/graduation-docs` | [毕业设计写作](../graduation-docs/SKILL.md) |
+| 任务书、开题报告、毕业论文的起草、段落衔接与逐节改稿 · `/graduation-docs` | [毕业设计写作](../graduation-docs/SKILL.md) |
 | 逐条核验结果 · `/verify` | [验收](../verify/SKILL.md) |
 | 比完成率、返工和用量 · `/eval` | [评估](../eval/SKILL.md) |
 | 在哪改、谁调用、为何出错、优化机会 · `/analyze` | [分析](../analyze/SKILL.md) |
@@ -45,7 +45,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。问还有什么没完成�
 
 ## 处理复合请求
 
-`/train wish` 只练习，`/design review` 只评审，「看看能不能合」只查合并条件。生成只按当次要求与结构。写毕业材料不启动项目流程、不改代码或平台。问用法才讲流程。
+`/train wish` 只练习，`/design review` 只评审，「看看能不能合」只查合并条件。生成只按当次要求与结构。毕业材料改稿中「到研究意义」「这两段接不上」「过」接续毕业设计写作，按所指栏目处理。写作本身不启动项目流程、不改代码或平台。问用法才讲流程。
 
 项目任务核对根目录、分支、指令与现有差异。[跨阶段](references/lifecycle.md)按依赖续办，沿用权限、任务和修订。复用未变事实，变更只重查受影响项，阻塞只暂停依赖步骤。简报结果、证据和缺口。
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "毕业设计文档写作"
-  short_description: "依照学校模板起草、续写和核对任务书、开题报告与毕业论文"
-  default_prompt: "用 $graduation-docs 按给定任务书和范文起草开题报告，保留栏目与编号层级，把待核实事项单独列出。"
+  short_description: "按模板撰写任务书、开题报告和论文，逐段理顺论证并核对依据"
+  default_prompt: "用 $graduation-docs 对照题目和前文，只改我指定的段落，理顺研究思路，让关键问题和解决方法逐项对应。"

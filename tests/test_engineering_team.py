@@ -74,6 +74,7 @@ class TokenRouting(ProjectCliTests):
                 tests = result.pop("testPlan")
                 policy = "full" if mode == "rigorous" else ("direct" if load == "less" else "via-caller")
                 self.assertEqual(tests["policy"], policy)
+                self.assertEqual(tests["scripts"], {"defaultNewFiles": 0})
                 self.assertFalse(tests["complete"])
                 self.assertEqual(tests["selected"], [])
                 self.assertEqual(tests["deferred"], [])
@@ -102,6 +103,7 @@ class TokenRouting(ProjectCliTests):
         self.assertEqual(plan["policy"], "direct")
         self.assertTrue(plan["complete"])
         self.assertEqual(plan["selected"], ["test_z.py"])
+        self.assertEqual(plan["scripts"]["inspectFirst"], "test_z.py")
         self.assertEqual(plan["afterBatch"], [])
         self.assertEqual(plan["deferred"], ["test_b.py"])
         self.assertTrue(plan["reason"])
@@ -130,6 +132,24 @@ class TokenRouting(ProjectCliTests):
         self.assertEqual(pinned["deferred"], [])
         self.route("quick", "--token-load", "less", "--required-test", "../outside.py", error="relative")
 
+    def test_shared_suite_is_an_edit_hint_not_a_filter(self):
+        brief = self.change_context("--query", "core.py", "--brief")
+        quick = self.route("quick", "--context", "-", content=json.dumps(brief))["testPlan"]
+        self.assertEqual(quick["scripts"], {"defaultNewFiles": 0})
+        self.assertFalse(quick["complete"])
+        changes = ("--change", "core.py", "--change", "service.py")
+        page = self.change_context(*changes)
+        self.assertNotIn("devTestReuse", page)  # separate suites
+        project = self.project.parent / "mapped"
+        (project / "test_shared.py").write_text("import core, service")
+        shared = self.change_context(*changes)
+        plan = self.route("standard", "--context", "-", content=json.dumps(shared))["testPlan"]
+        self.assertEqual(plan["scripts"], {"defaultNewFiles": 0, "inspectFirst": "test_shared.py"})
+        self.assertEqual(plan["selected"], ["test_b.py", "test_shared.py", "test_z.py"])
+        (project / "test_other.py").write_text("import core, service")
+        self.assertNotIn("devTestReuse", self.change_context(*changes))  # ambiguous
+        self.assertNotIn("devTestReuse", self.change_context(*changes, stage="verify"))
+
     def test_only_complete_dev_context_may_defer_optional_tests(self):
         page = self.change_context("--change", "core.py")
         base = page["regression"]
@@ -144,6 +164,10 @@ class TokenRouting(ProjectCliTests):
                 plan = self.route(mode, "--context", "-", *args, content=json.dumps(report))["testPlan"]
                 self.assertEqual(plan["policy"], "full")
                 self.assertEqual(plan["selected"], report["regression"]["tests"])
+                if report["stage"] == "verify":
+                    self.assertNotIn("scripts", plan)
+                elif not plan["complete"]:
+                    self.assertNotIn("inspectFirst", plan["scripts"])
                 self.assertFalse(plan.get("afterBatch"))
                 self.assertEqual(plan["deferred"], [])
                 self.assertTrue(plan["reason"])

@@ -105,6 +105,8 @@ def add_plan(root, data, args, scope, term, index, report):
 def brief_context(report, args, pin):
     keys = ("sourceFiles", "roots", "warnings", "total", "gap", "matchingFiles", "requirementSignals", "tokenEstimate")
     compact = {k: report[k] for k in keys if k in report}
+    if args.stage == "dev":
+        compact["stage"] = args.stage
     compact["revision"] = pin["revision"]
     compact["targets"] = [report["selected"]] if args.id else report["items"]
     if "impact" in report:

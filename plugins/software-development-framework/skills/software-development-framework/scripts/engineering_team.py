@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from dev_snapshot import project_relative_file
-from review_io import nonempty, read_json, read_source, unique_keys
+from review_io import distinct_sessions, nonempty, read_json, read_source, unique_keys
 from token_usage import measured_range, selected_model
 
 
@@ -61,6 +61,30 @@ def check_sessions(mode, sessions, verification=None):
     if verification is not None:
         _check_verification_sessions(mode, sessions, verification)
     return len(assigned)
+
+
+def _check_batch_sessions(owners, task, sessions):
+    active = [owner for owner in owners.values() if owner is not None]
+    if not distinct_sessions(*active):
+        raise ValueError("every assigned task needs a separate developer session")
+    if sessions is None:
+        return
+    if sessions["development"] != owners[task]:
+        raise ValueError("assigned developer differs from --owners")
+    if set(active).intersection(session for role, session in sessions.items() if role != "development"):
+        raise ValueError("other roles need sessions separate from all developers in this batch")
+
+
+def development_assignment(task, path, sessions):
+    """Check the whole batch, exposing only this task's start/resume decision."""
+    if task is None or path is None:
+        raise ValueError("supply --task and --owners together")
+    owners = read_json(path)
+    if (not isinstance(owners, dict) or task not in owners
+            or any(not nonempty(key) or key != key.strip() for key in owners)):
+        raise ValueError("expected a task-to-session map including --task")
+    _check_batch_sessions(owners, task, sessions)
+    return dict(task=task, action="resume" if owners[task] else "start")
 
 
 def context_load(source):
@@ -148,7 +172,7 @@ def dev_test_plan(args, load, report):
     return tests
 
 
-def execution_steps(mode, sessions, parallel):
+def execution_steps(mode, sessions, parallel, development=None):
     if parallel and mode != "rigorous":
         raise ValueError("--parallel-confirmed requires rigorous mode")
     together = {PAIRS[name] for name in parallel}
@@ -157,6 +181,8 @@ def execution_steps(mode, sessions, parallel):
         for role in roles:
             slot = sessions[role] if sessions else index
             action = "reuse" if slot in seen else ("resume" if sessions else "start")
+            if role == "development" and development:
+                action = development["action"]
             seen.add(slot)
             if not steps or (steps[-1][0]["role"], role) not in together:
                 steps.append([])
@@ -185,7 +211,7 @@ def _dimensions(args):
     return dimensions
 
 
-def execution_plans(args, sessions):
+def execution_plans(args, sessions, development=None):
     dimensions = _dimensions(args)
     history = (args.usage, args.model, args.workload, args.project)
     if any(value is not None for value in history) and not all(history):
@@ -199,7 +225,7 @@ def execution_plans(args, sessions):
     if dimensions:
         effort = "high" if dimensions["complexity"] in ("low", "medium") else "xhigh"
     plan = dict(label=label, reasoning_effort=effort, provisional=provisional, batching=batching,
-                steps=execution_steps(args.mode, sessions, args.parallel_confirmed))
+                steps=execution_steps(args.mode, sessions, args.parallel_confirmed, development))
     if dimensions or "SDF_MODEL" in os.environ:
         plan["model"] = selected_model()
     if args.usage:
@@ -210,6 +236,9 @@ def execution_plans(args, sessions):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--mode", type=str.lower, required=True, choices=tuple(GROUPS))
+    cli.add_argument("--task", help="plan this task without interrupting other tasks in --owners")
+    cli.add_argument("--owners", type=Path, help="read-only JSON map of task IDs to current developer sessions, "
+                     "with null for a new task needing a separate agent")
     cli.add_argument("--sessions", type=Path, help="role-to-session JSON from the host")
     cli.add_argument("--verification", type=Path, help="cross-check the independent /verify output")
     load = cli.add_mutually_exclusive_group()
@@ -221,7 +250,7 @@ def main():
                      help="always include this project-relative test file, repeatable")
     cli.add_argument("--full-tests", action="store_true", help="keep all tests during development")
     cli.add_argument("--parallel-confirmed", action="append", choices=PAIRS, default=[],
-                     help="confirm that this rigorous review pair is independent and saves total tokens")
+                     help="confirm independence and token savings for a rigorous review pair within one task only")
     cli.add_argument("--usage", type=Path, help="explicit measured usage JSON for comparable runs")
     cli.add_argument("--model")
     cli.add_argument("--workload")
@@ -237,8 +266,12 @@ def main():
             verification = read_json(args.verification) if args.verification else None
             if args.verification and not isinstance(verification, dict):
                 raise ValueError("expected independent verification report")
+            if args.task is not None and verification and verification.get("task") not in (None, args.task):
+                raise ValueError("verification identifies a different task")
             result["distinct_sessions"] = check_sessions(args.mode, ids, verification)
-        result.update(execution_plans(args, ids))
+        if args.task is not None or args.owners is not None:
+            result["development"] = development_assignment(args.task, args.owners, ids)
+        result.update(execution_plans(args, ids, result.get("development")))
     except (OSError, ValueError, AttributeError) as error:
         print(error, file=sys.stderr)
         return 1

@@ -1,0 +1,77 @@
+#pf-__INSTANCE__ {
+  --pf-line: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --pf-blue: var(--viz-series-1);
+  --pf-green: var(--viz-series-2);
+  --pf-purple: var(--viz-series-3);
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+#pf-__INSTANCE__ [hidden] { display: none !important; }
+#pf-__INSTANCE__ .pf-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#pf-__INSTANCE__ .pf-picker { min-width: 0; max-width: 100%; width: min(44%, 225px); }
+#pf-__INSTANCE__ .pf-map {
+  position: relative; display: grid; grid-template-columns: minmax(128px, 23%) minmax(0, 1fr);
+  align-items: center; column-gap: 9%; margin: 12px 0 6px; padding: 16px 10px;
+  background: radial-gradient(circle, var(--pf-line) .72px, transparent .9px) 0 0 / 16px 16px;
+  border-radius: 15px;
+}
+#pf-__INSTANCE__ .pf-links {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;
+}
+#pf-__INSTANCE__ .pf-pivot {
+  position: relative; text-align: center; padding: 16px 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--pf-blue) 56%, var(--background));
+  border-radius: 16px; background: color-mix(in srgb, var(--pf-blue) 10%, var(--background));
+}
+#pf-__INSTANCE__ .pf-name { font-size: 1.15em; margin: 4px 0 14px; line-height: 1.4; }
+#pf-__INSTANCE__ .pf-meta, #pf-__INSTANCE__ .pf-source {
+  color: color-mix(in srgb, var(--foreground) 74%, var(--background)); font-size: .87em;
+}
+#pf-__INSTANCE__ .pf-id { font-family: ui-monospace, monospace; }
+#pf-__INSTANCE__ .pf-branches { display: grid; min-width: 0; gap: 17px; }
+#pf-__INSTANCE__ .pf-branch { position: relative; min-width: 0; }
+#pf-__INSTANCE__ .pf-heading {
+  display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 7px;
+}
+#pf-__INSTANCE__ .pf-dot {
+  height: 11px; width: 11px; border-radius: 50%; background: var(--background);
+  border: 3px solid var(--arm);
+}
+#pf-__INSTANCE__ .pf-twigs {
+  margin-left: 5px; padding-left: 12px; display: grid; gap: 7px;
+  border-left: 1px solid color-mix(in srgb, var(--arm) 50%, var(--background));
+}
+#pf-__INSTANCE__ .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#pf-__INSTANCE__ .pf-chip {
+  padding: 5px 10px; border-radius: 8px; max-width: 100%;
+  background: color-mix(in srgb, var(--arm) 9%, var(--background));
+  border: 1px solid color-mix(in srgb, var(--arm) 25%, var(--background));
+}
+#pf-__INSTANCE__ .pf-step { display: grid; gap: 3px; padding: 3px 0; min-width: 0; }
+#pf-__INSTANCE__ .pf-step + .pf-step { border-top: 1px solid var(--pf-line); padding-top: 8px; }
+#pf-__INSTANCE__ .pf-step-head { display: flex; min-width: 0; gap: 5px 9px; align-items: center; flex-wrap: wrap; }
+#pf-__INSTANCE__ .pf-arrow { color: color-mix(in srgb, var(--arm) 80%, var(--foreground)); font-size: 1.2em; }
+#pf-__INSTANCE__ .pf-when { font-size: .88em; color: color-mix(in srgb, var(--arm) 48%, var(--foreground)); }
+#pf-__INSTANCE__ .pf-form { display: grid; gap: 12px; }
+#pf-__INSTANCE__ .pf-actions { display: grid; gap: 12px; }
+#pf-__INSTANCE__ .pf-fields {
+  min-inline-size: 0; display: grid; gap: 10px 14px; margin: 0;
+  grid-template-columns: repeat(2, minmax(0,1fr)); padding: 10px 12px;
+  border: 1px solid var(--pf-line); border-radius: 12px;
+}
+#pf-__INSTANCE__ .pf-span { grid-column: 1/-1; }
+#pf-__INSTANCE__ .pf-output { border-top: 1px solid var(--pf-line); padding-top: 9px; margin-top: 10px; }
+#pf-__INSTANCE__ .pf-output .pf-bar { justify-content: space-between; }
+#pf-__INSTANCE__ .pf-text {
+  font: .92em/1.65 ui-monospace, monospace; padding: 12px; background: var(--muted);
+  color: var(--foreground); white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0;
+}
+#pf-__INSTANCE__ .pf-error:not(:empty), #pf-__INSTANCE__ .pf-note:not(:empty) { margin-top: 8px; }
+@container (max-width: 530px) {
+  #pf-__INSTANCE__ .pf-map { display: block; padding: 10px 2px; }
+  #pf-__INSTANCE__ .pf-pivot { display: flex; gap: 9px; align-items: center; padding: 8px 10px; }
+  #pf-__INSTANCE__ .pf-name { margin: 0; font-size: 1.04em; text-align: left; flex: 1; }
+  #pf-__INSTANCE__ .pf-id { display: none; }
+  #pf-__INSTANCE__ .pf-branches { margin: 18px 0 0 25px; }
+  #pf-__INSTANCE__ .pf-fields { grid-template-columns: minmax(0, 1fr); }
+}

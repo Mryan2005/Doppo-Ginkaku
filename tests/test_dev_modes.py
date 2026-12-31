@@ -117,15 +117,83 @@ class DevelopmentModes(unittest.TestCase):
 
     def test_rigorous_runs_blind_tests_then_two_reviews(self):
         self.holdout()
+        self.packet["design"] = "Replace the whole UI"
         result = self.run_holdout()
         self.assertEqual(result["verdict"], "pass", result)
         self.assertEqual(result["hidden"]["passed"], 1)
         self.assertEqual(set(result["reviews"]), {"requirements", "code"})
         self.assertEqual(len(self.reviews), 2)
         self.assertTrue(all(data["hidden"] == result["hidden"] for _, data in self.reviews))
+        for _, data in self.reviews:
+            self.assertEqual(data["design"], "Bounded count")
+            self.assertEqual(data["coverage"], {"R1": {"tests": ["basic"]}})
         self.assertNotIn("unpublished_boundary", json.dumps([result, self.reviews]))
         for role in ("tester", "designer", "reader", "developer"):
             self.assertEqual(self.run_holdout(reviewer=role)["verdict"], "blocked")
+
+    def test_original_standalone_design_cannot_be_substituted_or_dropped(self):
+        packet = self.project.parent / "approved.json"
+        approved = {"design": "Only four items in Orders", "coverage": {"R1": {"tests": ["basic"]}}}
+        self.packet["acceptance"]["design_sha256"] = store_json(packet, approved)
+        self.packet["design"] = "Also redesign Settings"
+        args = ["--mode", "standard", "--developer", "dev"]
+        self.assertEqual(self.run_mode(*args, str(self.review_file))["verdict"], "blocked")
+        args.extend(["--design", str(packet), str(self.review_file)])
+        self.assertEqual(self.run_mode(*args)["verdict"], "pass")
+        self.assertEqual(self.reviews[0][1]["design"], approved["design"])
+        store_json(packet, dict(approved, design=self.packet["design"]))
+        self.assertEqual(self.run_mode(*args)["verdict"], "blocked")
+
+    def test_gui_scope_replays_the_real_edit_and_protects_other_modules(self):
+        root = self.project.parent
+        scope, doc, neighbor = root / "before", root / "approved.md", self.project / "settings.css"
+        doc.write_text("## R1\n订单页最多显示四个，保留当前配色。\n")
+        neighbor.write_text("button { margin: 0; }")
+        self.source.write_text("color = 'blue'\ndef count(n): return n\n")
+        check = self.project / "test_orders.py"
+        check.write_text("from orders import color, count\nimport pathlib,sys\nassert count(7) == 4 and color == 'blue'\n"
+                         "pathlib.Path(sys.argv[1]).write_text('<testsuite><testcase name=\"public\"/></testsuite>')")
+        pin = json.loads(subprocess.check_output([
+            sys.executable, "-B", SCRIPTS / "dev_scope.py", "--project", self.project, "start", "--save", scope,
+            "--design", doc, "--basis", "R1", "--allow", "orders.py"]))["sha256"]
+        flags = ["--edit-scope", str(scope), pin]
+        self.source.write_text("color = 'blue'\ndef count(n): return min(n, 4)\n")
+        mapping, junit = root / "cases", root / "junit"
+        store_json(mapping, {"R1": ["public"]})
+        run = [sys.executable, "-B", SCRIPTS / "verify_dev_coverage.py", "--project", self.project,
+               "--map", mapping, "--requirement", "R1", "--snapshot", check.name, *flags]
+        command = ["--", sys.executable, "-B", check.name, "{junit}"]
+        missing = subprocess.run([*run, *command], capture_output=True)
+        self.assertIn(b"snapshot omits edits: orders.py", missing.stdout)
+        evidence = subprocess.check_output([*run, "--snapshot", self.source.name, "--keep-junit", junit, *command])
+        self.packet.update(mode="standard", acceptance=json.loads(evidence), diff="only the count", design="change colors")
+        args = ["--mode", "standard", "--developer", "dev"]
+        self.assertEqual(self.run_mode(*args, str(self.review_file))["verdict"], "blocked")
+        receipt = self.run_mode(*args, *flags, str(self.review_file))
+        self.assertEqual(receipt["verdict"], "pass", receipt)
+        actual = self.reviews[0][1]
+        self.assertEqual(actual["design"], doc.read_text())
+        self.assertIn("-def count(n): return n", actual["diff"])
+        self.assertIn("+def count(n): return min(n, 4)", actual["diff"])
+        self.assertEqual(actual["acceptance"]["edit_scope"]["changed"], ["orders.py"])
+        original, verdict = root / "checklist", root / "review"
+        store_json(original, [dict(self.packet["requirements"][0], status="confirmed")])
+        store_json(verdict, receipt)
+        audit = [sys.executable, "-B", SCRIPTS / "verify_delivery.py", "--project", self.project, *args,
+                 "--map", mapping, "--junit", junit, "--packet", self.review_file, "--review", verdict,
+                 "--requirements", original, *flags]
+        probe = root / "independent.json"
+        store_json(probe, {"R1": {"implementation": ["orders.py:2"], "assertions": {
+            "public": {"file": check.name, "expected": "four items, color unchanged"}}}})
+        run = subprocess.run([*audit, "--independent", "verifier", "--independent-map", probe,
+                              "--", sys.executable, "-B", "{tests}", "{junit}"], capture_output=True)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["verdict"], "pass", report)
+        self.assertEqual(report["regression_basis"], "edit_scope")
+        neighbor.write_text("button { margin: 12px; }")
+        self.assertIn(b"outside edit scope: settings.css", subprocess.run(audit, capture_output=True).stdout)
+        self.assertEqual(self.run_mode(*args, *flags, str(self.review_file))["verdict"], "blocked")
+        self.assertFalse(self.reviews)
 
     def test_verify_full_delivery_requires_bound_hidden_results_and_distinct_roles(self):
         self.holdout()

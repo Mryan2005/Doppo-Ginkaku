@@ -10,6 +10,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。问还有什么没完成�
 - 咨询、预估、查进度、单独恢复、仅报故障或「先别动」只读。`no-save` 解除前只在回复交付。「能帮我修好吗」「那就修好」可实施。「先查原因」只分析，「不改数据库」只限制数据库。「还是不行」先核对原场景和版本。
 - 明确批准需求或设计时按指定修订登记并回读。讨论、认可方案本身不授权修改、推送、合并或发布。「继续」只接续唯一已授权的未完成步骤。
 - 按[本轮指向](references/lifecycle.md#把更正落到具体操作)核实简称、截图、迟到答复与实际入口。只改指定部分。换项目、已结束或多义时先查证，[惯用说法](references/design-experience.md#项目说法)仅消歧。仅问尚影响结果的疑点。
+- 开发中追加任务时，原 Agent 保持进度继续做。补充、纠正交回对应任务，另一个明确要求实施的独立目标按[开发分工](../dev/SKILL.md)另开 Agent。各任务分别核对授权。
 - 单独 @Software Development Framework 时接上当前目标问从哪步继续，无上下文只问「想让我帮你做什么？」不列菜单、不扫库。有任务直接做，问位置或原因先给结论和依据。[边聊边设计](../design/SKILL.md#边聊边设计)中「改成弹窗」默认改草案，明确转阶段再切换。
 - 「@Software Development Framework 看看还有什么没完成」「还差哪些」「哪些卡住了」「给我看看板」等待办总览，直接走[进度看板](../status/SKILL.md#进度看板)，在 Codex 回复中显示四列卡片，无需命令或确认。单项、纯文字或 `no-save` 只答文字。PR 审批走合并，实际重验走验收，要求实现看板功能走开发。
 
@@ -20,6 +21,7 @@ description: "Doppo-Ginkaku 自然语言自动路由。问还有什么没完成�
 | 接手项目、反推或重写旧稿 · `/init` | [初始化](../init/SKILL.md) |
 | 梳理需求、范围 · `/wish` | [需求分析](../wish/SKILL.md) |
 | 建模、细化接口、审设计 · `/design`、`/design review` | [设计](../design/SKILL.md) |
+| 读页面思维导图、生成或编辑页面内容与跳转 · `/page-flow` | [页面导图](../page-flow/SKILL.md) |
 | 批准指定修订 · `/approve` | [批准](../approve/SKILL.md) |
 | 先存稿再开发 · `/quick-dev` | [快速开发](../quick-dev/SKILL.md) |
 | 直接做、修复、重构、提速 · `/agile`、`/dev`、`/dev quick`、`/dev standard`、`/dev rigorous` | [开发](../dev/SKILL.md) |

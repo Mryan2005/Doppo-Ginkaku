@@ -21,6 +21,7 @@ from project_context import check_project_context, read_context
 from brief_output import page as log_page
 from counterexamples import check_receipt_pairs, design_pairs, distinct_observations
 from dev_junit import read_results
+from dev_scope import add_edit_scope, approved_edit_scope, current_edit_scope
 from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, snapshot_paths
 from review_io import digest, nonempty, run_cli, unique_keys
 
@@ -97,7 +98,10 @@ def receipt_items(receipt, project, design, *, allow_coverage_only=False):
         current = read_checkpoint(task_directory(project, receipt["task"]))
         validate_revision(receipt.get("intake_revision"), current, "acceptance")
         return current["items"]
-    approved = receipt_design(receipt, design)
+    return standalone_items(receipt_design(receipt, design), allow_coverage_only=allow_coverage_only)
+
+
+def standalone_items(approved, *, allow_coverage_only=False):
     validate_intake_binding(approved, None)
     rows = approved.get("requirements", [])
     if allow_coverage_only and ("requirements" not in approved or
@@ -225,6 +229,7 @@ def parse_args():
     cli.add_argument("--project", type=Path, required=True)
     cli.add_argument("--map", type=Path, required=True, help="JSON map from requirement IDs to JUnit selectors")
     cli.add_argument("--design", type=Path, help="approved design review packet with the original coverage map")
+    add_edit_scope(cli)
     add_handoff_options(cli)
     output = cli.add_mutually_exclusive_group()
     output.add_argument("--keep-junit", type=Path, help="save the original public report at a new path outside the project")
@@ -376,6 +381,8 @@ def prepare_acceptance(args, receipt):
             if active_coverage(approved["coverage"].get(key), proposal=True):
                 raise ValueError(f"{key}: an unadopted proposal cannot have active coverage")
     snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
+    if edits := approved_edit_scope(args, receipt.get("snapshot"), approved):
+        receipt["edit_scope"] = edits
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot, frozenset(advisory.intersection(scope)))
 
 
@@ -475,6 +482,8 @@ def main():
             results, suite_failed = run_tests(args.project, args.command, receipt, keep_junit=args.keep_junit, log=log)
         if plan.snapshot is not None:
             check_snapshot(args.project, plan.snapshot)
+        if current_edit_scope(args, receipt.get("snapshot")) != receipt.get("edit_scope"):
+            raise ValueError("edit scope changed during acceptance")
         check_project_context(args.project, receipt)
         summarize_acceptance(plan, results, suite_failed, receipt)
     except (OSError, ValueError, ParseError) as error:

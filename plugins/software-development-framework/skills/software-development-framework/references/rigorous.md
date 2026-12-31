@@ -31,7 +31,7 @@
 python3 -B "$SCRIPTS/review_dev_change.py" --mode rigorous --project "$PWD" --base "$BASE" \
   --handoff "$HANDOFF" --handoff-sha256 "$HANDOFF_SHA256" --developer "$DEV_SESSION" \
   --hidden-suite "$SUITE" --hidden-sha256 "$SUITE_SHA256" "$REVIEW_PACKET" \
-  --hidden-command python3 -m pytest -p no:cacheprovider --rootdir "$(dirname "$SUITE")" \
+  --hidden-command python3 -B -m pytest -p no:cacheprovider --rootdir "$(dirname "$SUITE")" \
   '{hidden}' --junitxml={junit}
 ```
 

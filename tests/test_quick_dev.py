@@ -292,6 +292,81 @@ def retry(query: str):
         self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
         if error:
             self.assertIn(error, result.stderr.decode())
+            self.assertEqual(result.stdout, b"")
+        return result.stdout
+
+    def test_save_complete_design_without_development(self):
+        outline = "\n## 页面导图\n- 搜索\n  - 查询失败 → 留在搜索页，保留输入\n"
+        self.candidate.update(task=self.task, intake_revision=1, design=DESIGN + outline)
+        self.receipts()
+        task = ("--task", self.task)
+        self.check_receipts(*task)
+        self.check_receipts(*task, "--no-save")
+        self.assertEqual(list(self.project.iterdir()), [self.code])
+        saved = json.loads(self.check_receipts(*task, "--save-design"))
+        self.assertEqual(saved, {"design_file": self.default.as_posix(), "design_revision": 1})
+        path = self.project / self.default
+        self.assertEqual(path.read_bytes(), self.design.read_bytes())
+        self.assertEqual({p for p in self.project.rglob("*") if p.is_file()}, {self.code, path})
+        stamp = path.stat().st_mtime_ns
+        self.assertEqual(json.loads(self.check_receipts(*task, "--save-design")), saved)
+        self.assertEqual(path.stat().st_mtime_ns, stamp)
+        path.write_bytes(b"manual edit")
+        self.check_receipts(*task, "--save-design", error="saved design differs")
+        self.assertEqual(path.read_bytes(), b"manual edit")
+        self.assertFalse(self.bundle.exists())
+
+    def test_save_design_stdin_and_explicit_project_path(self):
+        self.candidate.update(task=self.task, intake_revision=1)
+        self.receipts()
+        name = "设计 稿/搜索.md"
+        result = run_script("verify_design_receipts.py", self.packet, self.logic, self.syntax, "-",
+                            "--project", self.project, "--task", self.task, "--format", "markdown",
+                            "--require-behavior", "--require-tests", "--save-design", name,
+                            input=self.design.read_bytes(), env={**os.environ, "CODEX_HOME": str(self.root / "home")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"design_file": name, "design_revision": 1})
+        self.assertEqual((self.project / name).read_bytes(), self.design.read_bytes())
+        self.assertFalse((self.project / self.default).exists())
+
+    def test_design_only_save_rejects_incompatible_flags(self):
+        project, task = ("--project", self.project), ("--task", self.task)
+        checks = ("--require-tests", "--require-behavior")
+        full = (*project, *task, *checks)
+        for flags in ((*project, *checks), (*task, *checks), (*project, *task, "--require-tests"),
+                      (*project, *task, "--require-behavior"), (*full, "--format", "pseudocode"),
+                      (*full, "--dialect", "sqlite"),
+                      (*full, "--scope", "section"), (*full, "--artifact", "search.py"), (*full, "--no-save")):
+            with self.subTest(flags=flags):
+                result = run_script("verify_design_receipts.py", self.packet, self.logic, self.syntax,
+                                    self.design, *flags, "--save-design",
+                                    env={**os.environ, "CODEX_HOME": str(self.root / "home")})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, b"")
+        self.assertEqual(list(self.project.iterdir()), [self.code])
+
+    def test_design_only_save_needs_bound_current_reviewed_bytes(self):
+        save = ("--task", self.task, "--save-design")
+        self.check_receipts(*save, error="task and intake_revision")
+        self.candidate.update(task=self.task, intake_revision=1)
+        self.receipts()
+        self.syntax.unlink()
+        self.check_receipts(*save, error=self.syntax.name)
+        self.receipts()
+        self.logic.write_text(json.dumps(dict(json.loads(self.logic.read_bytes()), verdict="coverage-only")))
+        self.check_receipts(*save, error="logic review")
+        self.receipts()
+        self.design.write_bytes(self.design.read_bytes() + b"\n")
+        self.check_receipts(*save, error="syntax review")
+        self.candidate["design"] = DESIGN + "```pseudocode\n"
+        self.receipts()
+        self.check_receipts(*save, error="unclosed Markdown")
+        self.candidate["design"] = DESIGN
+        self.receipts()
+        self.update(1, "更改需求")
+        self.update(2, "失败时保留输入")
+        self.check_receipts(*save, error="intake revision does not match")
+        self.assertEqual(list(self.project.iterdir()), [self.code])
 
     def test_pinned_packet_cannot_be_resealed_after_reverting_or_for_an_identical_task(self):
         self.candidate.update(task=self.task, intake_revision=1)

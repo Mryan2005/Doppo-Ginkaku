@@ -1,5 +1,24 @@
 # 验收证据与独立评审
 
+## 改动范围
+
+先核对任务、设计修订和获准小节。原本无稿且未指定依稿时，按用户的明确要求执行和续办。协调者根据实际入口列出本任务可写的**具体文件**，含新增、删除、改名两端及确需改动的测试。读取、复用、测试或出现在依赖图中都不授予写入权限。同文件内也要限定到获准的控件与行为。
+
+改 GUI 或可能跨模块时，在**仓库根目录**核对原有差异和归属，覆盖同仓其他模块。并行写入先[分开工作区](engineering-team.md)，各自留基线。以项目外私有临时区内的新路径为 `SCOPE`，共用脚本目录为 `SCRIPTS`。下例只允许改收藏页的按钮文案。`start --design` 指当前 Markdown，无稿省略，`--basis` 填本轮明确要求。
+
+```sh
+PIN=$(python3 -B "$SCRIPTS/dev_scope.py" --project "$PWD" start --basis "R1 收藏页按钮文案" \
+  --design "$DESIGN" --allow src/favorites/Toolbar.tsx --save "$SCOPE" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')
+python3 -B "$SCRIPTS/dev_scope.py" --project "$PWD" check "$SCOPE" --expected "$PIN" --target src/favorites/Toolbar.tsx
+```
+
+- 协调者保留原指纹。基线含可写文件的开工内容，只留本机，核验结束后按项目要求清理。每次写前用 `--target` 核对具体路径，`--allow`、`--target` 均可重复。改后、测试后和交付前省略 `--target`。在提交前检查，Git 忽略项只核对列出的目标。无 Git 时比对项目文件摘要。构建产物、缓存和报告放项目外。检查不替代宿主权限控制。
+- 文件越界、依据失效或归属不清时暂停相关写入，报告具体路径和影响。已有暂存内容保持原样，含用户改动的文件不得整文件代暂存。仅纠正自己新增且可分离的越界改动，不替别人回退、扩大名单或重设基线掩盖差异。确需跨模块先问用户，保留此前证据，更新获准范围后再继续。
+- 公开测试、评审和独立核验统一附 `--edit-scope "$SCOPE" "$PIN"`，放在位置参数和测试命令之前。快照覆盖实际改动和相关只读依赖。人工验收将修改后 `check` 的完整 JSON 放入 `acceptance.edit_scope`。按[界面修改边界](design-ui.md#界面修改边界)对照同一入口、视窗、状态下的结果，另查共享样式、组件和事件的其他使用方。
+
+Quick 由独立验收者用 `check "$SCOPE" --expected "$PIN" --diff` 在本机逐处对照原始要求，查看开工差异和 `diff_sha256`。核实后按[独立重跑](verify.md#独立重跑)传指纹。无法核对的差异、缺少开工依据或界面证据时报告缺口。基线文件和完整源码不写进回执。
+
 ## 测试脚本取舍
 
 开发时先看真实入口和现有断言。按以下顺序填补验证缺口，找到能判错的最简办法就停。
@@ -48,9 +67,9 @@ python3 -B "$MAP_SKILL/scripts/project_map.py" --project "$ROOT" context --stage
 例如从项目根目录运行，`SCRIPTS` 为脚本目录的绝对路径。
 
 ```sh
-python3 "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map "$MAP" --keep-junit "$JUNIT" \
+python3 -B "$SCRIPTS/verify_dev_coverage.py" --project "$PWD" --task "$TASK" --map "$MAP" --keep-junit "$JUNIT" \
   --snapshot orders.py --snapshot tests/test_orders.py -- \
-  python3 -m pytest --junitxml={junit} tests/test_orders.py
+  python3 -B -m pytest -p no:cacheprovider --junitxml={junit} tests/test_orders.py
 ```
 
 - 迭代时可将 `--keep-junit "$JUNIT"` 换成 `--brief-dir "$RUN"`，指定项目外尚不存在的目录。先读计数、待定和未通过项、缺失用例与映射外异常。检查 `tests.log` 中的警告，按失败位置展开。`receipt.json` 和 `junit.xml` 完整传给复验和评审，简报不能代替证据。测试、判定和退出码不变。
@@ -92,16 +111,16 @@ python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" 
 将下表材料汇入一个 JSON。只交原始证据，不附实现者结论或其他评语。Standard 启动一位独立需求验收员。用 `--developer` 传入开发会话实际标识，保留回执供[完整核验](verify.md)。使用交接包时改为追加[交接参数](handoff.md#开发验收与评审)。没有验收快照时省略 `--base` 并提供真实差异。
 
 ```sh
-python3 "$SCRIPTS/review_dev_change.py" --mode standard --developer "$DEV_SESSION" --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
+python3 -B "$SCRIPTS/review_dev_change.py" --mode standard --developer "$DEV_SESSION" --project "$PWD" --base "$BASE" "$REVIEW_PACKET"
 ```
 
-公开测试使用了带备选的独立候审包，且没有任务或交接时，评审也附同一份 `--design "$PACKET"`。不要手填可免检的 ID。完整任务中的独立备选保留原状态和来源，不分配实现和断言。
+公开测试若用独立 JSON 候审包，评审和核验都附同一份 `--design "$PACKET"`。已交接则沿用原交接参数。普通 Markdown 原稿通过开工基线传入。评审读取核验过的原文，实施者无需转述设计。完整任务中的独立备选保留原状态和来源，不分配实现和断言。
 
 | 字段 | 本轮证据 |
 | --- | --- |
 | `mode` | 完成核验时必填。与命令、验收回执和封存模式一致，评审使用 `standard` 或 `rigorous`。 |
 | `requirements` | 范围内全部已确认项，每项含 `id`、用户原句 `source` 和确认内容 `text`。已有 `focus` 时原样带入，防止同名入口错配。分节交接须原样保留获批条目的 `status`、类型和关联字段。 |
-| `diff` | `--base` 自动读取快照内的实际差异，包括未跟踪文件。直接提供真实差异时省略 `--base`。验证已有行为可传空字符串并附源码依据。 |
+| `diff` | 有 `--edit-scope` 时自动与开工原文比较，含原有未提交工作。仅用 `--base` 时对照 Git 提交，含未跟踪文件。两者均未传时提供真实差异，验证已有行为可传空字符串并附源码依据。 |
 | `evidence` | 含 `source` 与 `text` 的摘录数组。列明命令或操作、可定位的结果及改动的断言。涉及复用时附设计依据、共享实现与调用点的必要摘录，尤其是差异中看不到的代码。 |
 | `acceptance` | 当前验收报告。手工或其他格式按相同的 `status`、`requirements` 结构记录，每条通过项用 `evidence` 写实际操作与观察。交接任务的手工结果还须用 `cases` 逐项记录获批用例。分节时 `scope` 和 `delivery_scope` 同为交接中的完整有序范围，`remaining` 写其余 ID 和当前状态。 |
 | `design_revision`、`design_sha256` | 有获批设计时提供修订和原始候审包指纹。交接任务沿用[同一交接参数与指纹](handoff.md#开发验收与评审)。 |

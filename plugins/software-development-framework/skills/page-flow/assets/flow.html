@@ -1,0 +1,53 @@
+<div id="pf-__INSTANCE__" lang="zh-CN" role="region" aria-label="页面思维导图">
+  <style>/*STYLE*/</style>
+  <div class="pf-view">
+    <div class="pf-bar">
+      <button type="button" class="btn btn-ghost pf-prev" aria-label="回到上个查看的页面" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>上一步</button>
+      <label class="pf-picker"><span class="sr-only">切换页面</span><select class="form-select pf-pages"></select></label>
+      <button type="button" class="btn btn-ghost pf-add"><i data-lucide="plus" aria-hidden="true"></i>新建页面</button>
+      <button type="button" class="btn btn-ghost pf-undo" hidden><i data-lucide="undo-2" aria-hidden="true"></i>撤销</button>
+    </div>
+    <section class="pf-map" aria-label="当前页导图">
+      <svg class="pf-links" aria-hidden="true"></svg>
+      <div class="pf-pivot">
+        <span class="pf-meta pf-id"></span>
+        <h3 class="pf-name"></h3>
+        <button type="button" class="btn pf-edit"><i data-lucide="pencil" aria-hidden="true"></i>编辑本页</button>
+      </div>
+      <div class="pf-branches"></div>
+    </section>
+    <div class="pf-source text-small"></div>
+  </div>
+  <form class="pf-form" hidden>
+    <h3></h3>
+    <label class="form-label">页面名称<input class="form-control" name="pageName" required></label>
+    <label class="form-label">显示内容（每行一项）<textarea class="form-control" rows="3" name="show"></textarea></label>
+    <div class="pf-bar">
+      <h3>操作与去向</h3>
+      <button type="button" class="btn pf-new-action">添加操作</button>
+    </div>
+    <div class="pf-actions"></div>
+    <div class="pf-bar">
+      <button type="button" class="btn btn-primary pf-apply">应用到导图</button>
+      <button type="button" class="btn pf-cancel">取消</button>
+      <button type="button" class="btn btn-ghost pf-remove">移除本页</button>
+    </div>
+  </form>
+  <p class="pf-note text-small" role="status" aria-live="polite"></p>
+  <p class="pf-error text-destructive" role="alert"></p>
+  <section class="pf-output">
+    <div class="pf-bar">
+      <button type="button" class="btn btn-ghost pf-toggle" aria-expanded="false" aria-controls="pf-text-__INSTANCE__">
+        <i data-lucide="file-text" aria-hidden="true"></i>跳转设计
+      </button>
+      <button type="button" class="btn pf-relay" hidden>将修改带回 /design</button>
+    </div>
+    <pre id="pf-text-__INSTANCE__" class="pf-text" hidden></pre>
+    <label class="form-label pf-transfer" hidden>复制以下修改到对话<textarea class="form-control" readonly rows="5"></textarea></label>
+  </section>
+</div>
+<script id="pf-data-__INSTANCE__" type="application/json"><!--PAGES--></script>
+<script type="module">
+/*MODEL*/
+/*EDITOR*/
+</script>

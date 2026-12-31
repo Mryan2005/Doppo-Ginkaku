@@ -113,7 +113,7 @@ def _record_regression(report, plan, snapshot):
 
 
 def _include_reviewed_sources(root, plan, required, mapped_tests, index):
-    """A genuine map pin can accompany a deliberately narrower --change list."""
+    """A snapshot also pins unchanged dependencies. Require evidence before running extra suites."""
     from pm_regression import regression_plan
     changed = set(plan["changed"])
     if required <= changed:
@@ -121,7 +121,8 @@ def _include_reviewed_sources(root, plan, required, mapped_tests, index):
     full = regression_plan(root, sorted(required | changed), sys.maxsize, index=index)
     omitted = set(full["tests"]) - set(plan["tests"]) - set(mapped_tests)
     if omitted:
-        raise ValueError("regression plan omits tests for reviewed implementation: " + ", ".join(sorted(omitted)))
+        raise ValueError(f"Unconfirmed scope for {len(omitted)} snapshot tests. Check the edit baseline or "
+                         "supply a reviewed --regression-plan: " + ", ".join(sorted(omitted)[:5]))
     return full
 
 
@@ -150,19 +151,26 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
     if args.regression_plan:
         page, plan = _read_regression_plan(root, args.regression_plan)
         tests, changed = plan["tests"], plan["changed"]
+        planned = set(changed)
+        if missing := actual - planned:
+            raise ValueError("regression plan omits changed files: " + ", ".join(sorted(missing)))
+        if (basis == "edit_scope" or base) and (extra := planned - actual):
+            raise ValueError("regression plan includes unchanged files: " + ", ".join(sorted(extra)[:5]))
         index = SourceIndex(root, sources(root))
         if plan != regression_plan(root, changed, max(1, len(tests)), index=index):
             raise ValueError("regression plan differs from current affected tests")
-        if actual - set(changed):
-            raise ValueError("regression plan omits changed files: " + ", ".join(sorted(actual - set(changed))))
-        if not base or not actual:
-            plan = _include_reviewed_sources(root, plan, snapshot | set(implementation), mapped_tests, index)
         report["regression_basis"] = "plan"
         report["project_context"] = page["project_context"]
     else:
         report["project_context"] = acceptance.get("project_context") or workspace(root)[0]
         report["regression_basis"] = basis if actual else "snapshot"
-        plan = regression_plan(root, sorted(actual or snapshot), sys.maxsize)
+        seeds = actual or (snapshot & (set(implementation) | set(mapped_tests)))
+        if not seeds:
+            raise ValueError("Need verified changes or independent source locations for regression planning")
+        index = SourceIndex(root, sources(root))
+        plan = regression_plan(root, sorted(seeds), sys.maxsize, index=index)
+    if not actual:
+        plan = _include_reviewed_sources(root, plan, snapshot | set(implementation), mapped_tests, index)
     _record_regression(report, plan, snapshot)
     if plan["gapCount"]:
         # Unindexed configuration and fixtures still contribute to the gap review revision.

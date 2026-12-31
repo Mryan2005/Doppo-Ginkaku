@@ -157,7 +157,6 @@ class TokenRouting(ProjectCliTests):
                 ("standard", ("--full-tests",), page), ("rigorous", (), page),
                 ("quick", (), dict(page, stage="verify")), ("quick", (), dict(page, scanWarnings=["unknown"])),
                 ("quick", (), dict(page, tokenEstimate=dict(level="high", provisional=True))),
-                ("quick", (), dict(page, regression=dict(base, scope="all-python-tests"))),
                 ("quick", (), dict(page, regression=dict(base, gapCount=1))),
                 ("quick", (), dict(page, devTestScope={"test_z.py": "direct"}))):
             with self.subTest(mode=mode, args=args, report=report):
@@ -178,6 +177,17 @@ class TokenRouting(ProjectCliTests):
         plan = self.route("quick", "--context", "-", content=json.dumps(page))["testPlan"]
         self.assertEqual(plan["selected"], base["tests"])
         self.assertEqual(plan["deferred"], [])
+
+    def test_legacy_repository_fallback_never_becomes_a_dev_test_list(self):
+        page = self.change_context("--change", "core.py", "--change", "test_z.py")
+        page["regression"].update(scope="all-python-tests", tests=["test_z.py", "test_other.py"], total=2)
+        for mode, flags in (("quick", ()), ("standard", ("--full-tests",)), ("rigorous", ("--risk", "high"))):
+            plan = self.route(mode, "--context", "-", *flags, "--required-test", "test_required.py",
+                              content=json.dumps(page))["testPlan"]
+            self.assertFalse(plan["complete"])
+            self.assertEqual(plan["selected"], ["test_required.py", "test_z.py"])
+            self.assertEqual(plan["scope"], "affected")
+            self.assertIn("Re-export", plan["reason"])
 
     def test_truncation_requires_reexport_even_for_full_testing(self):
         page = self.change_context("--change", "core.py", "--change", "test_z.py", "--test-limit", "1")

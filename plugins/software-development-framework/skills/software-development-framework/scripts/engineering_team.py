@@ -112,15 +112,18 @@ def regression_candidates(report):
         raise ValueError("expected regression with a list of test files")
     tests = regression.get("tests", [])
     candidates = {project_relative_file(name).as_posix() for name in tests}
+    changed = regression.get("changed")
+    if regression.get("scope") != "static":
+        # Older maps could substitute every Python test for a single unresolved import.
+        edited = candidates.intersection(changed) if isinstance(changed, list) and all(map(nonempty, changed)) else set()
+        return edited, "Re-export affected tests with the current project-map before expanding the selection"
     if (regression.get("truncated") is not False or regression.get("total") != len(candidates)
             or len(tests) != len(candidates)):
         return candidates, "Incomplete candidates. Re-export with --test-limit at least regression.total before running"
-    changed = regression.get("changed")
     if (not isinstance(changed, list) or not changed or not all(map(nonempty, changed)) or not candidates
             or report["tokenEstimate"].get("provisional") is not False or report.get("gap") or report.get("scanWarnings")
-            or regression.get("gapCount") != 0 or regression.get("gaps")
-            or regression.get("scope") not in ("static", "all-python-tests")):
-        return candidates, "Uncertain regression scope. Check project tests"
+            or regression.get("gapCount") != 0 or regression.get("gaps")):
+        return candidates, "Check unresolved dependencies and add only affected tests"
     return candidates, None
 
 
@@ -130,8 +133,8 @@ def _test_selection(args, load, report):
     # Preserve the old heuristic only for callers that supplied neither dimension.
     risk = getattr(args, "risk", None) or ("unknown" if getattr(args, "complexity", None) else None)
     policy, reason = TEST_POLICIES[{"low": "less", "medium": "more"}.get(risk, load)]
-    mandatory_full = args.full_tests or args.mode == "rigorous" or args.verification or risk in ("high", "unknown")
-    if args.token_load and not mandatory_full:
+    keep_affected = args.full_tests or args.mode == "rigorous" or args.verification or risk in ("high", "unknown")
+    if args.token_load and not keep_affected:
         return dict(policy=policy, reason="Strategy only. Supply dev change context before deferring tests",
                     complete=False, selected=sorted(required), deferred=[])
     candidates, gap = regression_candidates(report)
@@ -142,8 +145,8 @@ def _test_selection(args, load, report):
 
     if gap:
         return full(gap)
-    if mandatory_full or report.get("stage") != "dev" or report["regression"]["scope"] != "static":
-        return full("Full testing requested or required by the workflow")
+    if keep_affected or report.get("stage") != "dev":
+        return full("Keep all affected tests and required checks")
     scope = report.get("devTestScope")
     if (not isinstance(scope, dict) or scope.keys() != candidates or "direct" not in scope.values()
             or any(tier not in ("direct", "via-caller", "indirect") for tier in scope.values())):
@@ -160,6 +163,7 @@ def _test_selection(args, load, report):
 def dev_test_plan(args, load, report):
     """Suggest where to look before adding a regression, without narrowing execution."""
     tests = _test_selection(args, load, report)
+    tests["scope"] = "affected"  # The legacy "full" policy disables deferral within this scope.
     if args.verification or (report and report.get("stage") != "dev"):
         return tests
     tests["scripts"] = {"defaultNewFiles": 0}
@@ -248,7 +252,7 @@ def main():
     cli.add_argument("--complexity", choices=LEVELS, help="determine reasoning effort independently of token load")
     cli.add_argument("--required-test", action="append", default=[], metavar="PATH",
                      help="always include this project-relative test file, repeatable")
-    cli.add_argument("--full-tests", action="store_true", help="keep all tests during development")
+    cli.add_argument("--full-tests", action="store_true", help="keep every affected test without deferral")
     cli.add_argument("--parallel-confirmed", action="append", choices=PAIRS, default=[],
                      help="confirm independence and token savings for a rigorous review pair within one task only")
     cli.add_argument("--usage", type=Path, help="explicit measured usage JSON for comparable runs")

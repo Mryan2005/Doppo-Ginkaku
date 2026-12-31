@@ -34,7 +34,7 @@ python3 -B "$SCRIPTS/engineering_team.py" --mode standard --token-load less \
   --complexity low --risk high --required-test tests/test_orders.py
 ```
 
-同时指定复杂度和风险。两者均可取 `low`、`medium`、`high`、`unknown`。复杂度低或中用 high 推理强度，高或未知用 xhigh。风险低保留直接测试，中补直接调用方，高或未知保留全部候选。两项中只给一项，另一项按未知处理。Token 档位只决定分批。完整可比的实测不足两条不报数值。两项全省略时保留[旧版规划](engineering-team.md)。有地图时用 `--context "$CONTEXT"` 替换 `--token-load less`。清单不全时先核实缺口，原有必检、Rigorous 和独立验收的检查范围不缩减。
+同时指定复杂度和风险。两者均可取 `low`、`medium`、`high`、`unknown`。复杂度低或中用 high 推理强度，高或未知用 xhigh。风险低保留直接测试，中补直接调用方，高或未知保留[全部受影响候选](dev-evidence.md#按影响筛选自测)。两项中只给一项，另一项按未知处理。Token 档位只决定分批。完整可比的实测不足两条不报数值。两项全省略时保留[旧版规划](engineering-team.md)。有地图时用 `--context "$CONTEXT"` 替换 `--token-load less`。清单不全时先核实缺口，原有必检、Rigorous 和独立验收的检查范围不缩减。
 
 ## 可选开发自测
 

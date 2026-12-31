@@ -171,6 +171,10 @@ class SkillRoutingTests(unittest.TestCase):
                        "`no-save` 不进入修改循环"):
             self.assertIn(clause, daily)
         self.assertIn("开发前固定隐藏测试", rest)
+        for source in (SKILLS / "dev/SKILL.md", SKILLS / "verify/SKILL.md",
+                       SKILLS / ROUTER / "agents/implementation.toml", SKILLS / ROUTER / "agents/acceptance.toml"):
+            with self.subTest(source=source):
+                self.assertIn("未创建新版本时不跑全仓回归", source.read_text(encoding="utf-8"))
 
     def test_packaged_design_examples_parse(self):
         scripts = SKILLS / ROUTER / "scripts"

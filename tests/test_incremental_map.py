@@ -150,7 +150,9 @@ class IncrementalMap(MapCase):
         self.assertIn("relative", self.page("verify", "--change", "../oops.py", ok=False))
         self.assertIn("full context", self.page("verify", "--change", "data.py", "--brief", ok=False))
         (self.root / "data.py").unlink()
-        self.assertEqual(self.page("verify", "--change", "data.py")["regression"]["total"], 2)
+        deleted = self.page("verify", "--change", "data.py")["regression"]
+        self.assertEqual(deleted["tests"], ["tests/test_api.py"])
+        self.assertIn("data.py", deleted["gaps"])
 
     def test_package_initializers_migrations_and_dynamic_tests(self):
         self.save("core/__init__.py", "pass\n")
@@ -162,9 +164,20 @@ class IncrementalMap(MapCase):
         self.assertEqual(self.page("verify", "--change", "migration.sql")["regression"]["tests"],
                          ["tests/test_api.py"])
         self.save("dyn.py", "import importlib\nmodule = importlib.import_module(target)\n")
-        plan = self.page("verify", "--change", "core/store.py")["regression"]
-        self.assertEqual(plan["scope"], "all-python-tests")
-        self.assertIn("dyn.py", plan["gaps"])
+        for stage in ("dev", "verify"):
+            plan = self.page(stage, "--change", "core/store.py")["regression"]
+            self.assertEqual(plan["scope"], "static")
+            self.assertEqual(plan["tests"], ["tests/test_core.py"])
+            self.assertIn("dyn.py", plan["gaps"])
+
+    def test_shared_inputs_keep_gaps_instead_of_scheduling_the_repository(self):
+        for path in ("conftest.py", "pyproject.toml", "requirements-dev.txt", "broken.py"):
+            with self.subTest(path=path):
+                self.save(path, "def (" if path == "broken.py" else "")
+                plan = regression_plan(self.root, [path])
+                self.assertIn(path, plan["gaps"])
+                self.assertEqual(plan["tests"], [])
+                self.assertEqual(regression_plan(self.root, [path, "data.py"])["tests"], ["tests/test_api.py"])
 
     def test_git_diff_includes_staged_unstaged_untracked_and_deletions(self):
         def git(*cmd):

@@ -264,7 +264,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 `/dev` [默认不新建测试文件](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#测试脚本取舍)。改文案就核对实际显示。修复收藏重复时，先复用收藏测试，缺少回归保护再在原文件补重试用例。一次性排查不在项目里留下脚本。确需新文件时按模块和运行环境组织，避免每条需求各写一个。
 
-两档都可[按影响筛选自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。项目地图沿 Python 和 SQL 依赖、Java/Kotlin 导入与符号、Go 同包引用、JS/TS 相对导入和 C/C++ 相对头文件查找候选测试。用户指定、项目必跑和已批准的用例始终保留。范围不明或出现失败时扩大检查。Rigorous 和独立验收保留完整受影响范围。
+两档都可[按影响筛选自测](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#按影响筛选自测)。项目地图沿 Python 和 SQL 依赖、Java/Kotlin 导入与符号、Go 同包引用、JS/TS 相对导入和 C/C++ 相对头文件查找候选测试。用户指定、项目必跑和已批准的用例始终保留。Rigorous 和独立验收覆盖全部受影响路径。失败或范围不明时定向补查。仅在创建新版本且候选提交固定后，按发布要求安排全仓回归。
 
 没有可比用量记录时只报档位。有至少两次同项目、同类任务的完整实测，才显示包含主会话、子代理和返工的历史最小值至最大值。若宿主无法切换推理强度，会说明限制。详见[预估依据](plugins/software-development-framework/skills/software-development-framework/references/project-context.md#任务-token-预估)和[Agent 调度](plugins/software-development-framework/skills/software-development-framework/references/engineering-team.md#按预计用量安排-agent)。
 

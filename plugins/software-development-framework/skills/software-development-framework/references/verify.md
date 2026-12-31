@@ -39,11 +39,11 @@ Quick 存在本次改动时，由验收者本机执行 `python3 -B "$SCRIPTS/dev
 }
 ```
 
-独立核验会自动推导回归范围。省略 `--regression-plan` 时，优先使用核实过的 `edit_scope.changed`。无开工基线时按本轮评审 Git 差异推导，没有可用差异时使用完整验收快照。所有候选测试文件都会逐一执行，包括验收者映射未列出的文件。自动推导不受地图展示条数限制。
+独立核验优先使用核实过的 `edit_scope.changed`，无开工基线时按本轮评审 Git 差异推导。没有可用差异时从独立映射的实现和测试定位，快照内未改的共享依赖不能自动扩大执行范围。逐一执行映射及所有受影响的候选文件，不受地图展示条数限制。遵守[定向回归规则](dev-evidence.md#按影响筛选自测)，缺口交给独立核查，不用全仓测试兜底。
 
 需要提前核对回归计划时，用编辑后的项目运行 `project_map.py --project "$ROOT" context --stage verify --change orders.py`，将完整 JSON 保存为项目外的 `PLAN`。按实际变更重复传入 `--change`，有 Git 基线时可改用 `--base "$BASE"`。截断时将 `--test-limit` 增至候选总数并重新导出。
 
-传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏上述实际差异。没有 Git 基线或没有本轮变化时，计划和独立映射合起来须覆盖快照内所有文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
+传入 `--regression-plan` 时，脚本会核对源码版本并重算候选。有开工或 Git 基线时，计划的变更列表须与真实差异一致，额外必检通过独立映射加入。没有可核实的变更时，若快照额外引出未覆盖的测试，先阻止执行并提示补查基线、独立映射或已核对的计划。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
 
 ```sh
 python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \

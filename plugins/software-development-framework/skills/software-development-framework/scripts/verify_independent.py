@@ -8,7 +8,8 @@ from xml.etree.ElementTree import ParseError
 from counterexamples import independent_observations
 from design_intake import items_by_id, read_checkpoint, task_directory
 from dev_handoff import design_sessions
-from dev_snapshot import project_relative_file, tracked_change
+from dev_scope import reviewed_change
+from dev_snapshot import project_relative_file
 from project_context import check_project_context, workspace_module
 from requirement_graph import decision_fields, requirement_counts
 from review_dev_change import check_current_evidence
@@ -124,6 +125,15 @@ def _include_reviewed_sources(root, plan, required, mapped_tests, index):
     return full
 
 
+def _change_basis(root, base, acceptance, report):
+    from pm_regression import git_changes
+    if base:
+        report.update(base_revision=base, git_changes=sorted(git_changes(root, base)))
+    if "edit_scope" in acceptance:
+        return "edit_scope", set(acceptance["edit_scope"]["changed"])
+    return "git", set(report.get("git_changes", ()))
+
+
 def project_scope(args, report, acceptance, base, *, implementation=(), mapped_tests=()):
     """Rebuild the plan locally. The map pin alone does not bind the supplied list of tests."""
     root = args.project.resolve(strict=True)
@@ -132,12 +142,10 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
     try:
         from pm_index import SourceIndex
         from pm_workspace import sources, workspace
-        from pm_regression import git_changes, regression_plan
+        from pm_regression import regression_plan
     finally:
         sys.path.remove(directory)
-    actual = set(git_changes(root, base)) if base else set()
-    if base:
-        report.update(base_revision=base, git_changes=sorted(actual))
+    basis, actual = _change_basis(root, base, acceptance, report)
     snapshot = set(acceptance["snapshot"])
     if args.regression_plan:
         page, plan = _read_regression_plan(root, args.regression_plan)
@@ -147,13 +155,13 @@ def project_scope(args, report, acceptance, base, *, implementation=(), mapped_t
             raise ValueError("regression plan differs from current affected tests")
         if actual - set(changed):
             raise ValueError("regression plan omits changed files: " + ", ".join(sorted(actual - set(changed))))
-        if not actual:
+        if not base or not actual:
             plan = _include_reviewed_sources(root, plan, snapshot | set(implementation), mapped_tests, index)
         report["regression_basis"] = "plan"
         report["project_context"] = page["project_context"]
     else:
         report["project_context"] = acceptance.get("project_context") or workspace(root)[0]
-        report["regression_basis"] = "git" if actual else "snapshot"
+        report["regression_basis"] = basis if actual else "snapshot"
         plan = regression_plan(root, sorted(actual or snapshot), sys.maxsize)
     _record_regression(report, plan, snapshot)
     if plan["gapCount"]:
@@ -265,7 +273,7 @@ def _check_git_basis(args, report):
     # Imported by project_scope from the sibling project-map scripts.
     from pm_regression import git_changes
     base = report["base_revision"]
-    commit, diff = tracked_change(args.project, base, report["snapshot"])
+    commit, diff = reviewed_change(args, base, report)
     if (commit != base or digest(diff.encode()) != read_json(args.review)["diff_sha256"]
             or git_changes(args.project, base) != report["git_changes"]):
         raise ValueError("Git baseline or changes differ from the independent review")
@@ -292,7 +300,7 @@ def rerun_tests(args, report, packet, items, tests):
         report["rerun"] = all("test_exit_code" in run for run in report["test_files"].values())
         if evidence_hashes(args) != report["evidence_sha256"]:
             raise ValueError("verification inputs changed during execution")
-        handoff = check_current_evidence(args, packet)
+        handoff, _ = check_current_evidence(args, packet)
         _check_git_basis(args, report)
         _current_items(args, acceptance, handoff, items)
         check_project_context(root, report)

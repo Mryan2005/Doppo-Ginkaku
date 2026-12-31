@@ -73,6 +73,25 @@ class IndependentVerification(unittest.TestCase):
         self.assertEqual(report["requirements"]["R002"]["assertions"]["boundary"]["result"], "passed")
         self.assertEqual(sorted(p.name for p in app.project.iterdir()), ["check.py", "orders.py"])
 
+    def test_quick_scoped_delivery_needs_the_verifiers_actual_diff(self):
+        app = self.app
+        scope = app.root / "baseline"
+        app.source.write_text("def count(n): return n")
+        pin = app.call("dev_scope.py", "start", "--basis", "cap at four", "--allow", "orders.py", "--save", scope)
+        app.source.write_text("def count(n): return min(n, 4)")
+        guard = ["--edit-scope", scope, pin["sha256"]]
+        app.collect(*guard)
+        app.flags.extend(guard)
+        for options in ([], ["--checked-diff", "0" * 64]):
+            report = self.verify(2, *options)
+            self.assertFalse(report["delivery_verified"] or report["rerun"])
+            self.assertIn("--checked-diff", report["diagnostics"][0])
+        actual = app.call("dev_scope.py", "check", scope, "--expected", pin["sha256"], "--diff")
+        self.assertIn("-def count(n): return n", actual["diff"])
+        verified = self.verify(0, "--checked-diff", hashlib.sha256(actual["diff"].encode()).hexdigest())
+        self.assertTrue(verified["delivery_verified"])
+        self.assertEqual(verified["diff_sha256"], actual["diff_sha256"])
+
     def test_a_different_entry_cannot_pass_as_the_same_requirement(self):
         app = self.app
         focus = dict(target="orders", entry="new", artifact="service", keep=["no writes"])

@@ -71,7 +71,7 @@ Register the marketplace with the first command above. Open **Plugins** in Codex
 
 ## Choose a skill
 
-The plugin includes 24 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
+The plugin includes 25 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
 
 `/` introduces a request to the Framework. `$` identifies a skill.
 
@@ -79,6 +79,7 @@ The plugin includes 24 skills. Select a card or ask [`$software-development-fram
 | --- | --- |
 | Set up a project and shared agent rules | [`$init`](plugins/software-development-framework/skills/init/SKILL.md), [`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
 | Explore code, diagnose defects, and identify improvements | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md), [`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
+| Read a UI mind map or map screens and transitions | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
 | Analyze requirements, model behavior, and approve a specific revision | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md), [`$design`](plugins/software-development-framework/skills/design/SKILL.md), [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | Save a design and implement it in one request | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | Set a UI theme and preview existing features | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md), [`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
@@ -92,6 +93,14 @@ The plugin includes 24 skills. Select a card or ask [`$software-development-fram
 If another plugin has a skill with the same name, select the card under **Software Development Framework**, such as `software-development-framework:wish`. Subcommands stay within their parent skill. `/train wish` practices inference, `/design review` reviews an existing design, and `/merge status` inspects a PR. Add `no-save` to a combined request to keep every stage read-only and see results in chat.
 
 ## Working on a project
+
+### Turn a mind map into a page design
+
+Attach a screenshot, a text outline, or a modern XMind file in chat and ask “Turn this map into a page design.” Without an attachment, try “Show how search and favorites open the same entry and where Back takes me.” Use `/page-flow` directly or provide the map to `/design`.
+
+Select a page to inspect its contents, triggers, destinations, and return behavior for each entry point. Applying an edit updates both ends of a transition and the draft. Send changes back to the design conversation when ready. Groups, local actions, and unclear links do not create navigation edges.
+
+When converting an attachment to a design, the plugin transcribes the original hierarchy to Markdown. After review, the **same design document** contains that outline, page details, and a Mermaid flowchart. The source stays intact. Use `no-save` for a reply only. The interactive view uses Node.js 20+. Transcription uses Python 3.10+. You can edit by conversation on hosts without interactive views.
 
 ### Generate test cases or practice data
 
@@ -208,7 +217,11 @@ Risk sets the scope of checks, complexity sets reasoning effort, and the token e
 | **Less Token** | `high` | When editing a favorites tooltip, check the text and display conditions. Skip unrelated sync tests. |
 | **More Token** | `xhigh` | When changing sync logic, test callers in batches and cover conflicts, recovery, and cross-device integration. Avoid repeating equivalent inputs. |
 
-Both levels favor reusing a session for the same role. Parallel work makes sense when tasks are independent and splitting them lowers total cost. Risk determines the development mode separately. Token savings must preserve requirements, retrieval depth, role isolation, and acceptance checks.
+In `/dev` and `/agile`, the current agent keeps its progress and uncommitted changes. If it is building dictionary favorites and you ask it to fix a typo in Settings too, a separate agent handles the typo while work on favorites continues. A follow-up about keeping the scroll position after removing a favorite goes to the original agent.
+
+Only the affected work waits for a dependency, a conflicting edit, or a free agent. Each mode keeps its required checks. Independent acceptance stays separate from every implementer in the batch.
+
+Work stays within the approved design revision and sections. For a task without a design, the agent follows your explicit request and asks about missing decisions that affect the result. A request to change a label in Favorites leaves Settings and the shared theme alone. For UI or cross-module work, the [edit scope check](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#改动范围) compares files with their actual state at the start, including uncommitted edits. Reviewers also check other screens that use the same styles or components. Changes beyond the agreed scope need your confirmation.
 
 Use the strongest suitable model the host supports. Isolated reviews request `gpt-6.3-astra` by default. The coordinator can set `SDF_MODEL` for that invocation. Neither token tier switches to a smaller model or edits global settings. Keep requested settings separate from host observations. [Measure tokens per successful delivery](plugins/software-development-framework/skills/software-development-framework/references/eval.md#用量汇总) only when all sessions, failures, and retries are accounted for.
 

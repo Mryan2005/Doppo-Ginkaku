@@ -2,9 +2,12 @@
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+import zipfile
 
 import yaml
 
@@ -17,6 +20,7 @@ COMMANDS = {
     "init": ["/init"],
     "wish": ["/wish"],
     "design": ["/design", "/design review"],
+    "page-flow": ["/page-flow"],
     "approve": ["/approve"],
     "quick-dev": ["/quick-dev"],
     "dev": ["/agile", "/dev", "/dev quick", "/dev standard", "/dev rigorous"],
@@ -182,3 +186,88 @@ class SkillRoutingTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         linked = set(re.findall(r"\(plugins/software-development-framework/skills/([a-z-]+)/SKILL\.md\)", readme))
         self.assertEqual(linked, {ROUTER, *COMMANDS})
+
+
+class PageFlowTests(unittest.TestCase):
+    scripts = SKILLS / "page-flow/scripts"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name) / "app"
+        self.project.mkdir()
+        self.search = dict(id="search", name="查词", show=["搜索框"], actions=[
+            dict(on="点词条", to="entry", back="保留查询", source="图一 / 点击进入详情"), dict(on="点星标", effect="切换收藏"),
+            dict(on="点更多", ask="打开哪一页？")])
+        self.saved = dict(id="saved", name="收藏夹", actions=[dict(on="点词条", to="entry", back="原分组")])
+        self.pages = [self.search, self.saved, dict(id="entry", name="详情")]
+
+    def invoke(self, *args, error=None, **kwargs):
+        if not shutil.which("node"):
+            self.skipTest("Node.js is required for interactive page maps")
+        result = subprocess.run(["node", self.scripts / "page_flow.mjs", *args], cwd=self.project,
+                                input=json.dumps({"pages": self.pages, **kwargs}), text=True, capture_output=True)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+            self.assertEqual(result.stdout, "")
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_attachment_hierarchy_and_transitions_share_one_design(self):
+        child = dict(id="g", title="列表分组", notes="检索结果")
+        sheet = dict(id="s1", title="词典", rootTopic=dict(id="q", title="查词", children={"attached": [child]}),
+                     relationships=[dict(id="ref", title="参考", end1Id="q", end2Id="g")])
+        with zipfile.ZipFile(self.project / "map.xmind", "w") as archive:
+            archive.writestr("content.json", json.dumps([sheet]))
+        doc = self.project / "design.md"
+        doc.write_bytes("# 原有说明\r\n".encode())
+        args = ("--section", "R001", "--document", doc)
+        draft = self.invoke(*args, "--map", "map.xmind")
+        self.assertEqual(draft, self.invoke(*args, "--no-save", sheets=[sheet]))
+        self.assertTrue(draft.startswith("# 原有说明\n"))
+        self.assertIn("## 思维导图", draft)
+        self.assertIn("列表分组", draft)
+        self.assertIn("检索结果", draft)
+        self.assertIn("参考", draft)
+        self.assertEqual(draft.count("-->|"), 2)
+        self.assertIn("切换收藏", draft)
+        self.assertIn("打开哪一页？", draft)
+        self.assertEqual(doc.read_bytes(), "# 原有说明\r\n".encode())
+        doc.write_text(draft + "\n## 尾注\n", encoding="utf-8")
+        self.assertEqual(self.invoke(*args), doc.read_text(encoding="utf-8"))
+        changed = dict(self.search, show=["例句"], actions=[dict(self.search["actions"][0], to="saved", back="新位置")])
+        edits = [dict(before=self.search, after=changed)]
+        updated = self.invoke(*args, edits=edits)
+        self.assertIn('P_search -->|"点词条"| P_saved', updated)
+        self.assertNotIn("保留查询", updated)
+        for text in ("本轮编辑", "新位置", "原分组", "列表分组", "例句", "## 尾注"):
+            self.assertIn(text, updated)
+        self.assertNotIn("依据 `图一 / 点击进入详情`", updated)
+        self.invoke("--section", "R002", "--document", doc, edits=edits, error="编号")
+        preview = json.loads(self.invoke("--json", edits=edits))["pages"]
+        self.invoke(*args, pages=preview, error="旧稿")
+        doc.write_text(updated, encoding="utf-8")
+        self.assertEqual(self.invoke(*args, pages=preview), updated)
+        self.invoke(*args, edits=edits, error="旧稿")
+        doc.write_text(updated.replace("原分组", "人工修订"), encoding="utf-8")
+        self.invoke(*args, error="人工修改")
+        self.assertEqual(sorted(p.name for p in self.project.iterdir()), ["design.md", "map.xmind"])
+
+    def test_atomic_changes_inline_payload_and_read_only_mode(self):
+        self.invoke("--no-save", edits=[dict(before=self.pages[-1], after=None)], error="不存在")
+        self.invoke("--json", edits=[dict(before=dict(self.saved, name="旧名称"), after=None)], error="基线冲突")
+        self.invoke("--inline-dir", self.project, error="项目外")
+        directory = self.project.parent / "visual"
+        self.invoke("--no-save", "--inline-dir", directory, error="--no-save")
+        self.assertFalse(directory.exists())
+        self.pages[-1]["name"] = '</script><script>throw 42</script>'
+        result = json.loads(self.invoke("--inline-dir", directory))
+        path = Path(result["inline"]["path"])
+        self.assertEqual(path.parent, directory)
+        html = path.read_text(encoding="utf-8")
+        self.assertNotIn("<script>throw", html)
+        payload = json.loads(re.search(r'<script [^>]*type="application/json">(.+)</script>', html)[1])
+        self.assertEqual(payload, json.loads(self.invoke("--json"))["pages"])
+        self.assertFalse(list(self.project.iterdir()))

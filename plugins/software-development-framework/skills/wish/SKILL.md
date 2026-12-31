@@ -19,6 +19,6 @@ description: "Doppo-Ginkaku /wish 需求分析。把想法、故障和多轮纠�
 
 核对完整清单。用一两个可观察场景说明变化、边界、保留与待定项。建档附任务、修订和变化。`no-save` 不建档、不写经验，对话保留 ID、原句、含义、状态和修订。可信基线可只展示变化，交接、恢复、用户索取或基线不明时核对全稿。文稿限 Markdown 纯文本，流程图用 Mermaid。
 
-- 界面区分任务和入口，[查重](../software-development-framework/references/design-ui.md#页面职责查重)并只读[主题](../software-development-framework/references/design-theme.md)。按 ID 记 App、页面、借鉴点和保留项，不代选品牌或查图。
+- 界面按 ID 记目标模块、页面、入口、控件和[修改边界](../software-development-framework/references/design-ui.md#界面修改边界)。分清 App、截图或草图的借鉴点、保留项与明确要求的行为。[查重](../software-development-framework/references/design-ui.md#页面职责查重)并只读[主题](../software-development-framework/references/design-theme.md)，不代选品牌或另查图。
 - [反推](../init/references/as-built.md#反推与检查需求)核对入口、外部事件、失败与测试，分清现状和推断。问题随需求放同稿前半，保留人工稿和原任务。
 - 按需附界面或[文本 UML](../software-development-framework/references/design-uml.md)。保存设计片段或骨架仍须[审查](../software-development-framework/references/syntax-review.md)。需细化接口、类或算法再带最新清单转[设计](../design/SKILL.md)。

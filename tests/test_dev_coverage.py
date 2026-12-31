@@ -345,6 +345,171 @@ class DevCoverageTests(unittest.TestCase):
         self.assertEqual(receipt["verdict"], "blocked")
         self.assertIn("different session IDs", receipt["diagnostics"][0])
 
+    def test_edit_scope_compares_the_index_and_worktree_to_their_own_starting_state(self):
+        with TemporaryDirectory() as directory, script_path():
+            from dev_scope import check_scope, scope_design, scope_diff
+
+            project = Path(directory) / "repo" / "app"
+            project.mkdir(parents=True)
+
+            def git(*args):
+                subprocess.check_call(["git", *args], cwd=project)
+
+            git("init", "-q", project.parent)
+            page, shared, note = project / "page", project.parent / "shared", project / "my notes"
+            page.write_bytes(b"old")
+            shared.write_bytes(b"base")
+            git("add", ".", "../shared")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Base")
+            shared.write_bytes(b"staged")
+            git("add", "../shared")
+            shared.write_bytes(b"local edits")
+            note.write_bytes(b"private notes")
+            scope = Path(directory) / "scope.json"
+            command = ("dev_scope.py", "--project", project)
+            start = (*command, "start", "--basis", "Move page", "--allow", "./page", "--allow", "new page", "--save")
+            self.assertNotEqual(run_script(*start, project.parent / "unsafe.json").returncode, 0)
+            expected = json.loads(run_script(*start, scope, check=True).stdout)["sha256"]
+            self.assertEqual(set(json.loads(scope.read_bytes())["originals"]), {"page", "new page"})
+            self.assertIsNone(scope_design(project, scope, expected))
+            check = (*command, "check", scope, "--expected", expected, "--target", "page", "--target")
+            self.assertIn(b"shared", run_script(*check, "shared").stderr)
+            with self.assertRaisesRegex(ValueError, "shared"):
+                scope_diff(project, scope, expected, ["../shared"])
+            page.write_bytes(b"new")
+            edits = check_scope(project, scope, expected)
+            self.assertNotIn("shared", scope_diff(project, scope, expected, edits["changed"]))
+            page.write_bytes(b"hidden change")
+            git("add", "page")
+            page.write_bytes(b"new")
+            with self.assertRaisesRegex(ValueError, "staged.*page"):
+                check_scope(project, scope, expected)
+            git("add", "page")
+            self.assertNotEqual(check_scope(project, scope, expected)["state_sha256"], edits["state_sha256"])
+            git("mv", "page", "new page")
+            result = json.loads(run_script(*check, "new page", check=True).stdout)
+            self.assertEqual(result["changed"], ["new page", "page"])
+            self.assertEqual(result["sha256"], expected)
+            self.assertIn("deleted file mode", scope_diff(project, scope, expected, result["changed"]))
+            shared.write_bytes(b"other staged")
+            git("add", "../shared")
+            shared.write_bytes(b"local edits")
+            note.write_bytes(b"another agent's notes")
+            with self.assertRaisesRegex(ValueError, r"\.\./shared, my notes"):
+                check_scope(project, scope, expected)
+            self.assertEqual(note.read_bytes(), b"another agent's notes")
+            self.assertEqual(shared.read_bytes(), b"local edits")
+
+    def test_edit_scope_preserves_preexisting_work_when_reviewing_the_same_file(self):
+        with script_path():
+            from dev_scope import check_scope, scope_diff
+
+        for state in ("unstaged", "staged", "untracked", "ignored"):
+            with self.subTest(state=state), TemporaryDirectory() as directory:
+                project, scope = Path(directory) / "app", Path(directory) / "scope.json"
+                project.mkdir()
+                page = project / "ui.py"
+
+                def git(*args):
+                    return subprocess.check_output(["git", *args], cwd=project)
+
+                git("init", "-q")
+                if state == "ignored":
+                    (project / ".gitignore").write_bytes(b"ui.py\n")
+                elif state != "untracked":
+                    page.write_bytes(b"text=old\ncolor=red\n")
+                    git("add", "ui.py")
+                    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Base")
+                page.write_bytes(b"text=old\ncolor=blue\n")
+                if state == "staged":
+                    git("add", "ui.py")
+                run_script("dev_scope.py", "--project", project, "start", "--basis", "Label", "--allow", page.name,
+                           "--save", scope, check=True)
+                expected = digest(scope)
+                page.write_bytes(b"text=new\ncolor=red\n")
+                edits = check_scope(project, scope, expected)
+                diff = scope_diff(project, scope, expected, edits["changed"])
+                self.assertIn("-color=blue", diff)
+                self.assertIn("+color=red", diff)
+                git("add", "-f", "ui.py")
+                with self.assertRaisesRegex(ValueError, "pre-existing.*ui.py"):
+                    check_scope(project, scope, expected)
+                self.assertEqual(git("show", ":ui.py"), page.read_bytes())
+
+    def test_edit_scope_detects_further_changes_inside_an_already_dirty_gitlink(self):
+        with TemporaryDirectory() as directory, script_path():
+            from dev_scope import check_scope
+
+            project, scope = Path(directory) / "app", Path(directory) / "scope.json"
+            neighbor = project / "neighbor"
+            neighbor.mkdir(parents=True)
+
+            def git(folder, *args):
+                return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                *args], cwd=folder).decode().strip()
+
+            git(project, "init", "-q")
+            git(neighbor, "init", "-q")
+            css = neighbor / "settings.css"
+            css.write_bytes(b"red")
+            git(neighbor, "add", ".")
+            git(neighbor, "commit", "-qm", "Base")
+            git(project, "update-index", "--add", "--cacheinfo", f"160000,{git(neighbor, 'rev-parse', 'HEAD')},neighbor")
+            git(project, "commit", "-qm", "Base")
+            css.write_bytes(b"blue")
+            run_script("dev_scope.py", "--project", project, "start", "--basis", "UI", "--allow", "ui.py",
+                       "--save", scope, check=True)
+            expected = digest(scope)
+            self.assertEqual(check_scope(project, scope, expected)["changed"], [])
+            self.assertNotIn(b"settings.css", scope.read_bytes())
+            css.write_bytes(b"yellow")
+            with self.assertRaisesRegex(ValueError, "outside edit scope: neighbor"):
+                check_scope(project, scope, expected)
+
+    def test_edit_scope_pins_the_design_and_exact_paths_without_git(self):
+        with TemporaryDirectory() as directory, script_path():
+            from dev_scope import check_scope, scope_design, scope_diff
+
+            project = Path(directory) / "app"
+            project.mkdir()
+            design, scope = project.parent / "approved.md", project.parent / "scope.json"
+            design.write_bytes(b"# Header\r\n")
+            start = ("dev_scope.py", "--project", project, "start", "--basis", "Header",
+                     "--design", design, "--save", scope, "--allow")
+            for name in (".", "ui/*", "../other", ".git/config"):
+                self.assertNotEqual(run_script(*start, name).returncode, 0)
+            saved = run_script(*start, "ui/./[id].tsx", check=True)
+            expected = digest(scope)
+            self.assertEqual(json.loads(saved.stdout), {"sha256": expected})
+            self.assertEqual(scope.stat().st_mode & 0o777, 0o600)
+            self.assertNotEqual(run_script(*start, "other").returncode, 0)
+            self.assertNotIn(b"# Header", scope.read_bytes())
+            self.assertEqual(scope_design(project, scope, expected), "# Header\r\n")
+            report = check_scope(project, scope, expected, ["ui/[id].tsx"])
+            self.assertEqual(report["design_sha256"], digest(design))
+            self.assertEqual(report["allowed"], ["ui/[id].tsx"])
+            with self.assertRaisesRegex(ValueError, "i.tsx"):
+                check_scope(project, scope, expected, ["ui/i.tsx"])
+            target = project / "ui/[id].tsx"
+            target.parent.mkdir()
+            target.write_bytes(b"new file")
+            changes = check_scope(project, scope, expected)["changed"]
+            self.assertIn("+new file", scope_diff(project, scope, expected, changes))
+            target.unlink()
+            target.parent.rmdir()
+            (project / "ui").symlink_to(project.parent, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "ui"):
+                check_scope(project, scope, expected, ["ui/[id].tsx"])
+            (project / "ui").unlink()
+            design.write_bytes(b"# Header\n")
+            with self.assertRaisesRegex(ValueError, "approved.md"):
+                check_scope(project, scope, expected)
+            with self.assertRaisesRegex(ValueError, "approved.md"):
+                scope_design(project, scope, expected)
+            scope.write_bytes(scope.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                scope_design(project, scope, expected)
+
     def test_git_review_uses_snapshot_changes_for_both_reviewers(self):
         with script_path():
             import review_dev_change

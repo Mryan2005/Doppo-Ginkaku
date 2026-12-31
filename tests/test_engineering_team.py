@@ -224,6 +224,71 @@ class TokenRouting(ProjectCliTests):
         path.write_text(json.dumps(dict(ids, acceptance=ids["development"])))
         self.route("standard", *args, error="separate")
 
+    def test_each_task_starts_or_resumes_only_its_own_developer(self):
+        owners = self.project.parent / "owners.json"
+        owners.write_text(json.dumps({"api": "private-api", "ui": None}))
+        for task, mode, action in (("api", "quick", "resume"), ("ui", "standard", "start"),
+                                   ("api", "rigorous", "resume")):
+            with self.subTest(task=task, mode=mode):
+                args = ("--owners", owners, "--task", task)
+                basic = self.route(mode, *args)
+                self.assertEqual(basic["development"], dict(task=task, action=action))
+                result = self.route(mode, *args, "--token-load", "more")
+                self.assertNotIn("private", json.dumps(result))
+                steps = [step for batch in result["tokenPlan"]["steps"] for step in batch]
+                self.assertEqual([s["action"] for s in steps if s["role"] == "development"], [action])
+                self.assertEqual(steps[-1]["action"], "start")  # acceptance remains independent
+
+    def test_adding_independent_work_keeps_the_current_task_running(self):
+        owners = self.project.parent / "owners.json"
+        current = ("quick", "--owners", owners, "--task", "export", "--token-load", "less")
+        added = ("standard", "--owners", owners, "--task", "filter", "--token-load", "more")
+        batch = {"export": "private-current"}
+        owners.write_text(json.dumps(batch))
+        original = self.route(*current)
+        self.assertEqual(original["development"]["action"], "resume")
+        for session, action in ((None, "start"), ("private-new", "resume")):
+            batch["filter"] = session
+            owners.write_text(json.dumps(batch))
+            self.assertEqual(self.route(*added)["development"], dict(task="filter", action=action))
+            self.assertEqual(self.route(*current), original)
+            self.assertEqual(json.loads(owners.read_text()), batch)
+
+    def test_task_owners_are_unique_and_explicit(self):
+        path = self.project.parent / "owners.json"
+        args = ("--owners", path, "--task", "ui")
+        self.route("quick", "--task", "ui", error="--owners")
+        self.route("quick", "--owners", path, error="--task")
+        for data, error in (('{"ui":"id","ui":null}', "duplicate key"), ('{"api":"id"}', "task"),
+                            ('{"ui":null," ":null}', "task"), ('{"ui":null," api":null}', "task"),
+                            ('{"ui":""}', "separate"), ('{"ui":"id "}', "separate"),
+                            ('{"ui":1}', "separate"), ('{"ui":"same","api":"same"}', "separate")):
+            with self.subTest(data=data):
+                path.write_text(data)
+                self.route("quick", *args, error=error)
+
+    def test_no_implementer_in_the_batch_can_review_or_accept_another_task(self):
+        owners = self.project.parent / "owners.json"
+        path = self.project.parent / "sessions.json"
+        receipt = self.project.parent / "report.json"
+        ids = {role: "private-" + role for group in GROUPS["standard"] for role in group}
+        owners.write_text(json.dumps({"api": "private-api", "ui": ids["development"]}))
+        args = ("--owners", owners, "--task", "ui", "--sessions", path)
+        for role in ("development", "review", "acceptance"):
+            with self.subTest(role=role):
+                path.write_text(json.dumps({**ids, role: "private-api"}))
+                self.route("standard", *args, error="developer" if role == "development" else "separate")
+        path.write_text(json.dumps(ids))
+        report = dict(mode="standard", task="ui", verification="independent", developer=ids["development"],
+                      verifier=ids["acceptance"], reviews=dict(requirements=ids["review"]))
+        receipt.write_text(json.dumps(report))
+        result = self.route("standard", *args, "--verification", receipt)
+        self.assertEqual(result["development"]["action"], "resume")
+        self.assertNotIn("private", json.dumps(result))
+        for mismatch in (dict(task="api"), dict(developer="private-api")):
+            receipt.write_text(json.dumps({**report, **mismatch}))
+            self.route("standard", *args, "--verification", receipt, error="verification")
+
     def test_usage_is_explicit_and_forbidden_in_isolated_reviews(self):
         usage = self.project.parent / "usage.json"
         load = ("--token-load", "more")

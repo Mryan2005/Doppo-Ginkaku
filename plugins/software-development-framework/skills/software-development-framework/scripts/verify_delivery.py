@@ -12,7 +12,7 @@ from project_state import project_id
 from dev_handoff import (MODES, add_handoff_options, check_handoff_options, handoff_task, load_handoff,
                          rigorous_participants)
 from dev_junit import read_results
-from dev_snapshot import tracked_change
+from dev_scope import add_edit_scope, reviewed_change
 from requirement_graph import advisory_ids, decision_fields, require_ready, requirement_counts
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                review_participants, validate_changes)
@@ -102,8 +102,8 @@ def _review_receipt(args, packet, packet_sha):
             or review.get("verdict") != "pass" or review.get("diagnostics") != []
             or review.get("developer") != args.developer):
         raise ValueError("expected a passing review of this exact packet, developer and mode")
-    if "base_revision" in review:
-        _, diff = tracked_change(args.project, review["base_revision"], packet["acceptance"]["snapshot"])
+    if "base_revision" in review or args.edit_scope:
+        _, diff = reviewed_change(args, review.get("base_revision"), packet["acceptance"])
     else:
         diff = packet["diff"]
     if digest(diff.encode()) != review.get("diff_sha256"):
@@ -189,11 +189,25 @@ def record_observations(report, packet, items, advisory):
 
 
 def _prepare_packet_diff(args, packet):
-    # For --base packets, _review_receipt reconstructs the diff from the reviewed revision.
-    if "diff" not in packet and args.review:
+    # Automatic modes reconstruct the diff from an independent baseline.
+    if args.edit_scope:
+        packet["diff"] = ""
+    elif "diff" not in packet and args.review:
         if not read_json(args.review).get("base_revision"):
             raise ValueError("missing reviewed diff")
         packet["diff"] = ""
+
+
+def _checked_edits(args, acceptance, report):
+    if "edit_scope" not in acceptance:
+        return
+    edits = report["edit_scope"] = acceptance["edit_scope"]
+    if args.mode == "quick" and args.independent and edits["changed"]:
+        # Quick has no review receipt. Bind the verifier's inspection to this exact delta.
+        _, diff = reviewed_change(args, None, acceptance)
+        if not diff or args.checked_diff != digest(diff.encode("utf-8")):
+            raise ValueError("inspect dev_scope.py check --diff and supply the verifier's --checked-diff SHA256")
+        report["diff_sha256"] = args.checked_diff
 
 
 def audit(args, report):
@@ -221,7 +235,8 @@ def audit(args, report):
         if acceptance.get("test_exit_code") != 0:
             raise ValueError("expected a successful public test command")
         replay_public(args, acceptance, confirmed)
-    handoff = check_current_evidence(args, packet)
+    handoff, _ = check_current_evidence(args, packet)
+    _checked_edits(args, acceptance, report)
     report["reviews"] = audit_review(args, packet, report["sha256"], handoff)
     if args.independent is None:
         report["verdict"] = "pass"
@@ -241,6 +256,8 @@ def main():
     cli.add_argument("--review", type=Path, help="review_dev_change.py receipt")
     cli.add_argument("--task", help="original intake task UUID")
     cli.add_argument("--requirements", type=Path, help="original full checklist for a standalone task")
+    add_edit_scope(cli)
+    cli.add_argument("--checked-diff", help="SHA256 of the scoped Quick diff checked by the independent verifier")
     add_handoff_options(cli)
     cli.add_argument("--independent", metavar="SESSION", help="actual verifier session, distinct from all previous roles")
     cli.add_argument("--independent-map", type=Path, help="verifier's source locations, assertions and test files")
@@ -249,6 +266,8 @@ def main():
     cli.add_argument("command", nargs=argparse.REMAINDER, help="trusted runner after --, with {tests} and {junit}")
     args = cli.parse_args()
     independent = args.independent is not None
+    if args.checked_diff and not (independent and args.mode == "quick" and args.edit_scope):
+        cli.error("--checked-diff requires Quick independent verification with --edit-scope")
     if args.command[:1] == ["--"]:
         args.command = args.command[1:]
     if not independent and (args.independent_map or args.regression_plan or args.gap_review or args.command):

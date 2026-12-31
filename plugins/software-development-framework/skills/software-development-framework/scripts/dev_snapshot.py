@@ -79,10 +79,15 @@ def git_output(project, command, *, diff_has_exit_code=False):
     return result.stdout
 
 
+def git_revision(project, base):
+    ref = git_output(project, ["rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"])
+    return ref.decode().strip()
+
+
 def tracked_change(project, base, snapshot):
     """Return the current diff for the files covered by an acceptance run."""
     check_snapshot(project, snapshot)
-    commit = git_output(project, ["rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"]).decode().strip()
+    commit = git_revision(project, base)
     scope = [f":(literal){path}" for path in snapshot]
     options = ["--no-ext-diff", "--no-textconv", "--no-color"]
     tracked = git_output(project, ["diff", *options, "--relative", "--no-renames", commit, "--", *scope])

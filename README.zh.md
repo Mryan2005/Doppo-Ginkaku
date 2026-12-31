@@ -98,7 +98,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ## 按任务选技能
 
-插件提供 24 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+插件提供 25 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
 
 | 要做的事 | 可单独使用的技能 |
 | --- | --- |
@@ -106,6 +106,7 @@ codex plugin add software-development-framework@mryan2005-framework
 | 理解代码、查缺陷与优化空间 | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md)、[`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
 | 需求分析、建模与详细设计、批准指定修订 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md)、[`$design`](plugins/software-development-framework/skills/design/SKILL.md)、[`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | 一次提出要求，写入设计文稿后直接开发 | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
+| 理解页面思维导图、设计页面内容和跳转 | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
 | 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | 实现需求、独立验收、对照评估 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md)、[`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
 | 按描述生成测试用例、训练集或练习题 | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
@@ -115,6 +116,14 @@ codex plugin add software-development-framework@mryan2005-framework
 | 练习判断、管理项目经验、报告插件问题 | [`$train`](plugins/software-development-framework/skills/train/SKILL.md)、[`$experience`](plugins/software-development-framework/skills/experience/SKILL.md)、[`$feedback`](plugins/software-development-framework/skills/feedback/SKILL.md) |
 
 同名技能并存时，选 **Software Development Framework** 下的卡片，例如 `software-development-framework:wish`。子命令沿用所属技能。`/train wish` 只练习推断，`/design review` 只评审现有设计，`/merge status` 只查 PR。给组合任务加 `no-save` 时，各阶段都只在回复中展示内容。
+
+### 用思维导图设计页面跳转
+
+在聊天中上传截图、文本导图或现代 XMind 文件，告诉插件「把这张图转成页面设计」。也可以直接说「根据现有页面画出查词和收藏的入口，点进详情后分别回到哪？」。`/page-flow` 可单独调用，`/design` 遇到页面导图会自动接入。
+
+点页面查看显示内容、操作条件、去向和各入口的返回位置。编辑后点「应用到导图」，入口和跳转设计同步更新。「将修改带回 /design」把差异交回对话。普通分组、原地操作和未确认的方向不会变成跳转。
+
+上传导图转设计时，原图层级转为 Markdown，与页面说明和 Mermaid 跳转图一起通过审查后保存到**同一份设计文稿**。保留原附件。`no-save` 只在回复展示。交互导图使用 Node.js 20+，导图转写使用 Python 3.10+。不支持交互的宿主可直接用文字修改。
 
 ### 生成测试用例和训练集
 
@@ -239,7 +248,11 @@ codex plugin add software-development-framework@mryan2005-framework
 | **Less Token** | High（`high`） | 修改收藏按钮提示语。先检查按钮显示和触发条件，省去与文案无关的同步测试。 |
 | **More Token** | `xhigh` | 调整收藏同步逻辑。分批测试改动和直接调用方，保留同步冲突、失败恢复与跨端联调，省去等价输入的重复组合。 |
 
-两档都优先节省总 Token。能复用同一职责的会话就复用，仅在任务彼此独立且并行能减少总消耗时拆分。Quick、Standard、Rigorous 另按风险确定，保留各自的必检项和角色隔离。
+`/dev` 和 `/agile` 按[一个任务，一个独立 Agent](plugins/software-development-framework/skills/dev/SKILL.md#一个任务一个独立-agent)分工。比如，原 Agent 正在做词典收藏，你说「顺便修一下设置页的错字」，它继续开发收藏，另一个 Agent 同时改设置页。你补充「取消收藏后保留列表位置」，仍由原 Agent 处理。
+
+保留原会话、进度和未提交的改动。任务有前后依赖、写入冲突或没有空闲 Agent 时，只让受影响的工作等候。Quick、Standard、Rigorous 保留各自的必检项，验收与同批所有实现者隔离。
+
+开发只按获准的设计修订和小节实施。原本没有设计稿时，直接做你明确提出的内容，缺少关键决定才问。例如，只改收藏页的按钮文案，就保留设置页和全局主题。涉及界面或可能跨模块时，[改动范围检查](plugins/software-development-framework/skills/software-development-framework/references/dev-evidence.md#改动范围)会对照开工时的实际文件，保留未提交改动的依据。评审另查共用样式和组件的其他页面。确需超出范围，先问你。
 
 默认固定宿主可用的最强适用模型。独立评审默认请求 `gpt-6.3-astra`，可由协调者按主机支持情况用 `SDF_MODEL` 指定本次型号。不会为了少用 Token 自动换小模型。评审使用隔离会话，不改全局配置。仅有请求参数不能证明实际用量，宿主提供完整数据后才[按成功交付统计](plugins/software-development-framework/skills/software-development-framework/references/eval.md#用量汇总)。
 

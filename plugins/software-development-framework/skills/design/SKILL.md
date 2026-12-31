@@ -7,6 +7,8 @@ description: "Doppo-Ginkaku /design。边聊边设计、软件建模，细化接
 
 `/design`、`$design` 沿用[需求分析](../wish/SKILL.md)或从本轮提取。核对项目、分支、差异和指令。仅问预估只读。仅评审时直接进入下方评审步骤，不执行起草、建档或写入。先存稿再开发交[快速开发](../quick-dev/SKILL.md)。
 
+上传页面思维导图、设计各页显示什么和跳到哪里、或回传导图修改时，按[页面导图](../page-flow/SKILL.md)同步本轮设计。用户上传的导图转设计时默认将原图层级转成 Markdown，与跳转规则一起收入本稿，按下方流程双审保存。讨论、`no-save` 和评审仍只读。
+
 ## 边聊边设计
 
 对话中沿用同一草案，不建档、不写文件、不改代码。
@@ -24,7 +26,9 @@ description: "Doppo-Ginkaku /design。边聊边设计、软件建模，细化接
 2. 明确边界、角色、对象关系、生命周期、状态归属。顺推判断、写入、失败保留、防重与结果。Bug 用同一输入对照现状与目标，区分实证和假设。按真实调用方[比较复用与分设](../software-development-framework/references/quality.md#方案取舍)，优先让规则只改一处。难逆转或有争议时用同一反例比较最简方案与替代方案，说明改选条件。
 3. 概念稿可简述。详细稿按[设计小节](../software-development-framework/references/planning.md#设计小节)串起确认 ID、生产入口、[行为伪代码](../software-development-framework/references/design-pseudocode.md)、目标语言骨架和[用例](../software-development-framework/references/design-acceptance.md)。测试骨架沿用用例 ID。可达风险用 `counterexamples` 配对反例与正常对照，断言最终状态。双向核对需求、例外、禁止副作用和旧调用方。候审包附 `project_context` 与契约依据。
 
-文稿限 Markdown 纯文本，流程图用 Mermaid。按需读文本 UML、SQL、P/V、界面和主题语法。界面做[任务查重](../software-development-framework/references/design-ui.md#页面职责查重)与[取舍](../software-development-framework/references/design-ui.md#界面取舍)，保留必要入口、彩蛋、跨页状态、风格和返回路径。按 ID 传 App、页面、借鉴与排除项，不查图或据未核实细节验收。仅目标产品含智能体设计时核对[模型输入与截断](../software-development-framework/references/design-ai-agent.md)。
+文稿限 Markdown 纯文本，流程图用 Mermaid。按需读文本 UML、SQL、P/V、界面和主题语法。仅目标产品含智能体设计时核对[模型输入与截断](../software-development-framework/references/design-ai-agent.md)。
+
+界面按[修改边界](../software-development-framework/references/design-ui.md#界面修改边界)写明页面、控件、外观、可见状态与跳转依据。做[任务查重](../software-development-framework/references/design-ui.md#页面职责查重)，明确要求优化才做[取舍](../software-development-framework/references/design-ui.md#界面取舍)。保留未要求改变的入口、彩蛋、跨页状态与返回路径。按 ID 传 App、页面、借鉴与排除项，不另查图或据未核实细节验收。
 
 [反推](../init/references/as-built.md)在同一稿续写实际入口、分支、类、表和测试。缺陷写现状与影响，改进另列。
 

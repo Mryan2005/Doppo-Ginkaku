@@ -13,12 +13,13 @@ from delivery_scope import scope_summary
 from dev_handoff import (REVIEW_MODES, add_handoff_options, check_handoff_options, design_sessions,
                          load_handoff, rigorous_participants)
 from project_context import check_project_context
-from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot, tracked_change
+from dev_scope import add_edit_scope, approved_edit_scope, reviewed_change, scope_design
+from dev_snapshot import approved_test_snapshot, check_approved_tests, check_snapshot
 from dev_hidden import check_suite, run_hidden
 from requirement_graph import advisory_ids, decision_fields, items_by_id, require_ready
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
 from review_session import AGENTS, run_reviewer
-from verify_dev_coverage import receipt_design, receipt_items
+from verify_dev_coverage import receipt_design, receipt_items, standalone_items
 
 
 ROLES = {
@@ -160,16 +161,24 @@ def _check_review_scope(args, packet, handoff, approved):
         raise ValueError("review must cover exactly the approved delivery scope")
 
 
+def _standalone_design(design, acceptance):
+    if "delivery_scope" in acceptance:
+        raise ValueError("a scoped delivery requires the approved handoff")
+    if acceptance.get("handoff_sha256"):
+        raise ValueError("provide the approved handoff when reviewing a handoff acceptance run")
+    if "counterexamples" in acceptance and not design:
+        raise ValueError("provide the approved design to verify counterexamples")
+    if design or "design_sha256" in acceptance:
+        return receipt_design(acceptance, design)
+    return None
+
+
 def check_handoff_evidence(args, packet):
     acceptance = packet["acceptance"]
     if "mode" in acceptance and acceptance["mode"] != args.mode:
         raise ValueError("acceptance mode does not match --mode")
     if not args.handoff:
-        if "delivery_scope" in acceptance:
-            raise ValueError("a scoped delivery requires the approved handoff")
-        if acceptance.get("handoff_sha256"):
-            raise ValueError("provide the approved handoff when reviewing a handoff acceptance run")
-        return
+        return None, _standalone_design(args.design, acceptance)
     handoff, raw, approved = load_handoff(args.handoff, args.handoff_sha256, args.developer, project=args.project)
     if "mode" in handoff and handoff["mode"] != args.mode:
         raise ValueError("sealed handoff mode does not match --mode")
@@ -185,27 +194,23 @@ def check_handoff_evidence(args, packet):
     check_requirement_text(packet["requirements"], approved["requirements"], "approved handoff")
     check_receipt_pairs(approved, acceptance)
     _check_approved_cases(packet["requirements"], approved, acceptance)
-    return handoff
+    return handoff, approved
 
 
-def _check_request(args, packet, handoff):
+def _check_request(args, packet, approved):
     acceptance = packet["acceptance"]
     project = args.project
-    if not handoff and "counterexamples" in acceptance and not args.design:
-        raise ValueError("provide the approved design to verify counterexamples")
     if "task" in acceptance:
-        if args.design and not handoff:
-            receipt_design(acceptance, args.design)
         checkpoint = read_checkpoint(task_directory(project, acceptance["task"]))
         if (type(acceptance.get("intake_revision")) is not int
                 or checkpoint["revision"] != acceptance["intake_revision"]):
             raise ValueError("requirements changed after the acceptance run")
         check_requirement_text(packet["requirements"], checkpoint["items"], "current intake")
         require_ready(checkpoint["items"], {r["id"] for r in packet["requirements"]})
-    elif args.design and not handoff:
-        approved = receipt_items(acceptance, project, args.design, allow_coverage_only=True)
-        if approved is not None:
-            check_requirement_text(packet["requirements"], approved, "original design")
+    elif args.design:
+        items = standalone_items(approved, allow_coverage_only=True)
+        if items is not None:
+            check_requirement_text(packet["requirements"], items, "original design")
 
 
 def check_current_evidence(args, packet):
@@ -218,9 +223,11 @@ def check_current_evidence(args, packet):
         check_snapshot(project, acceptance["snapshot"])
     elif any("tests" in row for row in acceptance["requirements"].values() if isinstance(row, dict)):
         raise ValueError("rerun acceptance with --snapshot before reviewing this project")
-    handoff = check_handoff_evidence(args, packet)
-    _check_request(args, packet, handoff)
-    return handoff
+    handoff, approved = check_handoff_evidence(args, packet)
+    _check_request(args, packet, approved)
+    if approved_edit_scope(args, acceptance.get("snapshot"), approved) != acceptance.get("edit_scope"):
+        raise ValueError("supply the same --edit-scope and verified changes as the acceptance run")
+    return handoff, approved
 
 
 def review_role(packet, profile):
@@ -253,9 +260,29 @@ def _rigorous_tests(args, packet, handoff, participants):
     return run_hidden(args, packet, participants)
 
 
-def _run_reviews(mode, packet, receipt):
-    keys = ("requirements", "diff", "acceptance", "evidence", "design_sha256", "design_revision")
+def _review_evidence(args, packet, approved):
+    keys = ("requirements", "diff", "acceptance", "evidence")
     evidence = {key: packet[key] for key in keys if key in packet}
+    edits = packet["acceptance"].get("edit_scope")
+    if edits and edits["changed"] and not packet["diff"].strip():
+        raise ValueError("provide the actual diff for the changed files in the edit scope")
+    # Never trust replacement design text or a revision chosen by the implementer.
+    if approved:
+        evidence["design_sha256"] = packet["acceptance"]["design_sha256"]
+        if "intake_revision" in approved:
+            evidence["design_revision"] = approved["intake_revision"]
+        coverage = approved.get("coverage", {})
+        evidence["coverage"] = {row["id"]: coverage[row["id"]] for row in packet["requirements"]
+                                if row["id"] in coverage}
+    if approved and "design" in approved:
+        evidence["design"] = approved["design"]
+    elif edits and edits["design_sha256"]:
+        path, pin = args.edit_scope
+        evidence["design"] = scope_design(args.project, Path(path), pin)
+    return evidence
+
+
+def _run_reviews(mode, evidence, receipt):
     if "hidden" in receipt:
         evidence["hidden"] = receipt["hidden"]
     roles = {"requirements": ROLES["requirements"]} if mode == "standard" else ROLES
@@ -279,7 +306,7 @@ def _reviews_passed(receipt, participants):
 
 
 def review_changes(args, packet, receipt):
-    handoff = check_current_evidence(args, packet)
+    handoff, approved = check_current_evidence(args, packet)
     participants = review_participants(args.developer, handoff)
     if args.mode == "rigorous":
         hidden = _rigorous_tests(args, packet, handoff, participants)
@@ -290,15 +317,15 @@ def review_changes(args, packet, receipt):
             return
         participants.add(hidden["author"])
         check_current_evidence(args, packet)
-    if args.base:
+    if args.base or args.edit_scope:
         if args.project is None or not packet["acceptance"].get("snapshot"):
-            raise ValueError("--base needs --project and an acceptance snapshot")
-        receipt["base_revision"], packet["diff"] = tracked_change(
-            args.project, args.base, packet["acceptance"]["snapshot"]
-        )
+            raise ValueError("--base or --edit-scope needs --project and an acceptance snapshot")
+        base, packet["diff"] = reviewed_change(args, args.base, packet["acceptance"])
+        if base:
+            receipt["base_revision"] = base
         receipt["diff_sha256"] = digest(packet["diff"].encode("utf-8"))
 
-    _run_reviews(args.mode, packet, receipt)
+    _run_reviews(args.mode, _review_evidence(args, packet, approved), receipt)
     if not _reviews_passed(receipt, participants):
         return
 
@@ -306,17 +333,18 @@ def review_changes(args, packet, receipt):
     check_current_evidence(args, packet)
     if args.mode == "rigorous":
         check_suite(args)
-    if args.base:
-        _, current_diff = tracked_change(args.project, receipt["base_revision"], packet["acceptance"]["snapshot"])
+    if args.base or args.edit_scope:
+        _, current_diff = reviewed_change(args, receipt.get("base_revision"), packet["acceptance"])
         if digest(current_diff.encode("utf-8")) != receipt["diff_sha256"]:
-            raise ValueError("reviewed Git change differs from the current workspace")
+            raise ValueError("reviewed change differs from the current workspace")
     receipt["verdict"] = "pass"
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, help="workspace for checking current acceptance file hashes and requirements")
-    cli.add_argument("--design", type=Path, help="original standalone design when reviewing an acceptance with proposals")
+    cli.add_argument("--design", type=Path, help="original design packet when acceptance used --design")
+    add_edit_scope(cli)
     cli.add_argument("--base", help="review the actual Git diff of acceptance snapshot files against this task starting commit")
     add_handoff_options(cli)
     cli.add_argument("--mode", type=str.lower, choices=REVIEW_MODES,
@@ -340,7 +368,7 @@ def main():
         packet = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
         if isinstance(packet, dict) and "mode" in packet and str(packet["mode"]).lower() != args.mode:
             raise ValueError("review packet mode does not match --mode")
-        if args.base and isinstance(packet, dict):
+        if (args.base or args.edit_scope) and isinstance(packet, dict):
             packet = {**packet, "diff": ""}
         advisory = _review_advisory(args, packet.get("acceptance", {}))
         problems = validate_changes(packet, advisory=advisory)

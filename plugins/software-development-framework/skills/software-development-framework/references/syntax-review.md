@@ -23,19 +23,23 @@
 
 ## 保存前核对回执
 
-准备保存时，在项目外的临时区准备同一份候审 Markdown（`DESIGN`）、JSON（`PACKET`）和回执。以下为详细行为设计的完整检查。逐步核对退出码，两项独立审查还须各自返回 `verdict: pass`。
+在项目外的临时区准备同一份候审 Markdown（`DESIGN`）、JSON（`PACKET`）和回执。收到页面导图时，先将[导图层级和跳转规则合入正文](../../page-flow/format.md#合入设计文稿)，用合稿全文生成 `PACKET.design`，再送两项独立审查。两份回执都须返回 `verdict: pass`。
+
+以下命令用于已允许保存的完整详细稿。将当前任务 UUID 和修订号写入候审包的 `task` 和 `intake_revision`。`--save-design` 放在候审文件参数（此处为标准输入 `-`）之后。
 
 ```sh
 python3 "$SCRIPTS/review_design_syntax.py" --format markdown --require-behavior --require-tests - < "$DESIGN" > "$SYNTAX" &&
 python3 "$SCRIPTS/review_design_logic.py" --require-tests - < "$PACKET" > "$LOGIC" &&
-python3 "$SCRIPTS/verify_design_receipts.py" "$PACKET" "$LOGIC" "$SYNTAX" \
-  --project "$PWD" --task "$TASK" --format markdown --require-behavior --require-tests - < "$DESIGN"
+python3 "$SCRIPTS/verify_design_receipts.py" "$PACKET" "$LOGIC" "$SYNTAX" - \
+  --project "$PWD" --task "$TASK" --format markdown --require-behavior --require-tests --save-design < "$DESIGN"
 ```
 
-- 概念稿按实际范围省略行为和验收参数。用 `check_design_syntax.py --help` 查看[支持的格式及选项](../scripts/syntax_options.py)。SQL 按项目加 `--dialect <方言>`。
+- 核验通过后只写入并逐字节回读 `docs/design/<任务UUID>-r<修订号>.md`，成功返回 JSON 的 `design_file` 和 `design_revision`。可用 `--save-design "设计/词典搜索-r2.md"` 指定项目内相对路径。相同内容可重复核验，遇到不同内容保留原稿并报错。需要修订时核对人工改动，重审后另存。此步不另存导图，不封存交接或启动开发。
+- 省略 `--save-design` 时只核验。概念稿、`--scope section`、`--artifact` 和 `--no-save` 均不能搭配保存选项。用户要求 `no-save` 时只做上文的静态检查。
+- 概念稿按实际范围省略行为和验收参数。用 `check_design_syntax.py --help` 查看[支持的格式及选项](../scripts/syntax_options.py)。独立的 `sql` 或 `sql-like` 文件可加 `--dialect <方言>`。Markdown 在 SQL 代码围栏首行写明方言，如 `sql sqlite`。
 - `theme` 以设计中的实际配置参与审查。独立评审不接收历史方案、分数或本地状态。
-- 完整交付核对最新任务的全部条目。提前保存独立小节时加 `--scope section`，核对该节引用的条目。回执核对候审包、设计及待写入字节的[指纹](handoff.md#开发验收与评审)。
-- 只有核验退出码为 0 才能保存并回读。独立审查拒绝（退出码 1）时按诊断修稿，内容或依据改变后重审。缺解析器、未登录、超时或结果不可核验（退出码 2）时保留原版本，展示草稿、已做检查、阻塞原因、修复命令与[反馈入口](feedback.md)，继续不受影响的小节。
+- 完整交付核对最新任务的全部条目。独立小节用 `--scope section` 核对所引条目，另按[分节批准与交接](lifecycle.md#分节批准与交接)处理。回执核对候审包、设计及待写入字节的[指纹](handoff.md#开发验收与评审)。
+- 逐步核对退出码，只有保存命令成功且返回路径和修订才报告已保存。独立审查拒绝（退出码 1）时按诊断修稿，内容或依据改变后重审。缺解析器、未登录、超时或结果不可核验（退出码 2）时保留原版本，展示草稿、已做检查、阻塞原因、修复命令与[反馈入口](feedback.md)，继续不受影响的小节。
 
 ### 独立源码骨架
 

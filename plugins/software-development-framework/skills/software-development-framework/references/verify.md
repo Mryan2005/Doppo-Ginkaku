@@ -13,6 +13,10 @@
 
 ## 独立重跑
 
+按[改动范围](dev-evidence.md#改动范围)重新核对本轮可写文件和实际变化。公开回执已有 `edit_scope` 时，传同一组 `--edit-scope "$SCOPE" "$PIN"`，不可用事后重建的基线代替。仍要核对获准文件中的每处实际行为和共享调用方，不以文件名单或指定用例通过替代界面复核。
+
+Quick 存在本次改动时，由验收者本机执行 `python3 -B "$SCRIPTS/dev_scope.py" --project "$PWD" check "$SCOPE" --expected "$PIN" --diff`。逐处核实依据、保留项和相邻页面后，独立重跑附 `--checked-diff` 和刚核对的 `diff_sha256`，不接受开发者代填。Standard 和 Rigorous 从独立评审回执核对差异。涉及 GUI 或跨模块时，缺开工基线或无法实测界面的项目标为未核实，不能只凭自动测试宣称没有越界。
+
 两档 Token 预估都要从实际差异独立重建范围。开发自测的 `testPlan` 不能用作回归计划，延后项仍须纳入受影响范围复核。
 
 `SCRIPTS` 为[共用脚本目录](../scripts)的绝对路径。使用原始评审包和对应回执，包内声明 `mode`。所有模式都须提供当前源码和测试快照，`--base` 评审的差异会重新读取。自动化验收附本轮 `--keep-junit` 留存的原始公开报告和原始 `--map`。通过 `--design` 验收时再附同一候审包。
@@ -35,11 +39,11 @@
 }
 ```
 
-独立核验会自动推导回归范围。省略 `--regression-plan` 时，脚本优先按本轮评审 Git 基线的实际差异推导。缺少基线或没有差异时，使用完整验收快照。无论是否提供项目地图版本，所有候选测试文件都会逐一执行，包括验收者映射未列出的文件。自动推导不受地图展示条数限制。
+独立核验会自动推导回归范围。省略 `--regression-plan` 时，优先使用核实过的 `edit_scope.changed`。无开工基线时按本轮评审 Git 差异推导，没有可用差异时使用完整验收快照。所有候选测试文件都会逐一执行，包括验收者映射未列出的文件。自动推导不受地图展示条数限制。
 
 需要提前核对回归计划时，用编辑后的项目运行 `project_map.py --project "$ROOT" context --stage verify --change orders.py`，将完整 JSON 保存为项目外的 `PLAN`。按实际变更重复传入 `--change`，有 Git 基线时可改用 `--base "$BASE"`。截断时将 `--test-limit` 增至候选总数并重新导出。
 
-传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏实际 Git 差异。没有可用的 Git 差异时，计划和独立映射合起来须覆盖快照内所有文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
+传入 `--regression-plan` 时，脚本会核对源码版本、按原始变更列表重算候选，检查是否遗漏上述实际差异。没有 Git 基线或没有本轮变化时，计划和独立映射合起来须覆盖快照内所有文件及各 `implementation` 位置关联的候选。查看 `regression_basis`、`regression` 和 `test_files` 核对依据、最终范围与实测结果。静态分析有缺口时按 `gaps` 和动态入口补查。多语言项目用受信的项目测试入口按文件分派对应工具，逐个输出真实 JUnit。不能运行的候选列为未验证，不把 Java、TS 等文件交给 Python 运行器后跳过。
 
 ```sh
 python3 -B "$SCRIPTS/verify_delivery.py" --project "$ROOT" --mode standard \

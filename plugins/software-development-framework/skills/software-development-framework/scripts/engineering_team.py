@@ -100,7 +100,7 @@ def regression_candidates(report):
     return candidates, None
 
 
-def dev_test_plan(args, load, report):
+def _test_selection(args, load, report):
     """Plan development checks without changing the independent verification scope."""
     required = {project_relative_file(name).as_posix() for name in args.required_test}
     # Preserve the old heuristic only for callers that supplied neither dimension.
@@ -131,6 +131,21 @@ def dev_test_plan(args, load, report):
     selected = keep | later
     return dict(policy=policy, reason=reason, complete=True, selected=sorted(selected),
                 afterBatch=sorted(later), deferred=sorted(candidates - selected))
+
+
+def dev_test_plan(args, load, report):
+    """Suggest where to look before adding a regression, without narrowing execution."""
+    tests = _test_selection(args, load, report)
+    if args.verification or (report and report.get("stage") != "dev"):
+        return tests
+    tests["scripts"] = {"defaultNewFiles": 0}
+    path = report.get("devTestReuse")
+    scope = report.get("devTestScope")
+    if (tests["complete"] and report["regression"]["scope"] == "static"
+            and isinstance(scope, dict) and scope.keys() == set(report["regression"]["tests"])
+            and path in tests["selected"] and scope.get(path) == "direct"):
+        tests["scripts"]["inspectFirst"] = path
+    return tests
 
 
 def execution_steps(mode, sessions, parallel):

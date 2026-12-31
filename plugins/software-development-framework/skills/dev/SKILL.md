@@ -10,6 +10,7 @@ description: "Doppo-Ginkaku /dev、/agile。用户要求动手实现功能、修
 - 仅报症状、问原因或「先别改」走[分析](../analyze/SKILL.md)。明确修复或修复未完成按[原场景](../software-development-framework/references/bug-repair.md)复现、查根因、复验。提速要[实测](../software-development-framework/references/performance.md)。
 - 先存 Markdown 稿再做走[快速开发](../quick-dev/SKILL.md)。已有[交接](../software-development-framework/references/handoff.md)先核验修订，按封存模式与批准小节接手，不重复建档。
 - 「用满血版开发」等同 `/dev rigorous`，即使任务很小也执行完整流程，仅提及、否定或询问满血版不切档。
+- 各档开发默认新增 **0 个测试文件**。已有断言够用就直接跑，一次性检查用现成命令、标准输入或实际操作。确需长期防回归时先补同模块现有用例，只有缺少合适入口、必须隔离或明确要求时才建文件。按[测试脚本取舍](../software-development-framework/references/dev-evidence.md#测试脚本取舍)处理，不按需求编号、修复次数或边界值拆文件。
 
 ## 日常小改
 
@@ -45,7 +46,7 @@ description: "Doppo-Ginkaku /dev、/agile。用户要求动手实现功能、修
 1. 核对仓库、指令、分支、已有改动。[地图](../software-development-framework/references/project-context.md) `context --stage dev --task` 查入口、旧调用者与断言，允许保存加 `--index`，只读加 `--no-save`。`symbol` 先查签名再按版本读正文，缺口手查。[分工](../software-development-framework/references/engineering-team.md)用最强可用模型，复杂度定推理，风险定必检，用量定分批。
 2. 旧稿缺号[先问](../software-development-framework/references/intake.md#旧稿需求编号)。按 ID 和[批准小节](../software-development-framework/references/lifecycle.md#分节批准与交接)实施，契约冲突只退回关联小节。从真实入口追到写入与旧调用方，主动改变一个可疑条件，核对恢复和保留项。范围内确认违约就修根因并复跑[反例与对照](../software-development-framework/references/design-acceptance.md#反例与对照)。推测不扩权。
 3. [复用](../software-development-framework/references/quality.md#方案取舍)最简可靠实现，减少重复工作、状态和未来改动，保护兼容性和用户差异。界面按[职责查重](../software-development-framework/references/design-ui.md#页面职责查重)与[取舍](../software-development-framework/references/design-ui.md#界面取舍)保留彩蛋和必要入口。仅实际开发且明确借鉴 App 才[查图](../software-development-framework/references/design-ui.md#开发时参考现有应用)。
-4. [按影响自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)。先项目与用户必检、直接变化，再测关联调用方。失败或范围不明扩大检查。仅同一开发者的等价可选自测按[复用条件](../software-development-framework/references/progress.md)去重，逐项保留用例 ID、断言与实测。
+4. [按影响自测](../software-development-framework/references/dev-evidence.md#按影响筛选自测)。先必检与直接变化，稳定后补关联调用方。一次覆盖的可选检查不叠跑，失败或范围不明扩大检查。交付前核对本轮新增脚本，保留必检、独有断言与逐项结果，仅清理自己的一次性探针，禁止擅删原有测试和用户文件。
 5. 长日志用 [brief_output.py](../software-development-framework/scripts/brief_output.py)，JUnit 可用 `--brief-dir`。按[原证据](../software-development-framework/references/dev-evidence.md)交[独立验收](../verify/SKILL.md)。报告实现与复用、质量变化、验证、失败与未测原因。明确模拟和环境限制，构建不能代替行为验证。
 
 ## 开发收尾

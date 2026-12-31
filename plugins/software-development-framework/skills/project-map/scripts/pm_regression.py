@@ -63,20 +63,31 @@ def reverse_dependencies(rows, changed):
     return reverse, consumers, gaps
 
 
+def _test_distances(tests, direct, reverse):
+    via_caller = {test for file in direct for test in reverse[file] if test in tests}
+    return {test: "direct" if test in direct else "via-caller" if test in via_caller else "indirect"
+            for test in sorted(tests)}
+
+
 def dev_test_scope(changed, tests, rows, reverse, consumers):
     """Classify complete candidates only when each changed file has a direct test."""
     direct, candidates = set(changed), set(tests)
+    shared = None
     for file in changed:
         adjacent = reverse[file].copy()
         for table, *_ in rows.get(file, {}).get("tables", ()):
             adjacent.update(consumers[table.casefold()])
-        if file not in candidates and candidates.isdisjoint(adjacent):
-            return {}
+        if file not in candidates:
+            linked = candidates & adjacent
+            if not linked:
+                return {}
+            shared = linked if shared is None else shared & linked
         direct.update(adjacent)
-    via_caller = {test for file in direct for test in reverse[file] if test in candidates}
-    scope = {test: "direct" if test in direct else "via-caller" if test in via_caller else "indirect"
-             for test in tests}
-    return {"devTestScope": scope}
+    report = {"devTestScope": _test_distances(candidates, direct, reverse)}
+    # A unique common suite is a starting point for inspection, never proof of coverage.
+    if shared and len(shared) == 1:
+        report["devTestReuse"] = next(iter(shared))
+    return report
 
 
 def additional_tests(extra, changed, affected, reverse, gaps):

@@ -2,5 +2,18 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep the project map's Python 3.10 pin compatible. Tree-sitter 0.27 requires Python 3.11.",
+      "matchFileNames": [
+        "plugins/software-development-framework/skills/project-map/scripts/requirements-map.txt"
+      ],
+      "matchPackageNames": [
+        "tree-sitter"
+      ],
+      "matchCurrentVersion": "<0.27",
+      "allowedVersions": "<0.27"
+    }
   ]
 }

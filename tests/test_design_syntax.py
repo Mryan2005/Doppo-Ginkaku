@@ -355,7 +355,8 @@ class DesignSyntaxTests(unittest.TestCase):
             "    SQL[postgres] SELECT id FROM\n"
         )
         self.assertEqual(result.returncode, 1)
-        self.assertIn("-:4:", result.stderr)
+        self.assertIn("-:4: Expected table name", result.stderr)
+        self.assertNotIn("TokenType.SENTINEL", result.stderr)
 
     def test_rejects_bad_dialect_collapsed_statements_and_cascade_typo(self):
         for content, message in (

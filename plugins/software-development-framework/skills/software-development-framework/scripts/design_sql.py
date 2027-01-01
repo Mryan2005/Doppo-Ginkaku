@@ -34,7 +34,10 @@ def validate_sql(text, dialect=None, *, single=False):
         statements = sqlglot.parse(text, read=dialect, error_level=ErrorLevel.RAISE)
     except ParseError as error:
         detail = error.errors[0] if error.errors else {}
-        raise syntax_error(detail.get("description") or str(error), detail.get("line") or 1) from error
+        message = detail.get("description") or str(error)
+        # SQLGlot 30 prints a synthetic end token with an unrelated line number.
+        message = message.partition(" but got <Token token_type: TokenType.SENTINEL,")[0]
+        raise syntax_error(message, detail.get("line") or 1) from error
     except (TokenError, ValueError) as error:
         raise syntax_error(str(error)) from error
 

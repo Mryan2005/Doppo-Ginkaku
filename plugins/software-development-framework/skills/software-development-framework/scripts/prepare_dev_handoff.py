@@ -11,7 +11,7 @@ from delivery_scope import authorize_seal
 from design_receipts import verify_design_evidence
 from dev_handoff import MODES, handoff_task, load_handoff
 from dev_snapshot import approved_test_snapshot
-from project_context import check_project_context, source_context
+from project_context import check_project_context, source_context, workspace_module
 from review_io import digest, distinct_sessions, json_command, read_json, reject_experience, run_cli, unique_keys
 from syntax_options import DETAIL_CHECKS
 
@@ -66,7 +66,22 @@ def _publish_design(args, handoff, checkpoint, packet, source):
     # Bind old drafts without a design-time project map at publication, before editing.
     if "project_context" not in packet:
         handoff["pre_edit_context"] = source_context(args.project)
-    handoff.update(save_reviewed_design(args.project, checkpoint, packet, source, args.save_design))
+
+    def bind_outputs(changes):
+        # If the review explicitly read an older draft, pin exactly its replacement.
+        # Never refresh unrelated source fingerprints after the review.
+        pin = packet.get("project_context")
+        if not pin or not (overlap := changes.keys() & set(pin["files"])):
+            return
+        workspace = workspace_module()
+        current, files = workspace.manifest(args.project, pin["files"])
+        if current != pin:
+            raise ValueError("project context changed before saving")
+        files.update((path, digest(changes[path][1])) for path in overlap)
+        handoff["pre_edit_context"] = dict(pin, revision=workspace.source_revision(files))
+
+    handoff.update(save_reviewed_design(args.project, checkpoint, packet, source, args.save_design,
+                                        groups=args.module, before_write=bind_outputs))
 
 
 def verify(args):
@@ -77,7 +92,10 @@ def verify(args):
     task = handoff_task(handoff, args.task)
     # load_handoff already checked a sealed task, but the caller may add one to an unbound packet.
     if handoff.get("task"):
-        check_project_context(args.project, packet)
+        if "design_file" in handoff and ("pre_edit_context" in handoff or "project_context" not in packet):
+            check_project_context(args.project, {"project_context": handoff["pre_edit_context"]})
+        else:
+            check_project_context(args.project, packet)
     else:
         current_checkpoint(args.project, task, packet)
     result = {"designer": handoff["designer"], "developer": args.developer, "mode": handoff.get("mode"),
@@ -85,9 +103,9 @@ def verify(args):
     if "delivery_scope" in handoff:
         result["delivery_scope"] = handoff["delivery_scope"]
     if "design_file" in handoff:
-        if "project_context" not in packet:
-            check_project_context(args.project, {"project_context": handoff["pre_edit_context"]})
         result.update(design_file=handoff["design_file"], design_revision=handoff["design_revision"])
+        if "design_files" in handoff:
+            result["design_files"] = handoff["design_files"]
     return result
 
 
@@ -106,7 +124,8 @@ def main():
     create.add_argument("--mode", type=str.lower, choices=MODES,
                         help="bind the selected development mode to this revision")
     create.add_argument("--save-design", nargs="?", const=True, metavar="FILE.md",
-                        help="save the reviewed bytes under the project (default docs/design/<task>-r<revision>.md)")
+                        help="save per requirement under docs/requirements/ and optionally export the complete draft")
+    create.add_argument("--module", action="append", default=[], metavar="NAME=R001,R002")
     create.add_argument("--scope-approval", type=Path, help="exact scoped approval from design_intake.py approve")
     create.add_argument("--authorization-reference", required=True, help="reference to approval or authorized combined request")
     create.add_argument("--artifact-receipts", type=Path, help="JSON map from external skeleton IDs to their syntax receipts")
@@ -122,6 +141,8 @@ def main():
         cli.error("--no-save is read-only; do not seal or start development")
     if args.action == "seal" and args.quick_dev and args.save_design is None:
         cli.error("/quick-dev requires --save-design and permission to save")
+    if args.action == "seal" and args.module and args.save_design is None:
+        cli.error("--module requires --save-design")
     if args.action == "seal" and args.save_design is not None and not (args.project and args.task and args.mode):
         cli.error("--save-design requires --project, --task and --mode")
     if args.task and args.project is None:

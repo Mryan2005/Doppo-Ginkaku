@@ -232,7 +232,7 @@ codex plugin add software-development-framework@mryan2005-framework
 ```
 
 1. **提要求**。沿用当前任务的确认项和修正。只有会影响结果的关键条件不明确时才提问。
-2. **写入设计文稿**。把需求、现有代码的复用位置、伪代码、源码骨架和验收用例写成一份 Markdown。通过语法和逻辑审查后，按项目约定保存并回读。默认保存到 `docs/design/<任务UUID>-r<修订号>.md`。
+2. **写入设计文稿**。按需求组织复用位置、伪代码、源码骨架和验收用例。通过语法和逻辑审查后，在每条需求目录保存并回读两稿，更新索引。
 3. **接着开发**。开发代理核对文稿和修订后直接实现，独立验收者复测。交付文稿链接、代码变更、验证结果与缺口。
 
 无需逐步输入 `/wish`、`/design` 和 `/dev`。项目要求的人工审批仍然生效。文稿没保存成功或发生变化时暂停开发。`/quick-dev no-save` 只在对话中展示草稿。仅需低风险小修且不需要文稿时可用 `/dev quick`。
@@ -301,18 +301,24 @@ codex plugin add software-development-framework@mryan2005-framework
 - [`/verify`](plugins/software-development-framework/skills/software-development-framework/references/verify.md) 由独立验收者从原始要求和当前源码找反例，重跑对应断言及受影响的回归测试。只读回放旧报告时 `delivery_verified` 为 `false`。单独核验不改实现。
 - [`/eval`](plugins/software-development-framework/skills/software-development-framework/references/eval.md) 保留[两组配对](benchmarks/dictionary)，新增[四组校准套件](benchmarks/calibration)。固定题面、版本、模型与预算，追踪完成率、首次验收、隐藏测试、回归、重复代码、返工、总 Token 和错误完成声明。质量相当时节省 20% Token 是待实测目标。[使用方法与限制](https://github.com/Mryan2005/GPT-Skill-Software-Development-Framework/wiki/Verification-and-Evaluation)
 
+### 查找和修订需求
+
+直接说“找一下收藏的设计稿”或“查这个任务的 R001”。[检索](plugins/software-development-framework/skills/software-development-framework/references/requirement-drafts.md)默认只查 `docs/requirements/INDEX.md`，返回最多 3 条短摘要、修订和位置。点目录链接或按行号读相关小节，需要时再跟进依赖。
+
+每条需求一个文件夹。例如 `docs/requirements/<任务UUID>/R001/` 下，`/wish` 保存需求分析 `wish.md`，`/design` 审查后保存详细设计 `design.md`。大任务可在任务与需求之间加一层功能模块。同一目标的更正和补充优先修订原稿，只有需要独立展开的新设计才另建需求目录。
+
 ### 从已有代码还原设计稿
 
-在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码还原一份 `docs/design/<任务UUID>-r<修订号>.md`。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
+在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码按需求还原分析稿和详细设计稿，并建立索引。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
 
-发现设计文稿时，可以选择保留原稿并检查、只补缺失部分，或按新版架构重写并另存。用 `/init rewrite docs/design.md no-save` 预览新版，前半是 /wish 需求分析，后半是 /design 建模与详细设计，逐项关联旧稿并标出与源码的差异。
+旧合稿仅在指定文件并要求拆分时另存，原文保留。也可选择检查、只补缺失部分或按新版架构重写。用 `/init rewrite docs/design.md no-save` 预览，逐项关联旧稿并标出与源码的差异。
 
 初始化会先按 `/wish` 反推需求，再检查已有文档和实现之间的差异。只想看需求和问题清单时用 `/init check wish`。它会列出源码依据、疑似重复或冲突、未关联的入口和需要核实的异常场景。已有稿保留原文，推断的产品意图仍待确认。
 
-| 同一份设计稿 | 以词典收藏为例 |
+| 同一需求目录 | 以词典收藏为例 |
 | --- | --- |
-| 前半 · [`/wish` 需求分析](plugins/software-development-framework/skills/wish/SKILL.md) | 谁要收藏词条，何时使用，收藏后能看到什么，重复收藏和失败时有哪些限制。 |
-| 后半 · [`/design` 建模与详细设计](plugins/software-development-framework/skills/design/SKILL.md) | 沿用同一需求 ID，描述用户、词条和收藏记录的关系，细化接口、数据写入、异常分支、行为伪代码、源码骨架与验收用例。 |
+| `wish.md` · [`/wish` 需求分析](plugins/software-development-framework/skills/wish/SKILL.md) | 谁要收藏词条，何时使用，收藏后能看到什么，重复收藏和失败时有哪些限制。 |
+| `design.md` · [`/design` 建模与详细设计](plugins/software-development-framework/skills/design/SKILL.md) | 沿用同一需求 ID，描述用户、词条和收藏记录的关系，细化接口、数据写入、异常分支、行为伪代码、源码骨架与验收用例。 |
 
 每节标注源码位置，推测的产品意图和无法证实的行为单列待确认。稿件经独立语法与逻辑审查后才保存。详见[反推流程](plugins/software-development-framework/skills/init/references/as-built.md)。
 

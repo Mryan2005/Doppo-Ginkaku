@@ -1,4 +1,4 @@
-"""Publish reviewed Markdown without replacing an existing project file."""
+"""Pin and verify project Markdown. Only indexed drafts can be revised in place."""
 
 from contextlib import contextmanager, ExitStack
 import os
@@ -7,14 +7,10 @@ import stat
 from uuid import uuid4
 
 from dev_snapshot import project_relative_file
-from review_io import digest
 
 
-def design_path(task, revision):
-    return f"docs/design/{task}-r{revision}.md"
-
-
-def save_reviewed_design(project, checkpoint, packet, source, name=None):
+def save_reviewed_design(project, checkpoint, packet, source, name=None, *, analysis=None, groups=(),
+                         before_write=None):
     """Common post-review save for a detailed design, independent of dev authorization."""
     from review_design_logic import validate_candidate
 
@@ -24,14 +20,8 @@ def save_reviewed_design(project, checkpoint, packet, source, name=None):
         raise ValueError("--save-design requires at least one confirmed requirement")
     if source != packet["design"].encode("utf-8"):
         raise ValueError("design differs from the reviewed bytes")
-    revision = checkpoint["revision"]
-    if name is None or name is True:
-        name = design_path(checkpoint["task"], revision)
-        if "delivery_scope" in packet:
-            key = digest("\0".join(sorted(packet["delivery_scope"])).encode())[:16]
-            name = name.removesuffix(".md") + f"-{key}.md"
-    check_design_file(project, name, source, create=True)
-    return {"design_file": name, "design_revision": revision}
+    from requirement_drafts import save_design
+    return save_design(project, checkpoint, packet, name, analysis, groups, before_write)
 
 
 def design_target(project, name, create):
@@ -77,7 +67,7 @@ def project_target(project, name, create):
         yield Path(relative.name), directory
 
 
-def publish(target, directory, source):
+def publish(target, directory, source, *, replace=False):
     temporary = target.with_name(f".{uuid4()}.tmp")
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
     try:
@@ -85,26 +75,51 @@ def publish(target, directory, source):
             stream.write(source)
             stream.flush()
             os.fsync(stream.fileno())
-        try:
-            os.link(temporary, target, src_dir_fd=directory, dst_dir_fd=directory)
-        except FileExistsError:
-            pass  # Another writer won. Check its bytes before accepting this revision.
+        if replace:
+            os.replace(temporary, target, src_dir_fd=directory, dst_dir_fd=directory)
+        else:
+            try:
+                os.link(temporary, target, src_dir_fd=directory, dst_dir_fd=directory)
+            except FileExistsError:
+                pass  # Another writer won. Check its bytes before accepting this revision.
     finally:
-        os.unlink(temporary, dir_fd=directory)
-
-
-def check_design_file(project, name, source, *, create=False):
-    with design_target(project, name, create) as (target, directory):
         try:
-            info = os.stat(target, dir_fd=directory, follow_symlinks=False)
+            os.unlink(temporary, dir_fd=directory)
         except FileNotFoundError:
-            if not create:
-                raise
-            publish(target, directory, source)
+            pass
+
+
+def read_markdown(project, name):
+    try:
+        with design_target(project, name, False) as (target, directory):
             info = os.stat(target, dir_fd=directory, follow_symlinks=False)
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"{name}: expected a regular design file without symlinks")
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        with os.fdopen(os.open(target, flags, dir_fd=directory), "rb") as stream:
-            if stream.read(len(source) + 1) != source:
-                raise ValueError(f"{name}: saved design differs from the reviewed bytes")
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"{name}: expected a regular design file without symlinks")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            with os.fdopen(os.open(target, flags, dir_fd=directory), "rb") as stream:
+                return stream.read()
+    except FileNotFoundError:
+        return None
+
+
+def check_design_file(project, name, source):
+    if read_markdown(project, name) != source:
+        raise ValueError(f"{name}: saved design differs from the reviewed bytes")
+
+
+def replace_markdown(project, name, before, source):
+    """Create or replace only the exact preflighted version, then check the bytes."""
+    with design_target(project, name, True) as (target, directory):
+        if read_markdown(project, name) != before:
+            raise ValueError(f"{name}: file changed during save")
+        if source is None:
+            os.unlink(target, dir_fd=directory)
+            return
+        publish(target, directory, source, replace=before is not None)
+        check_design_file(project, name, source)
+
+
+def saved_hashes(handoff):
+    if not handoff or "design_file" not in handoff:
+        return {}
+    return handoff.get("design_files") or {handoff["design_file"]: handoff["design_sha256"]}

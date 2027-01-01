@@ -17,7 +17,7 @@ description: "Doppo-Ginkaku /dev、/agile。用户要求动手实现功能、修
 
 各档和 `/agile` 在开工、追加、恢复和返工前都核对本项依据。
 
-- 有设计文稿，只做获准实施的当前修订和[批准小节](../software-development-framework/references/lifecycle.md#分节批准与交接)，按需求 ID 实施。旧稿缺号[先问](../software-development-framework/references/intake.md#旧稿需求编号)。已有或明确要求依稿时，查不到对应文稿、修订不明、内容冲突或缺关键决定，只暂停关联部分询问用户，不得改按无稿开发。
+- 有设计文稿，先按[需求索引](../software-development-framework/references/requirement-drafts.md#按需找稿)查任务和 ID，仅补读相关原文、约束、依赖与验收小节。索引不代替原稿或审批。只做获准实施的当前修订和[批准小节](../software-development-framework/references/lifecycle.md#分节批准与交接)，按需求 ID 实施。旧稿缺号[先问](../software-development-framework/references/intake.md#旧稿需求编号)。已有或明确要求依稿时，查不到对应文稿、修订不明、内容冲突或缺关键决定，只暂停关联部分询问用户，不得改按无稿开发。
 - 确实没有设计文稿且未要求依稿时，保留直接开发，只做用户明确说出的内容，无需为此建档。无稿任务续办、纠正和返工沿用仍有效的明确要求。缺少关键决定时先问。
 
 逐项核对行为、必要中间步骤、默认值、限制、指定实现和验收条件。仅可自行决定不改变可观察行为和指定实现的必要内部细节。猜测、建议、失效旧稿和案例不能扩展范围，不顺手优化。

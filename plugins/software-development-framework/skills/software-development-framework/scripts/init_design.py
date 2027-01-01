@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reconstruct a /wish and /design document for existing code. No development handoff."""
+"""Reconstruct /wish and /design per requirement. No development handoff."""
 import argparse
 import json
 import os
@@ -10,7 +10,8 @@ import subprocess
 import sys
 from uuid import uuid4
 
-from design_file import design_path, design_target, save_reviewed_design
+from design_file import design_target, read_markdown, save_reviewed_design
+from draft_index import INDEX, ROOT, parse
 from design_intake import apply_changes, task_directory, write_checkpoint
 from design_receipts import verify_design_evidence
 from review_design_logic import validate_candidate
@@ -61,7 +62,7 @@ def is_design(file):
 
 def existing_design(root, output):
     """Never replace manual work or create a second baseline for the same project."""
-    name = output or design_path("init", 1)
+    name = output or "docs/design/init-r1.md"
     if not name.startswith("docs/design/") or name == "docs/design/.md":
         raise ValueError("请选择 docs/design/ 内的 Markdown 文件")
     try:
@@ -147,11 +148,34 @@ def wish_preview(root, files, data, text, cases, existing):
     if existing:
         result.append(f"保留已有设计 {existing}，未覆盖。以下按原文和来源核对旧稿。")
         try:
-            prior = (root / existing).read_text(encoding="utf-8-sig")
-            result.append(report(*audit(root, files, data, prior, cases, existing=True)[-2:]))
+            prior = prior_analysis(root, existing)
+            if prior is None:
+                result.append(f"请按 {INDEX} 逐条核对原始需求和实现。普通需求稿不按源码反推格式重新编号。")
+            else:
+                result.append(report(*audit(root, files, data, prior, cases, existing=True)[-2:]))
         except (SyntaxError, UnicodeError) as exc:
             result.append(f"旧稿 Markdown 格式异常，请人工核对。{exc}")
     return "\n\n".join(result)
+
+
+def prior_analysis(root, existing):
+    """Audit the task's original requirements, not a single detail fragment."""
+    if not existing.startswith(ROOT + "/") or len(Path(existing).relative_to(ROOT).parts) < 3:
+        return (root / existing).read_text(encoding="utf-8-sig")
+    task = Path(existing).relative_to(ROOT).parts[0]
+    claims = []
+    for entry in parse(read_markdown(root, INDEX)).values():
+        if entry.task == task and entry.stage == "wish":
+            raw = read_markdown(root, entry.path)
+            if raw is None:
+                raise ValueError(f"缺少需求原稿 {entry.path}")
+            rows = [line.strip() for _, info, line in markdown_parts(raw.decode("utf-8-sig"))
+                    if info is None and ROW.fullmatch(line.strip())]
+            if len(rows) != 1 or ROW.fullmatch(rows[0])[1] != entry.key:
+                return None
+            claims.append((int(entry.key[1:]), rows[0]))
+    if claims:
+        return "\n".join([WISH, *(line for _, line in sorted(claims))])
 
 
 def rewrite_target(root, source, output):
@@ -202,7 +226,7 @@ def rewrite_intro(root, source, pin, excerpts, text, supplied):
 
 
 def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False,
-               rewrite_from=None):
+               rewrite_from=None, module=()):
     root = project.resolve(strict=True)
     if project.is_symlink() or not root.is_dir():
         raise ValueError("请指定实际目标项目目录")
@@ -220,7 +244,7 @@ def initialize(project, *, output=None, notes=None, draft=None, no_save=False, c
         result = wish_preview(root, files, data, text, cases, existing if not draft else None)
         check_context(root, pin)
         if existing and not check_wish and not output:
-            names = "、".join(design_files(root))
+            names = INDEX if existing.startswith(ROOT + "/") and (root / INDEX).is_file() else "、".join(design_files(root))
             result += f"\n\n已有文稿 {names}。请选择：保留原稿并检查、只补缺失部分，或按新版架构重写并另存。"
         return (f"保留已有设计 {existing}，未覆盖。\n" if existing and draft else "") + result
     if not text:
@@ -238,10 +262,10 @@ def initialize(project, *, output=None, notes=None, draft=None, no_save=False, c
     if no_save:
         return packet["design"].rstrip()
 
-    return publish(root, output, pin, task, checkpoint, packet)
+    return publish(root, output, pin, task, checkpoint, packet, module)
 
 
-def publish(root, output, pin, task, checkpoint, packet):
+def publish(root, output, pin, task, checkpoint, packet, groups):
     source = packet["design"].encode("utf-8")
     raw = json.dumps(packet, ensure_ascii=False).encode("utf-8")
     syntax = review("review_design_syntax.py", source, *parser_arguments(DETAIL_CHECKS))
@@ -253,8 +277,8 @@ def publish(root, output, pin, task, checkpoint, packet):
     if name := existing_design(root, output):
         return f"保留已有设计 {name}，未覆盖。"
     write_checkpoint(task_directory(root, task), checkpoint)
-    result = save_reviewed_design(root, checkpoint, packet, source, output)
-    return f"已生成并回读设计稿 {root / result['design_file']} · 任务 {task} · 修订 1。"
+    save_reviewed_design(root, checkpoint, packet, source, output, analysis=wish_part(packet["design"]), groups=groups)
+    return f"已按 {len(checkpoint['items'])} 条需求分别生成并回读需求分析和详细设计。索引 {root / INDEX} · 任务 {task} · 修订 1。"
 
 
 def main():
@@ -262,6 +286,7 @@ def main():
     cli.add_argument("--project", required=True, type=Path)
     cli.add_argument("--rewrite-from", metavar="SOURCE", help="rewrite an explicitly selected document into a new Markdown file")
     cli.add_argument("--output", help="optional project-relative Markdown file under docs/design/")
+    cli.add_argument("--module", action="append", default=[], metavar="NAME=R001,R002")
     inputs = cli.add_mutually_exclusive_group()
     inputs.add_argument("--notes", help="project-map notes JSON or -")
     inputs.add_argument("--draft", help="source-pinned /wish + /design JSON or -")

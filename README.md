@@ -123,15 +123,21 @@ The [generator](plugins/software-development-framework/skills/test-data/SKILL.md
 
 The skill follows the supplied template and keeps planned work separate from observed results. Drafting does not start development or submit a form.
 
+### Find and revise a requirement
+
+Ask “Find the favorites design” or “Show R001 in this task.” A [searchable Markdown index](plugins/software-development-framework/skills/software-development-framework/references/requirement-drafts.md) at `docs/requirements/INDEX.md` links each requirement to its files. Search returns up to three short matches by default. Open the relevant section and follow its dependencies as needed.
+
+`/wish` saves the analysis as `wish.md`. `/design` adds the reviewed `design.md` beside it in `docs/requirements/<task-UUID>/R001/`. Larger tasks can group requirement folders by module. Corrections update the same files. Give a new design its own ID only when it needs independent treatment. Separate tasks can reuse the same ID safely.
+
 ### Reconstruct a design from existing code
 
-Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs one Markdown draft at `docs/design/<task-UUID>-r<revision>.md`. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
+Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs the analysis and detailed design in each requirement folder. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
 
-If a design exists, choose to check it, fill gaps only, or rewrite it in the current /wish and /design structure. Try `/init rewrite docs/design.md no-save` to preview a separate draft that traces the original requirements and flags differences from the code.
+Existing combined drafts stay intact. Ask to split a specific file to create separate copies. You can also check it, fill gaps, or request a rewrite against the current code. Try `/init rewrite docs/design.md no-save` to preview a separate draft that traces the original requirements and flags differences from the code.
 
 The plugin first infers requirements from observable behavior and checks the implementation against existing documents. Run `/init check wish` for that step alone. It lists source locations, potential duplicates or conflicts, entry points without a matching requirement, and error cases to investigate. Inferred product intent stays open for confirmation.
 
-| Part of the draft | Example for dictionary favorites |
+| File in the requirement folder | Example for dictionary favorites |
 | --- | --- |
 | [`/wish` requirements analysis](plugins/software-development-framework/skills/wish/SKILL.md) | Who saves entries, when they do it, what they see afterward, and what happens on duplicates or failure. |
 | [`/design` modeling and detailed design](plugins/software-development-framework/skills/design/SKILL.md) | How users, entries, and saved records relate. The same requirement IDs connect interfaces, writes, failure paths, pseudocode, code skeletons, and acceptance cases. |
@@ -183,7 +189,7 @@ Ask Codex to save the design first and then implement it, or use [`/quick-dev`](
 ```
 
 1. **Confirm the request.** Keep prior decisions and corrections. Ask only about unresolved conditions that affect the result.
-2. **Save the design.** One Markdown document covers the requirements, reuse opportunities, pseudocode, code skeletons, and acceptance cases. After syntax and logic reviews, save it according to project conventions and read it back. The default path is `docs/design/<task-UUID>-r<revision>.md`.
+2. **Save the design.** Link reuse decisions, pseudocode, code skeletons, and acceptance cases to each requirement. After syntax and logic reviews, save and verify the drafts in their requirement folders and update the index.
 3. **Implement and verify.** The developer checks the document and revision before editing. An independent verifier retests the behavior. You receive the document link, code changes, results, and gaps.
 
 You can skip entering `/wish`, `/design`, and `/dev` separately. Project approval rules still apply. Development pauses if the save fails or the document changes. `/quick-dev no-save` shows the draft only. For a small low-risk fix without a document, use `/dev quick`.

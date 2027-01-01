@@ -80,6 +80,7 @@ class PartialFlow(unittest.TestCase):
         self.authorize("implement", "verify", "save-design")
         self.seal("--save-design")
         self.assertEqual(a.verify()["verdict"], "ready")
+        self.assertEqual([p.name for p in (a.project / "docs/requirements" / a.task).iterdir()], ["R001"])
         implementation = """from types import SimpleNamespace
 def retry(query, search):
     try:

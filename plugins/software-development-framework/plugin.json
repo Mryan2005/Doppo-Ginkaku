@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.9.9",
+  "version": "0.9.10",
   "description": "Describe a task to Codex. Start with business modeling, requirements, analysis and design, coding, testing, or deployment.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",

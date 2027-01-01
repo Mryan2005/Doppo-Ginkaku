@@ -28,7 +28,7 @@
 
 ## 合入设计文稿
 
-使用同一个任务的设计稿。已有稿先核对修订和小节，缺稿沿用项目约定或 `docs/design/<任务 UUID>-r<修订号>.md`。命令只向标准输出给候审 Markdown，不得把输出重定向到原稿或另存独立导图。
+用[索引](../software-development-framework/references/requirement-drafts.md)找到所属需求。核对任务、修订和小节。导图随该需求的 `design.md` 一起修订。命令只向标准输出给候审 Markdown，不得把输出重定向到原稿或另存独立导图。
 
 ```sh
 node "$FLOW/scripts/page_flow.mjs" --section "$SECTION" --document "$DESIGN" --map "$FILE"

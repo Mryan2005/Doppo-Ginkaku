@@ -109,6 +109,9 @@ def commit_update(args, directory, current, updated):
 
 
 def change_options(commands):
+    revise = commands.add_parser("revise-design", help="advance the review revision for a design-only change")
+    revise.add_argument("task")
+    revise.add_argument("revision", type=int)
     impact = commands.add_parser("impact", help="trace affected requirements and prior design links without authorizing work")
     impact.add_argument("task")
     impact.add_argument("--since", type=int, required=True, metavar="REV")
@@ -199,6 +202,13 @@ def main():
     current = read_checkpoint(directory)
     if args.command == "update":
         return update_checkpoint(args, directory, current)
+    if args.command == "revise-design":
+        validate_revision(args.revision, current, "design")
+        if not current["items"]:
+            raise ValueError("cannot revise an empty task")
+        revised = dict(current, revision=current["revision"] + 1)
+        write_checkpoint(directory, revised)
+        return checkpoint_delta(current, revised)
     if args.command == "undo":
         return undo_checkpoint(args, directory, current)
     if args.command == "approve":

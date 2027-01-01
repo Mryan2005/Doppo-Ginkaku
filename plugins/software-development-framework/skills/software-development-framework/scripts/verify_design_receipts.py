@@ -24,12 +24,13 @@ def parse_args():
     cli.add_argument("--artifact-receipts", type=Path, help="JSON map from external skeleton IDs to their syntax receipts")
     cli.add_argument("--project", type=Path, help="project root for the current intake checkpoint")
     cli.add_argument("--task", help="intake task UUID")
+    cli.add_argument("--module", action="append", default=[], metavar="NAME=R001,R002")
     add_syntax_options(cli, allow_native=True)
     cli.add_argument("--scope", choices=("section", "complete"), default="complete")
     output = cli.add_mutually_exclusive_group()
     output.add_argument("--no-save", action="store_true", help="verify only (default)")
     output.add_argument("--save-design", nargs="?", const=True, metavar="FILE.md",
-                        help="save and read back the design (default docs/design/<task>-r<revision>.md)")
+                        help="save per requirement under docs/requirements/ and optionally export the complete draft")
     args = cli.parse_args()
     if args.task and args.project is None:
         cli.error("--task requires --project")
@@ -40,6 +41,8 @@ def parse_args():
     if args.format == "native" and not args.artifact:
         cli.error("--format native requires --artifact")
     expected_checks = syntax_checks(cli, args)
+    if args.module and args.save_design is None:
+        cli.error("--module requires --save-design")
     if args.save_design is not None:
         if not (args.project and args.task):
             cli.error("--save-design requires --project and --task")
@@ -69,7 +72,7 @@ def main():
         if args.save_design is not None:
             if "task" not in packet or "intake_revision" not in packet:
                 raise ValueError("--save-design requires task and intake_revision in the reviewed packet")
-            saved = save_reviewed_design(args.project, current, packet, source, args.save_design)
+            saved = save_reviewed_design(args.project, current, packet, source, args.save_design, groups=args.module)
             print(json.dumps(saved, ensure_ascii=False))
             return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError, SyntaxError) as error:

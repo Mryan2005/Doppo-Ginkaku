@@ -34,7 +34,7 @@ python3 "$SCRIPTS/verify_design_receipts.py" "$PACKET" "$LOGIC" "$SYNTAX" - \
   --project "$PWD" --task "$TASK" --format markdown --require-behavior --require-tests --save-design < "$DESIGN"
 ```
 
-- 核验通过后只写入并逐字节回读 `docs/design/<任务UUID>-r<修订号>.md`，成功返回 JSON 的 `design_file` 和 `design_revision`。可用 `--save-design "设计/词典搜索-r2.md"` 指定项目内相对路径。相同内容可重复核验，遇到不同内容保留原稿并报错。需要修订时核对人工改动，重审后另存。此步不另存导图，不封存交接或启动开发。
+- 核验后按[需求目录](requirement-drafts.md)逐份回读，通过 `design_file` 和 `design_revision` 定位首份稿和修订。多稿另有 `design_files`，绑定全部路径和内容指纹。明确指定 `--save-design "设计/词典搜索.md"` 时额外导出完整候审稿，已有不同内容不覆盖。导图随所属需求保存。此步不封存交接或启动开发。
 - 省略 `--save-design` 时只核验。概念稿、`--scope section`、`--artifact` 和 `--no-save` 均不能搭配保存选项。用户要求 `no-save` 时只做上文的静态检查。
 - 概念稿按实际范围省略行为和验收参数。用 `check_design_syntax.py --help` 查看[支持的格式及选项](../scripts/syntax_options.py)。独立的 `sql` 或 `sql-like` 文件可加 `--dialect <方言>`。Markdown 在 SQL 代码围栏首行写明方言，如 `sql sqlite`。
 - `theme` 以设计中的实际配置参与审查。独立评审不接收历史方案、分数或本地状态。

@@ -43,7 +43,7 @@ python3 -B "$SCRIPTS/prepare_dev_handoff.py" --project "$ROOT" --task "$TASK" \
 ```
 
 - `TASK` 取[清单](intake.md)的任务 UUID，`MODE` 取已选档位，`APPROVAL` 指向本次明确要求保存并开发的原始请求或项目要求的批准依据。保存前仍按[独立审查](syntax-review.md)取得并核验回执。独立原型照常提供 `--artifact-receipts`。用完整的设计阶段地图绑定项目版本，不用简略查询代替。
-- 默认路径为 `docs/design/<任务UUID>-r<修订号>.md`。项目已有约定时可用 `--save-design "设计/搜索失败处理-r2.md"` 指定项目内相对路径。只写入通过核验的原始文稿，不覆盖不同内容。同一修订重新设计时另取新文件名。已有同内容可安全重试。
+- [按需求归档](requirement-drafts.md)并更新索引。`design_file` 定位首份设计或明确指定的完整导出，`design_files` 存在时逐份校验。`design_sha256` 始终绑定双审的完整候审原文。多稿时 `dev_scope.py start --design` 传项目外的这份原文，不能只传第一份分稿。相同内容可重试。
 - 无法生成语义地图时，手查相关源码、未识别文件及契约。候审包缺少 `project_context` 时，脚本在保存前用静态文件清单生成 `pre_edit_context`，开发前再比对。这只核实从保存到开工之间的已识别文件，不能证明更早的设计依据未变化。
 - 只有命令成功且交接包含 `design_file`、`design_revision` 和 `design_sha256` 才交给开发者。交接文件指纹取完整输出字节的 SHA-256，由协调者另行传递。开发者运行上面的 `verify`，确认 `verdict` 为 `ready`、文稿和修订与本次任务一致。被删除、被修改、清单已更新或项目版本不匹配时停止，回到受影响的设计小节重新核实。
 - 实现后的公开测试、变更审查和独立验收继续传同一交接包。用 `--snapshot` 指定实现和测试文件，公开测试自动把已保存的文稿纳入快照并在测试结束后复核。项目代码改动后重新提取验收上下文，保留已审文稿原文。

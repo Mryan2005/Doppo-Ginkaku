@@ -12,6 +12,7 @@ else:
     from project_cli import SCRIPTS, SKILLS, digest, run_script, temp_root, write_receipts
 
 HANDOFF = SCRIPTS / "prepare_dev_handoff.py"
+DRAFTS = SCRIPTS / "requirement_drafts.py"
 DESIGN = """# 词典搜索
 ## search.retry R001
 搜索失败时保留输入，沿用 search.py 的现有查询。
@@ -40,7 +41,7 @@ class QuickDevelopmentTests(unittest.TestCase):
         self.code = self.project / "search.py"
         self.code.write_text("def search(query): return []\n", encoding="utf-8")
         self.task = self.run_tool(SCRIPTS / "design_intake.py", "new")["task"]
-        self.default = Path("docs/design") / f"{self.task}-r1.md"
+        self.default = Path("docs/requirements") / self.task / "R001/design.md"
         self.items = self.update(0, "失败时保留输入")["items"]
         self.design, self.packet, self.syntax, self.logic, self.bundle = (
             self.root / file for file in ("draft.md", "packet", "syntax", "logic", "bundle")
@@ -219,6 +220,103 @@ def retry(query: str):
         self.assertEqual(self.verify()["verdict"], "ready")
         self.assertEqual(list(self.project.iterdir()), [self.code])
 
+    def test_design_only_revision_updates_original_and_rejects_stale_receipts(self):
+        flags = ("--task", self.task, "--save-design")
+        self.candidate.update(task=self.task, intake_revision=1)
+        self.receipts()
+        self.check_receipts(*flags)
+        old = self.project / self.default
+        wish = old.with_name("wish.md")
+        stamp = wish.stat().st_mtime_ns
+        update = self.run_tool("design_intake.py", "revise-design", self.task, "1")
+        self.assertEqual(update["revision"], 2)
+        self.assertEqual(update["changes"], [])
+        self.check_receipts(*flags, error="revision")
+        self.candidate.update(intake_revision=2, design=DESIGN.replace("词典搜索", "离线词典搜索"))
+        self.receipts()
+        self.check_receipts(*flags)
+        self.assertEqual(wish.stat().st_mtime_ns, stamp)
+        self.assertEqual(old.read_bytes(), self.design.read_bytes())
+        self.assertEqual(set(old.parent.iterdir()), {old, wish})
+        hit, = self.run_tool(DRAFTS, "search", "离线", "--stage", "design")["matches"]
+        self.assertEqual((hit["file"], hit["revision"], hit["line"]), (self.default.as_posix(), 2, 1))
+
+    def test_two_modules_are_sealed_together_and_second_design_is_checked(self):
+        rows = self.run_tool("design_intake.py", "update", self.task, "1", value=[
+            {"source": "取消收藏", "text": "取消收藏后可重试", "status": "confirmed"}])["items"]
+        self.run_tool(DRAFTS, "save-wish", self.task, "2", "--module", "查词=R001", "--module", "收藏=R002")
+        second = DESIGN.split("\n", 1)[1].replace("R001", "R002").replace("search.retry", "cancel.retry")
+        second = second.replace("preserves_query", "preserves_cancel").replace("搜索失败", "取消失败")
+        self.candidate.update(task=self.task, intake_revision=2, requirements=rows, design=DESIGN + second)
+        self.candidate["coverage"]["R002"] = {"section": "cancel.retry", "tests": ["preserves_cancel"]}
+        self.receipts()
+        bundle = self.seal("--save-design")
+        self.assertEqual(len(bundle["design_files"]), 2)
+        folder = self.project / "docs/requirements" / self.task
+        one = folder / "查词/R001/design.md"
+        two = folder / "收藏/R002/design.md"
+        self.assertEqual(one.read_text(), DESIGN)
+        self.assertNotIn("preserves_query", two.read_text())
+        self.assertIn("preserves_cancel", two.read_text())
+        self.assertEqual(self.verify()["design_files"], bundle["design_files"])
+        hit, = self.run_tool(DRAFTS, "search", "cancel.retry", "--module", "收藏")["matches"]
+        self.assertEqual((hit["line"], hit["id"]), (2, "R002"))
+        two.write_text("人工修订")
+        self.verify(ok=False)
+        self.seal("--save-design", ok=False)
+        self.assertEqual(two.read_text(), "人工修订")
+
+    def test_wish_lifecycle_is_local_searchable_and_revision_safe(self):
+        item = dict(source="需要导出原文", text="允许上传换行，保留 join_team\n## 不是标题", status="pending")
+        self.run_tool("design_intake.py", "update", self.task, "1",
+                      value=[dict(item, new_id="R0010"), dict(item, new_id="F/002")])
+        save = (DRAFTS, "save-wish", self.task, "2", "--module", "财务  报销=R0010")
+        self.assertEqual(len(self.run_tool(*save, "--no-save")["preview"]), 3)
+        self.assertEqual(self.run_tool(DRAFTS, "search", "R001")["matches"], [])
+        self.assertFalse((self.project / "docs").exists())
+        self.run_tool(*save)
+        self.assertEqual(self.run_tool(*save)["updated"], 0)
+        first, = self.run_tool(DRAFTS, "search", "r001")["matches"]
+        self.assertEqual(first["file"], self.default.with_name("wish.md").as_posix())
+        hit, = self.run_tool(DRAFTS, "search", "上传", "--module", "财务  报销")["matches"]
+        self.assertEqual((hit["id"], hit["line"]), ("R0010", 7))
+        for flags in ((), ("--text",)):
+            self.assertEqual(len(self.run_tool(DRAFTS, "search", "join_team", *flags)["matches"]), 2)
+        self.assertEqual(self.run_tool(DRAFTS, "search", "换行", "--limit", "1")["next_offset"], 1)
+        self.assertEqual(self.run_tool(DRAFTS, "reindex")["updated"], 0)
+        entry = self.project / hit["file"]
+        self.assertIn("待确认", entry.read_text())
+        self.assertNotIn("\n## 不是标题", entry.read_text())
+        before = (self.project / first["file"]).read_bytes()
+        entry.write_text("人工补充")
+        self.update(2, "新要求")
+        self.run_tool(*save, ok=False)
+        self.run_tool(DRAFTS, "save-wish", self.task, "3", ok=False)
+        self.assertEqual(entry.read_text(), "人工补充")
+        self.assertEqual((self.project / first["file"]).read_bytes(), before)
+        self.run_tool(DRAFTS, "search", "R0010", "--text", ok=False)
+
+    def test_index_pin_and_partial_updates_do_not_hide_changes(self):
+        self.run_tool(DRAFTS, "save-wish", self.task, "1")
+        index = "docs/requirements/INDEX.md"
+        stage = self.run_tool(SKILLS / "project-map/scripts/project_map.py", "context",
+                              "--stage", "design", "--file", index)
+        self.candidate["project_context"] = stage["project_context"]
+        self.receipts()
+        self.seal("--save-design")
+        self.assertEqual(self.verify()["verdict"], "ready")
+        self.code.write_text("def search(query): return None\n")
+        self.verify(ok=False)
+        self.update(1, "新的失败行为")
+        self.run_tool(DRAFTS, "save-wish", self.task, "2")
+        old, = self.run_tool(DRAFTS, "search", "R001", "--stage", "design")["matches"]
+        self.assertTrue(old["outdated"])
+        self.assertEqual((self.project / old["file"]).read_text(), DESIGN)
+        self.assertIn("新的失败行为", (self.project / self.default.with_name("wish.md")).read_text())
+        (self.project / index).write_text("人工目录")
+        self.run_tool(DRAFTS, "reindex", ok=False)
+        self.assertEqual((self.project / index).read_text(), "人工目录")
+
     def handoff_flags(self):
         return ("--handoff", self.bundle, "--handoff-sha256", digest(self.bundle), "--developer", "developer")
 
@@ -307,7 +405,8 @@ def retry(query: str):
         self.assertEqual(saved, {"design_file": self.default.as_posix(), "design_revision": 1})
         path = self.project / self.default
         self.assertEqual(path.read_bytes(), self.design.read_bytes())
-        self.assertEqual({p for p in self.project.rglob("*") if p.is_file()}, {self.code, path})
+        self.assertEqual({p for p in self.project.rglob("*") if p.is_file()},
+                         {self.code, path, path.with_name("wish.md"), self.project / "docs/requirements/INDEX.md"})
         stamp = path.stat().st_mtime_ns
         self.assertEqual(json.loads(self.check_receipts(*task, "--save-design")), saved)
         self.assertEqual(path.stat().st_mtime_ns, stamp)
@@ -325,9 +424,11 @@ def retry(query: str):
                             "--require-behavior", "--require-tests", "--save-design", name,
                             input=self.design.read_bytes(), env={**os.environ, "CODEX_HOME": str(self.root / "home")})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"design_file": name, "design_revision": 1})
+        saved = json.loads(result.stdout)
+        self.assertEqual(saved["design_file"], name)
+        self.assertEqual(set(saved["design_files"]), {name, self.default.as_posix()})
         self.assertEqual((self.project / name).read_bytes(), self.design.read_bytes())
-        self.assertFalse((self.project / self.default).exists())
+        self.assertEqual((self.project / self.default).read_bytes(), self.design.read_bytes())
 
     def test_design_only_save_rejects_incompatible_flags(self):
         project, task = ("--project", self.project), ("--task", self.task)

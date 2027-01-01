@@ -9,6 +9,7 @@ else:
     from map_fixture import MAP, SCRIPTS, MapCase
 
 TOOL = SCRIPTS / "init_design.py"
+DRAFTS = SCRIPTS / "requirement_drafts.py"
 
 
 # Only the isolated Codex process is substituted. The real syntax and coverage checks still run.
@@ -224,10 +225,11 @@ def test_check_R002():
 ```
 """)
 
-    def test_single_reviewed_document_and_reusable_intake(self):
+    def test_reviewed_requirements_are_paired_and_intake_is_reusable(self):
         self.run_cli("--draft", "-", data=self.reviewed_input())
-        path, = (self.root / "docs/design").glob("*.md")
-        task = str(UUID(path.name.split("-r1.md")[0]))
+        base, = (self.root / "docs/requirements").glob("*/R001")
+        task = str(UUID(base.parent.name))
+        path = base / "design.md"
         checkpoint = json.loads(self.run_cli("show", task, tool=SCRIPTS / "design_intake.py"))
         self.assertEqual(checkpoint["revision"], 1)
         logic = json.loads((self.work / "logic.json").read_bytes())
@@ -237,13 +239,25 @@ def test_check_R002():
         self.assertNotIn("希望确认", str(logic["evidence"]))
         self.assertEqual(logic["coverage"]["R002"], {"section": "D002", "tests": ["check_R002"]})
         self.assertLess(logic["design"].index("需求分析检查"), logic["design"].index("建模与详细设计"))
-        self.assertEqual(path.read_text(), logic["design"])
-        self.assertEqual(path.read_text(), json.loads((self.work / "syntax.json").read_bytes())["content"])
+        reviewed = json.loads((self.work / "syntax.json").read_bytes())["content"]
+        self.assertEqual(logic["design"], reviewed)
+        for key, other in (("R001", "R002"), ("R002", "R001")):
+            folder = base.parent / key
+            analysis = (folder / "wish.md").read_text()
+            detail = (folder / "design.md").read_text()
+            self.assertIn(f"- {key} · ", analysis)
+            self.assertNotIn(f"- {other} · ", analysis)
+            self.assertNotIn("建模与详细设计", analysis)
+            self.assertIn(f"test check_{key}:", detail)
+            self.assertNotIn(f"test check_{other}:", detail)
+            self.assertNotIn("需求分析检查", detail)
+            self.assertIn(detail.split(f"### D{key[1:]} ")[1], reviewed)
+        self.assertNotIn("未识别到 /wish", self.run_cli("--check-wish"))
         self.assertFalse((self.root / ".github").exists())
         path.write_text(path.read_text() + "\n人工修订\n")
         self.assertIn("保留", self.run_cli())
         self.assertTrue(path.read_text().endswith("人工修订\n"))
-        self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertEqual(set(path.parent.iterdir()), {path, base / "wish.md"})
 
     def test_no_evidence_or_existing_manual_design_does_not_start_review(self):
         self.source.unlink()
@@ -256,6 +270,45 @@ def test_check_R002():
         self.assertIn("保留", self.run_cli())
         self.assertEqual(manual.read_text(), "已有人工设计")
         self.assertFalse((self.work / "syntax.json").exists())
+
+    def test_init_analysis_survives_sibling_revision(self):
+        draft = self.reviewed_input()
+        draft["design"] = draft["design"].replace("\n- R", "\n  - R")
+        self.run_cli("--draft", "-", "--module", "提交=R001", "--module", "A组=R002", data=draft)
+        base, = (self.root / "docs/requirements").glob("*/提交/R001")
+        task = base.parents[1].name
+        self.assertNotIn("需求编号应为", self.run_cli("--check-wish"))
+        wish = base / "wish.md"
+        original = wish.read_bytes()
+        self.run_cli("save-wish", task, "1", tool=DRAFTS)
+        self.run_cli("update", task, "1", tool=SCRIPTS / "design_intake.py",
+                     data=[dict(id="R002", text="只读本机收藏", source="只读本机", status="confirmed")])
+        self.run_cli("save-wish", task, "2", tool=DRAFTS)
+        self.assertIn("普通需求稿", self.run_cli("--check-wish"))
+        self.assertEqual(wish.read_bytes(), original)
+        self.assertIn("调用方提交单词", wish.read_text())
+
+    def test_only_explicit_legacy_split_keeps_original_and_multiline_boundaries(self):
+        name = "docs/design.md"
+        draft = self.reviewed_input()["design"].replace("- R002", "  第一条专有条件\n- R002")
+        manual = self.save(name, draft)
+        original = manual.read_bytes()
+        self.run_cli()
+        self.run_cli("split", name, "--no-save", tool=DRAFTS)
+        self.assertFalse((self.root / "docs/requirements").exists())
+        result = json.loads(self.run_cli("split", name, tool=DRAFTS))
+        base = self.root / "docs/requirements" / result["task"]
+        self.assertIn("第一条专有条件", (base / "R001/wish.md").read_text())
+        self.assertNotIn("第一条专有条件", (base / "R002/wish.md").read_text())
+        self.assertNotIn("check_R002", (base / "R001/design.md").read_text())
+        self.assertEqual(json.loads(self.run_cli("split", name, tool=DRAFTS))["updated"], 0)
+        self.assertEqual(manual.read_bytes(), original)
+        self.assertFalse(self.home.exists() and list(self.home.rglob("*.json")))
+        for malformed in (draft.replace("### D002 R002", "### D002 R003"),
+                          draft.replace("- R002", "- INVITE · 邀请分享\n- R002"),
+                          draft + "\n### D003 邀请分享\n"):
+            manual.write_text(malformed)
+            self.run_cli("split", name, tool=DRAFTS, error=True)
 
     def test_existing_design_choice_and_reviewed_rewrite(self):
         old = "docs/design/favorites.md"

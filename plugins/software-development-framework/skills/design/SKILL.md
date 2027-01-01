@@ -20,6 +20,8 @@ description: "Doppo-Ginkaku /design。边聊边设计、软件建模，细化接
 
 ## 起草
 
+先按[索引](../software-development-framework/references/requirement-drafts.md)查需求目录，读命中的 `wish.md`、`design.md` 和必要的关联小节。沿用原 ID 就地修订，只有需要独立展开的新设计才另建需求目录。仅设计变化时在送审前用 `revise-design TASK REV` 推进一次修订，只读和预览跳过。
+
 核对项目根、任务 UUID、[清单](../software-development-framework/references/intake.md)与修订，旧稿缺号先问。可信上版仍在才用 `show TASK --since REV` 和 `impact TASK --since REV`。沿原句追到状态、小节、旧调用方与断言。保留独立决定，缺证仅暂停关联项。按[用量](../software-development-framework/references/project-context.md#任务-token-预估)分节，交付前核齐整单依赖与共享契约。
 
 1. [地图](../software-development-framework/references/project-context.md) `context --stage design --task` 复核版本、入口与测试。可保存加 `--index`，只读加 `--no-save`。按符号读源码，缺口手查。每轮[检索](../software-development-framework/references/design-experience.md#训练提示) `recall design` 查案例和说法找反例，只读加 `--cases-only`。当前契约优先。
@@ -30,11 +32,11 @@ description: "Doppo-Ginkaku /design。边聊边设计、软件建模，细化接
 
 界面按[修改边界](../software-development-framework/references/design-ui.md#界面修改边界)写明页面、控件、外观、可见状态与跳转依据。做[任务查重](../software-development-framework/references/design-ui.md#页面职责查重)，明确要求优化才做[取舍](../software-development-framework/references/design-ui.md#界面取舍)。保留未要求改变的入口、彩蛋、跨页状态与返回路径。按 ID 传 App、页面、借鉴与排除项，不另查图或据未核实细节验收。
 
-[反推](../init/references/as-built.md)在同一稿续写实际入口、分支、类、表和测试。缺陷写现状与影响，改进另列。
+[反推](../init/references/as-built.md)在对应需求的详细设计里记录实际入口、分支、类、表和测试。缺陷写现状与影响，改进另列。
 
 ## 评审与保存
 
 `/design review` 只查当期候审材料，不读写经验。对照原句、设计、骨架和断言，用反例查边界、恢复、共享流程与复用，按 ID、语句和影响报告。
 
 - `no-save` 在回复展示清单、草稿与骨架。按[审查](../software-development-framework/references/syntax-review.md)从标准输入静态检查，详细稿用 `review_design_logic.py --check-coverage --require-behavior --require-tests -`。静态检查不代替双审。
-- 保存前独立运行 `review_design_syntax.py` 和 `review_design_logic.py` 审同一修订，均通过且 `verify_design_receipts.py` 核验成功才写入并回读。骨架进指定原型目录，未指定随稿展示。修改重审，受阻保留旧稿。仅获实施授权才按[批准范围](../software-development-framework/references/lifecycle.md#分节批准与交接)[封存交接](../software-development-framework/references/handoff.md)给独立开发者。
+- 保存前独立运行 `review_design_syntax.py` 和 `review_design_logic.py` 审同一修订，均通过且 `verify_design_receipts.py` 核验成功才写入并回读每条需求目录下的 `design.md`，同步索引。骨架进指定原型目录，未指定随稿展示。修改重审，受阻保留旧稿。仅获实施授权才按[批准范围](../software-development-framework/references/lifecycle.md#分节批准与交接)[封存交接](../software-development-framework/references/handoff.md)给独立开发者。

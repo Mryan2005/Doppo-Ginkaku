@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import ParseError
 
+from design_file import saved_hashes
 from design_intake import (STATUSES, items_by_id, read_checkpoint, task_directory,
                            validate_checkpoint, validate_intake_binding, validate_revision)
 from delivery_scope import scope_summary, selected_items
@@ -277,7 +278,7 @@ def read_approval(args, receipt):
         receipt["handoff_sha256"] = args.handoff_sha256
         if "mode" in handoff:
             receipt["mode"] = handoff["mode"]
-        return task, design, approved, handoff.get("design_file")
+        return task, design, approved, saved_hashes(handoff)
     if args.design:
         design = args.design.read_bytes()
         return args.task, design, json.loads(design.decode("utf-8-sig"), object_pairs_hook=unique_keys), None
@@ -325,15 +326,14 @@ def _acceptance_mapping(mapping, scope, design, approved, intake, receipt):
     return mapping, approved_cases
 
 
-def _acceptance_snapshot(args, approved, design_file, receipt):
+def _acceptance_snapshot(args, approved, design_files, receipt):
     approved_tests = approved_test_snapshot(approved) if approved is not None else {}
     paths = [*args.snapshot, *approved_tests]
     # Check the reviewed document again after the test command, even if its path
     # was not explicitly included in the caller's implementation snapshot.
-    if design_file and design_file not in paths:
-        paths.append(design_file)
+    paths.extend(name for name in (design_files or {}) if name not in paths)
     snapshot = snapshot_paths(args.project, paths) if paths else None
-    if design_file and snapshot[design_file] != digest(approved["design"].encode("utf-8")):
+    if any(snapshot[name] != sha for name, sha in (design_files or {}).items()):
         raise ValueError("saved design changed before testing")
     check_approved_tests(approved_tests, snapshot)
     if args.snapshot:
@@ -371,7 +371,7 @@ def prepare_acceptance(args, receipt):
     if not isinstance(mapping, dict):
         raise ValueError("expected a JSON acceptance map")
 
-    task, design, approved, design_file = read_approval(args, receipt)
+    task, design, approved, design_files = read_approval(args, receipt)
     scope, location, intake = _acceptance_scope(args, receipt, mapping, task, approved)
     mapping, approved_cases = _acceptance_mapping(mapping, scope, design, approved, intake, receipt)
     items = intake["items"] if intake else (approved or {}).get("requirements", [])
@@ -380,7 +380,7 @@ def prepare_acceptance(args, receipt):
         for key in advisory:
             if active_coverage(approved["coverage"].get(key), proposal=True):
                 raise ValueError(f"{key}: an unadopted proposal cannot have active coverage")
-    snapshot = _acceptance_snapshot(args, approved, design_file, receipt)
+    snapshot = _acceptance_snapshot(args, approved, design_files, receipt)
     if edits := approved_edit_scope(args, receipt.get("snapshot"), approved):
         receipt["edit_scope"] = edits
     return AcceptancePlan(scope, mapping, approved_cases, location, intake, snapshot, frozenset(advisory.intersection(scope)))

@@ -1,12 +1,13 @@
 """Resolve static regression gaps against the independent verifier's own evidence."""
 
+from design_file import saved_hashes
 from dev_snapshot import project_relative_file
 from review_io import fingerprint, has_text_fields, read_json
 
 
 def _saved_design(handoff, snapshot, name):
-    if (handoff and name == handoff.get("design_file") and name.endswith(".md")
-            and snapshot.get(name) and snapshot[name] == handoff["design_sha256"]):
+    if (name.endswith(".md") and snapshot.get(name)
+            and snapshot[name] == saved_hashes(handoff).get(name)):
         return dict(status="unrelated", reason="Exact saved copy of the approved design",
                     evidence=name, sha256=snapshot[name], source="handoff")
 

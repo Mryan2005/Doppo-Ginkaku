@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from delivery_scope import check_scoped_handoff
-from design_file import check_design_file
+from design_file import check_design_file, saved_hashes
 from design_intake import reviewed_checkpoint, validate_intake_binding, validate_revision
 from design_receipts import verify_artifact_receipts
 from requirement_graph import require_ready
@@ -39,9 +39,38 @@ def handoff_task(handoff, requested):
     return sealed or requested
 
 
+def check_saved_design(project, handoff, packet):
+    if "design_files" not in handoff:
+        check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
+        return
+    from draft_index import ROOT, component
+    from requirement_drafts import reviewed_designs
+
+    expected = {component(key): raw for key, raw in reviewed_designs(packet).items()}
+    hashes = saved_hashes(handoff)
+    if handoff["design_file"] not in hashes:
+        raise ValueError("missing primary design file")
+    for name, sha in hashes.items():
+        if name.startswith(ROOT + "/"):
+            rel = Path(name).relative_to(ROOT)
+            if (len(rel.parts) not in (3, 4) or rel.parts[0] != handoff["task"]
+                    or rel.name != "design.md" or rel.parent.name not in expected):
+                raise ValueError("unexpected design file in handoff")
+            raw = expected.pop(rel.parent.name)
+        elif name == handoff["design_file"]:
+            raw = packet["design"].encode()
+        else:
+            raise ValueError("unexpected export in handoff")
+        if digest(raw) != sha:
+            raise ValueError("design file does not match the reviewed section")
+        check_design_file(project, name, raw)
+    if expected:
+        raise ValueError("missing requirement designs")
+
+
 def check_handoff_scope(project, handoff, packet):
     task = handoff.get("task")
-    saved = "design_file" in handoff or "design_revision" in handoff
+    saved = any(key in handoff for key in ("design_file", "design_revision", "design_files"))
     if handoff.get("workflow") == "quick-dev" and not saved:
         raise ValueError("quick-dev requires a saved design")
     if saved and (project is None or not task or handoff.get("mode") not in MODES):
@@ -63,7 +92,7 @@ def check_handoff_scope(project, handoff, packet):
         check_scoped_handoff(project, current, packet, handoff)
     if saved:
         validate_revision(handoff.get("design_revision"), current, "saved design")
-        check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
+        check_saved_design(project, handoff, packet)
     if "intake_revision" in handoff:
         validate_revision(handoff["intake_revision"], current, "sealed intake")
 

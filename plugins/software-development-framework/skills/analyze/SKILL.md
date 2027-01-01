@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku · /analyze 只读定位代码、解释调用关系�
 
 # 软件体检
 
+按目标区分「分析」。梳理参与者与流转走[业务建模](../business-model/SKILL.md)，明确系统需求走[需求分析](../wish/SKILL.md)，推导对象职责与接口方案走[分析与设计](../design/SKILL.md)。
+
 分析多轮变更时只读[现行决定与影响](../software-development-framework/references/intake.md#影响范围)，核对基线及前后调用关系。可用上一轮的源码定位，过期结论需复查。
 
 `/analyze`、`$analyze` 或直接询问软件有什么问题、哪些地方值得改进时，结合当前项目给出判断和建议。用户只问使用方法时说明怎么用。明确指定修复、验收、设计评审或合并审查时按[相应工作流](../software-development-framework/SKILL.md)处理。

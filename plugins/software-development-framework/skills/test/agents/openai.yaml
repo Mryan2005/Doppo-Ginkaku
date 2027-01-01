@@ -1,0 +1,4 @@
+interface:
+  display_name: "运行测试与自定义用例"
+  short_description: "按改动测试，临时运行、保存或按名称和编号重跑自定义用例"
+  default_prompt: "用 $test 只运行与本次收藏改动相关的检查，报告实际结果和未覆盖的路径，不改代码。"

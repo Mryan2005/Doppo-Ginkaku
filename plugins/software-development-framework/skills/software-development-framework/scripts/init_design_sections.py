@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from design_markdown import PYTHON_FENCES, design_parts
+from init_business import REFERENCE, WISH
 from pm_as_built import declaration, production
 from pm_native import DECLARATION, source as mask_native
 from pm_reading import catalog
@@ -12,8 +13,7 @@ from pm_text import label
 from pm_workspace import BUILDS, EXTRA
 from pm_sources import NATIVE, SOURCES
 
-WISH, DESIGN = "## 需求分析（/wish）", "## 建模与详细设计（/design）"
-REFERENCE = re.compile(r"来源\s*`([^`\n]+):(\d+)`")
+DESIGN = "## 建模与详细设计（/design）"
 SYMBOL = re.compile(r"\b(?:func(?:tion)?|class|struct|interface|enum|fn|def|fun|type|const|let|impl)\s+([\w$]+)")
 
 

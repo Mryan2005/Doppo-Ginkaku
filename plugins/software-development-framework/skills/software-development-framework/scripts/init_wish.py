@@ -12,11 +12,17 @@ FIELDS = ("角色", "场景与目标", "可观察结果")
 PLAN_LABELS = {label: key for key, label in PRELIMINARY_FIELDS.items()}
 
 
-def wish_part(text):
+def wish_part(text, *, only=False):
+    start, stop = 0, None
     for number, info, line in markdown_parts(text):
-        if info is None and line.strip() == DESIGN:
-            return "".join(text.splitlines(keepends=True)[:number - 1])
-    return text
+        if info is not None:
+            continue
+        if line.strip() == DESIGN:
+            stop = number - 1
+            break
+        if only and line.strip() == WISH:
+            start = number - 1
+    return "".join(text.splitlines(keepends=True)[start:stop])
 
 
 def unnumbered_item(raw):

@@ -98,17 +98,30 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ## 按任务选技能
 
-插件提供 25 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+插件提供 28 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
 
-| 要做的事 | 可单独使用的技能 |
+直接说想做什么，就能从对应阶段开始。测试、独立验收、发布版本和部署到目标环境各自按指令执行。
+
+| 阶段 | 技能 | 可以直接这样说 |
+| --- | --- | --- |
+| 业务建模 | [`$business-model`](plugins/software-development-framework/skills/business-model/SKILL.md) | 收藏由谁发起，怎么流转，失败时怎么办？ |
+| 需求分析 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md) | 明确要保存什么，给出初步方案。 |
+| 分析与设计 | [`$design`](plugins/software-development-framework/skills/design/SKILL.md) | 分析收藏归属和状态变化，再设计接口。 |
+| 编码 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md) | 按选定的小节实现收藏。 |
+| 测试 | [`$test`](plugins/software-development-framework/skills/test/SKILL.md) | 复测重复收藏，核对记录数。 |
+| 部署 | [`$deploy`](plugins/software-development-framework/skills/deploy/SKILL.md) | 先检查能否部署到预发布环境，暂不执行。 |
+
+可以先说「在空收藏夹里连续收藏两次『茶』，应该只留一条」，临时执行后说「把刚才这条用例存为重复收藏」。以后说「重跑重复收藏」，或用 `/test list` 看编号、`/test run T001` 重跑。[自定义用例](plugins/software-development-framework/skills/test/references/custom-cases.md)仅保存在本机，按项目隔离。`no-save` 只预览，不运行、不保存。
+
+| 其他任务 | 技能 |
 | --- | --- |
 | 接入项目、约定 Agent 规则 | [`$init`](plugins/software-development-framework/skills/init/SKILL.md)、[`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
 | 理解代码、查缺陷与优化空间 | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md)、[`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
-| 需求分析与初步设计、建模与详细设计、批准指定修订 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md)、[`$design`](plugins/software-development-framework/skills/design/SKILL.md)、[`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
+| 批准指定修订 | [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | 一次提出要求，写入设计文稿后直接开发 | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | 理解页面思维导图、设计页面内容和跳转 | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
 | 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
-| 实现需求、独立验收、对照评估 | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md)、[`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
+| 独立验收、对照评估 | [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md)、[`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
 | 按描述生成测试用例、训练集或练习题 | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
 | 起草、续写和核对毕业设计任务书、开题报告与论文 | [`$graduation-docs`](plugins/software-development-framework/skills/graduation-docs/SKILL.md) |
 | 查进度、恢复任务、规划版本 | [`$status`](plugins/software-development-framework/skills/status/SKILL.md)、[`$resume`](plugins/software-development-framework/skills/resume/SKILL.md)、[`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
@@ -309,14 +322,17 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 从已有代码还原设计稿
 
-在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码按需求还原分析稿和详细设计稿，并建立索引。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
+在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码反推业务流程、需求分析与详细设计，并建立索引。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
 
 旧合稿仅在指定文件并要求拆分时另存，原文保留。也可选择检查、只补缺失部分或按新版架构重写。用 `/init rewrite docs/design.md no-save` 预览，逐项关联旧稿并标出与源码的差异。
 
-初始化会先按 `/wish` 反推需求，再检查已有文档和实现之间的差异。只想看需求和问题清单时用 `/init check wish`。它会列出源码依据、疑似重复或冲突、未关联的入口和需要核实的异常场景。已有稿保留原文，推断的产品意图仍待确认。
+用 `/init check business` 只读查看参与者、业务对象、触发条件、规则、例外、结果和源码依据。每条业务流程在 `docs/requirements/<任务UUID>/B001/business.md` 这样的独立文件中保存一次。多条需求可引用同一流程，按流程编号或需求编号都能找到对方。
+
+业务建模后，`/wish` 反推需求并检查已有文档和实现之间的差异。只想看需求和问题清单时用 `/init check wish`。它会列出源码依据、疑似重复或冲突、未关联的入口和需要核实的异常场景。已有稿保留原文，推断的产品意图仍待确认。
 
 | 阶段与文件 | 以词典收藏为例 |
 | --- | --- |
+| `/business-model` 业务建模 · `business.md` | 从发起收藏到列表读回，标明参与者、业务规则、异常结果及相关需求。 |
 | [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) 需求分析 · `wish.md` | 谁在什么场景收藏词条？重复点击、保存失败时应看到什么结果？ |
 | `/wish` 初步设计 · `wish.md` | 从词条页发起收藏，在收藏列表查看。说明两个页面和收藏服务的分工、失败后的去向与取舍。 |
 | [`/design`](plugins/software-development-framework/skills/design/SKILL.md) 建模 · `design.md` | 描述用户、词条和收藏记录的关系，明确收藏状态如何变化、失败后保留什么。 |

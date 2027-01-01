@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "software-development-framework",
-  "version": "0.9.8",
-  "description": "Ask Codex where code lives, describe a change, and check the result. Use the full workflow for high-risk work.",
+  "version": "0.9.9",
+  "description": "Describe a task to Codex. Start with business modeling, requirements, analysis and design, coding, testing, or deployment.",
   "author": {"name": "Mryan2005"},
   "license": "AGPL-3.0-only",
   "repository": "https://github.com/Mryan2005/Doppo-Ginkaku",
@@ -10,8 +10,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Software Development Framework",
-        "shortDescription": "直接查看未完成事项看板，找代码、聊设计、改功能",
-        "longDescription": "Ask a question or describe a change. Keep corrections tied to the right target from requirements to verification. Review a subset, run shared checks once, and resume with results by behavior and environment. Compare plugin versions on the same multi-turn tasks. Use /dev rigorous for design reviews, hidden tests and independent acceptance. Generate test cases and practice datasets from your instructions, optionally using a data structure as a guide. Draft or review Chinese graduation assignments, proposals and theses using the supplied templates and project evidence.",
+        "shortDescription": "看待办、梳理业务、分析需求、设计、编码、测试与部署",
+        "longDescription": "Choose a stage in plain language. Recover business workflows from code, link requirements to shared processes, and check the deployed version in the intended environment. Keep corrections tied to the right target. Review a subset, run shared checks once, and resume with results by behavior and environment. Compare plugin versions on the same multi-turn tasks. Use /dev rigorous for design reviews, hidden tests and independent acceptance. Generate test cases and practice datasets. Run custom cases once or save them locally to rerun by ID or name. Draft or review Chinese graduation assignments, proposals and theses using the supplied templates and project evidence.",
         "developerName": "Mryan2005",
         "category": "Productivity",
         "capabilities": ["Interactive"]

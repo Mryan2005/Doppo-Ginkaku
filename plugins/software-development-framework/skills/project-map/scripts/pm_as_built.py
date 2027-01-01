@@ -2,6 +2,7 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from itertools import islice
+import re
 
 from pm_impact import impact
 from pm_workspace import test_source
@@ -177,6 +178,7 @@ class Draft(Model):
 
     def __init__(self, data):
         super().__init__(implementation(data))
+        self.object_sites = data["architecture"].get("transfers", [])
         self.records, self.owners = {}, {}
         self.calls = defaultdict(dict)
         self.tests = {}
@@ -494,11 +496,180 @@ def inventory(data):
     return model, entries, points, entries or [case for case, _ in points]
 
 
+def business_groups(model, cases):
+    """Use explicit map links, or a public declaration at the exact annotated site."""
+    public = defaultdict(list)
+    for flow in model.groups["flow"]:
+        for step in flow["evidence"]:
+            public[step["file"], step["line"]].append((flow["id"], step.get("links", [])))
+    groups = defaultdict(dict)
+    for number, case in enumerate(cases, 1):
+        links = ()
+        if case.node and case.trace is not None:
+            links = model.flows.get(case.node["id"], ())
+        elif case.root:
+            fn = model.records[case.root]
+            matches = public.get((fn["file"], fn["line"]), ())
+            links = [k for k, ids in matches if not ids or model.owners[case.root]["id"] in ids]
+        # Unannotated cases remain distinct even if their labels or handlers coincide.
+        for key in links or (number,):
+            groups[key][f"R{number:03d}"] = case
+    for key, members in groups.items():
+        yield model.nodes.get(key), members
+
+
+def compact(values, limit=4, separator="、"):
+    items = list(dict.fromkeys(values))
+    return separator.join(items[:limit]) + (f"（共 {len(items)} 项）" if len(items) > limit else "")
+
+
+def annotated_facts(flow, facts):
+    steps = flow["evidence"]
+    facts["流程"].append("地图标注 · " + prose(flow["summary"][:120]).rstrip("。"))
+    actions = [prose(step["title"][:60]) for step in steps if not step.get("outcome")]
+    if actions:
+        facts["流程"].append("已标注的步骤包括" + compact(actions))
+    for step in steps:
+        for path in step["next"]:
+            if path["label"]:
+                target = steps[path["to"] - 1]
+                facts["规则与例外"].append(f"标注分支「{prose(path['label'][:40])}」对应「{prose(target['title'][:60])}」")
+        if step.get("outcome") == "failure":
+            facts["规则与例外"].append("标注失败情形 · " + prose(step["role"][:80]))
+        elif step.get("outcome") == "success":
+            facts["结果"].append("标注成功情形 · " + prose(step["role"][:80]))
+
+
+def transfer_facts(model, transfers, node, facts, prefix=""):
+    for row in transfers.get(node.get("id"), ()):
+        obj = model.schemas[row["objectId"]]
+        kind, name = row["kind"], code(obj["name"])
+        if kind == "request" and obj.get("valueKind") == "path" and obj["name"] in node.get("api", {}).get("routeArgs", []):
+            continue
+        facts["业务对象"].append(prefix + "传输对象 " + name)
+        if kind == "response":
+            facts["结果"].append(prefix + "可返回 " + name)
+        elif kind in ("write", "delete"):
+            target = model.nodes[row["target"]]
+            table = "，目标表为 " + model.labels[target["id"]] if target["kind"] == "table" else ""
+            action = "写入" if kind == "write" else "删除"
+            facts["结果"].append(prefix + "地图标注的" + action + "操作涉及 " + name + table)
+
+
+def api_facts(api, facts, prefix):
+    """Keep request checks, error codes and response fields independent."""
+    inputs = [*api.get("routeArgs", ()), *api.get("fields", ()), *api.get("query", ())]
+    if inputs:
+        facts["业务对象"].append(prefix + "输入字段 " + names(inputs[:5]))
+    if required := [k for k in api.get("required", []) if re.fullmatch(r"[\w.-]{1,80}", k)]:
+        facts["规则与例外"].append(prefix + "可见缺项检查 " + names(required[:5]))
+    for key, title, error in (("规则与例外", "异常响应", True), ("结果", "响应状态", False)):
+        statuses = [f"HTTP {s}" for s in api.get("statuses", []) if (s >= 400) == error]
+        if statuses:
+            facts[key].append(prefix + title + " " + compact(statuses) + ("，具体条件待确认" if error else ""))
+    if output := api.get("output"):
+        facts["结果"].append(prefix + "各响应的字段并集包括 " + names(output[:5]))
+
+
+def call_facts(model, case, facts, prefix, classes):
+    node = case.node or {}
+    info = node.get("api") or node.get("handle", {})
+    helpers = [model.records[key]["name"] for key, call in case.trace.items() if call]
+    if helpers:
+        facts["流程"].append(prefix + "辅助调用线索包括 " + names(helpers[:3]))
+    elif handler := info.get("handler"):
+        facts["流程"].append(prefix + "由 " + code(handler) + " 接收")
+    for key in case.trace:
+        if label := classes.get(model.records[key].get("classId")):
+            facts["业务对象"].append(prefix + "相关类 " + label + "，业务含义待确认")
+        for effect in model.effects.get(key, ()):
+            facts["结果"].append(prefix + "可能" + effect)
+    if test := next(model.candidates(case.trace), None):
+        facts["测试"].append(prefix + code(test[1]) + " 涉及 " + code(test[2]))
+
+
+def entry_facts(model, case, facts, prefix, classes, transfers):
+    node = case.node or {}
+    before = len(facts["业务对象"])
+    transfer_facts(model, transfers, node, facts, prefix)
+    if case.trace is None:
+        facts["业务对象"].append(("表 " if node.get("kind") == "table" else "类 ") + case.label)
+        facts["流程"].append("仅有数据定义或访问线索，业务流程待确认")
+        return
+    facts["参与者"].append(case.actor)
+    api = node.get("api", {})
+    action = "请求 " if api else "收到 " if node.get("handle", {}).get("mode") == "window" else "调用 "
+    facts["触发"].append(prefix + action + case.label)
+    if api:
+        api_facts(api, facts, prefix)
+    call_facts(model, case, facts, prefix, classes)
+    if case.root and len(facts["业务对象"]) == before:
+        # The scanner omits method receivers and masks defaults in this exact declaration.
+        args = declaration(model.records[case.root]).partition("(")[2].partition(")")[0].replace("=…", "")
+        if len(args) <= 160 and re.match(r"(?:\*, )?(?!self\b|cls\b)[^\W\d]\w*", args):
+            facts["业务对象"].append(prefix + "入口参数 " + code(args) + "，业务含义待确认")
+
+
+def business_transfers(model):
+    transfers = defaultdict(list)
+    for row in model.object_sites:
+        obj = model.schemas[row["objectId"]]
+        if production(row) and production(obj) and row["kind"] != "view":
+            for key in (row["source"], row["target"], row.get("flowId")):
+                if key and model.nodes[key]["kind"] in ("api", "handle", "flow"):
+                    transfers[key].append(row)
+    return transfers
+
+
+def flow_facts(model, flow, group, classes, transfers):
+    notes, facts = defaultdict(list), defaultdict(list)
+    first = next(iter(group.values()))
+    if flow:
+        title = prose(flow["name"][:80])
+        annotated_facts(flow, notes)
+        transfer_facts(model, transfers, flow, notes)
+    elif first.trace is None:
+        title = first.label + " 数据对象线索（流程待确认）"
+    else:
+        purpose = (first.node or {}).get("ai", {}).get("what") or model.records.get(first.root, {}).get("purpose")
+        title = prose(purpose[:80]) + "（地图标注）" if purpose else first.label + "（业务目标待确认）"
+    for label, case in group.items():
+        prefix = label + " " if len(group) > 1 else ""
+        entry_facts(model, case, facts, prefix, classes, transfers)
+    return title, notes, facts
+
+
+def business_model(prepared) -> str:
+    """Render only the selected cases, retaining their /wish numbering and source sites."""
+    model, _, points, cases = prepared
+    if not cases:
+        return ""
+    classes = {case.node["id"]: case.label for case, _ in points if "attributes" in case.node}
+    transfers = business_transfers(model)
+
+    rows = ["## 业务建模（/business-model）",
+            "依据静态线索整理。具体角色、业务目标、执行顺序及实际结果待确认。响应状态与字段分别汇总。"]
+    for number, (flow, group) in enumerate(business_groups(model, cases), 1):
+        title, notes, facts = flow_facts(model, flow, group, classes, transfers)
+        rows.extend([f"### B{number:03d} {title}", "**关联需求** " + "、".join(group)])
+        for key in ("参与者", "触发", "业务对象", "流程", "规则与例外", "结果"):
+            # A long list of annotated branches must not hide a source-backed error response.
+            parts = (compact(items[key], separator="。") for items in (notes, facts))
+            text = "。".join(filter(None, parts)) or "待确认"
+            if key == "规则与例外" and facts["测试"]:
+                text += "。静态测试线索（未运行） " + compact(facts["测试"], 2)
+            rows.append(f"**{key}** {text}")
+        rows.append("**来源** " + "、".join(dict.fromkeys(case.source for case in group.values())))
+    return "\n\n".join(rows)
+
+
 def render(snapshot, prepared=None) -> str:
-    model, entries, points, cases = prepared or inventory(snapshot.data)
+    prepared = prepared or inventory(snapshot.data)
+    model, entries, points, cases = prepared
     if not cases:
         return ""
     rows = requirements(snapshot.data, cases)
+    rows.insert(rows.index("## 需求分析（/wish）"), business_model(prepared) + "\n")
     rows.extend(overview(model, cases, points))
     for number, case in enumerate(cases, 1):
         rows.extend(["", *model.design(case, number)])

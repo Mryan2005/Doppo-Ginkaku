@@ -20,7 +20,7 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 ## 1. 接收要求
 
-核对目标项目、分支、项目指令和用户已有改动。按[需求清单](../software-development-framework/references/intake.md)读取现有任务或创建一次任务，保留原话、修订、已选项、例外和排除项。用[项目地图](../software-development-framework/references/project-context.md)只查相关入口、已有实现、调用方和回归范围。能从代码确认的直接核实。只追问会改变行为、权限、数据或验收的关键缺口。不要把推断写成已确认条件。 按[愿望初稿](../software-development-framework/references/intake.md#愿望初稿)先提取需求，再简述总体流程与分工，不额外开一轮确认。
+核对目标项目、分支、项目指令和用户已有改动。按[需求清单](../software-development-framework/references/intake.md)读取现有任务或创建一次任务，保留原话、修订、已选项、例外和排除项。用[项目地图](../software-development-framework/references/project-context.md)只查相关入口、已有实现、调用方和回归范围。能从代码确认的直接核实。只追问会改变行为、权限、数据或验收的关键缺口。不要把推断写成已确认条件。 已有[业务模型](../business-model/SKILL.md)时复用相关流程，按[愿望初稿](../software-development-framework/references/intake.md#愿望初稿)先提取需求，再简述总体流程与分工，不额外开一轮确认。
 
 ## 2. 先写入设计文稿
 
@@ -34,6 +34,6 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 - 同一请求已授权的范围直接继续。若项目另有强制人工批准或用户要求等待，按[批准范围](../approve/SKILL.md)核对。只交接本轮有效材料、文稿位置和核验标识。开发者与设计者、审查员、验收者使用不同会话。
 - 开发者先用 `verify` 加 `--quick-dev` 核验交接。只有带 `design_file` 和 `design_revision` 的结果为 `ready` 才可编辑实现和测试。按[开发](../dev/SKILL.md)中已选模式和小节实施，跳过重复起草，沿用复用决策、批准的断言与回归范围。高风险任务在实现前固定隐藏测试。不得自行改验收标准。
 - 若需求、项目契约或文稿发生变化，先核对差异，受影响内容重新审查、保存和交接。恢复任务时复用有效修订，未变更不重复写稿。开发失败保留文稿，说明已做的改动和阻塞。
-- 按[独立验收](../verify/SKILL.md)逐条验证。交付文稿链接、任务修订、实现位置、测试结果及未覆盖项。分别说明文稿是否已保存、代码是否已实现和验收是否通过。此命令不自动提交、推送、合并或发布。
+- 沿用开发中的[测试](../test/SKILL.md)结果，按[独立验收](../verify/SKILL.md)逐条验证。交付文稿链接、任务修订、实现位置、测试结果及未覆盖项。分别说明文稿是否已保存、代码是否已实现和验收是否通过。此命令不自动提交、推送、合并、发布或部署。
 
 协调者复用[开发收尾](../dev/SKILL.md#开发收尾)索引已核实的重要结论，同一次交付只记一次。

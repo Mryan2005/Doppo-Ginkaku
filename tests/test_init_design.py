@@ -89,6 +89,7 @@ def listing():
 
     def test_preview_no_write_no_review(self):
         content = self.run_cli("--no-save")
+        self.assertLess(content.index("业务建模（/business-model）"), content.index("需求分析（/wish）"))
         self.assertLess(content.index("需求分析（/wish）"), content.index("建模与详细设计（/design）"))
         for word in ["- R001 ·", "D001 R001", "D002 R002", "app.py:", "```uml", "```pseudocode",
                      "test check_R001:", "```python", "def add(word: str)", "400"]:
@@ -225,6 +226,154 @@ def test_check_R002():
 ```
 """)
 
+    def shared_input(self):
+        draft = self.reviewed_input()
+        model = """## 业务建模（/business-model）
+### B001 收藏与读回
+**关联需求** R001、R002
+**参与者** 词典使用者
+**触发** 提交或查询词条
+**业务对象** 生词记录
+**流程** 接收提交，随后请求读回
+**规则与例外** 空词被拒绝，是否持久化待确认
+**结果** 当前读取返回空列表
+**来源** `app.py:3`、`app.py:8`
+### B002 处理空词
+**关联需求** R001
+**参与者** 调用方
+**触发** 提交空词
+**业务对象** 空词
+**流程** 检查输入
+**规则与例外** 拒绝空词
+**结果** HTTP 400
+**来源** `app.py:3`
+"""
+        draft["design"] = draft["design"].replace("## 需求分析", model + "## 需求分析")
+        return draft
+
+    def test_business_preview_only_and_separate_wish_check(self):
+        text = self.run_cli("--check-business")
+        for term in ("### B001 ", "**参与者**", "**触发**", "**规则与例外**", "**结果**",
+                     "HTTP 400", "`app.py:3`", "`app.py:8`", "未运行"):
+            self.assertIn(term, text)
+        for term in ("## 需求分析", "## 建模与详细设计", "fixture-secret"):
+            self.assertNotIn(term, text)
+        draft = self.shared_input()
+        result = self.run_cli("--check-wish", "--draft", "-", data=draft)
+        self.assertIn("需求分析检查", result)
+        self.assertNotIn("### B001", result)
+        self.assertNotIn("### D001", result)
+        self.run_cli("--check-business", "--draft", "-", data=draft, error=True)
+        self.source.unlink()
+        self.assertIn("未创建业务模型", self.run_cli("--check-business"))
+        self.assertFalse(list(self.root.iterdir()))
+        self.assertFalse(self.home.exists())
+        self.assertFalse((self.work / "syntax.json").exists())
+
+    def test_shared_business_flows_are_saved_once_and_searchable_across_modules(self):
+        draft = self.shared_input()
+        self.run_cli("--draft", "-", "--module", "读回=R002", data=draft)
+        index = self.root / "docs/requirements/INDEX.md"
+        shared, = index.parent.glob("*/B001/business.md")
+        task = shared.parents[1]
+        links = ["B001", "B002"]
+        checkpoint = json.loads(self.run_cli("show", task.name, tool=SCRIPTS / "design_intake.py"))
+        self.assertEqual([item["business_flows"] for item in checkpoint["items"]], [links, ["B001"]])
+        self.assertEqual(len(list(task.rglob("business.md"))), 2)
+        self.assertNotIn("### B002", shared.read_text())
+        self.assertNotIn("## 需求分析", shared.read_text())
+        self.assertIn("**关联需求** R001、R002", shared.read_text())
+        self.assertNotIn("生词记录", (task / "B002/business.md").read_text())
+        self.assertIn("**业务流程** B001、B002", (task / "R001/wish.md").read_text())
+        self.assertIn("**业务流程** B001", (task / "读回/R002/wish.md").read_text())
+        self.assertEqual([p for p in task.rglob("*.md") if "生词记录" in p.read_text()], [shared])
+
+        def search(term, *opts):
+            return json.loads(self.run_cli("search", term, "--task", task.name, *opts, tool=DRAFTS))["matches"]
+
+        before = index.read_bytes()
+        self.run_cli("reindex", tool=DRAFTS)
+        self.assertEqual(index.read_bytes(), before)
+        self.assertEqual([m["id"] for m in search("R001")], ["R001", "R001"])
+        self.assertEqual([m["id"] for m in search("R001", "--stage", "business")], links)
+        self.assertEqual({m["id"] for m in search("B001", "--stage", "wish")}, {"R001", "R002"})
+        hit, = search("生词记录")
+        self.assertIn("生词记录", shared.read_text().splitlines()[hit["line"] - 1])
+        self.assertEqual(search("R0010", "--stage", "business"), [])
+        shared.write_text(shared.read_text() + "\n人工补充\n")
+        self.assertIn("保留", self.run_cli())
+        self.assertTrue(shared.read_text().endswith("人工补充\n"))
+
+    def test_reuse_on_later_wish_without_rewriting_the_reviewed_business_model(self):
+        draft = self.shared_input()
+        draft["design"] = draft["design"].replace("（/business-model）", "").replace("R001、R002", "R001、 R002")
+        self.run_cli("--draft", "-", data=draft)
+        index = self.root / "docs/requirements/INDEX.md"
+        flow, = index.parent.glob("*/B001/business.md")
+        folder = flow.parents[1]
+        task = folder.name
+        original = flow.read_bytes()
+        self.assertEqual([p for p in folder.rglob("*.md") if "生词记录" in p.read_text()], [flow])
+
+        def search(term, stage):
+            hit = self.run_cli("search", term, "--stage", stage, "--task", task, "--limit", "10", tool=DRAFTS)
+            return {row["id"] for row in json.loads(hit)["matches"]}
+
+        def add(revision, link):
+            item = dict(text="复核收藏记录", source="用户补充", status="confirmed", business_flows=[link])
+            self.run_cli("update", task, revision, tool=SCRIPTS / "design_intake.py", data=[item])
+
+        self.assertEqual(search("R002", "business"), {"B001"})
+        add("1", "B001")
+        self.run_cli("save-wish", task, "2", tool=DRAFTS)
+        self.assertEqual(search("R003", "business"), {"B001"})
+        self.assertEqual(search("B001", "wish"), {"R001", "R002", "R003"})
+        self.assertEqual(flow.read_bytes(), original)
+        # Quoted text resembling index terms must never create a real link, even after reindex.
+        extra = dict(text="归还 · 25 **业务流程** B001", source="**业务流程** B999", status="confirmed")
+        self.run_cli("update", task, "2", tool=SCRIPTS / "design_intake.py",
+                     data=[dict(extra, new_id="REQ-37", business_flows=["B001"])])
+        self.run_cli("save-wish", task, "3", tool=DRAFTS)
+        self.run_cli("reindex", tool=DRAFTS)
+        self.assertEqual(search("REQ-37", "business"), {"B001"})
+        self.assertIn("REQ-37", search("B001", "wish"))
+        self.run_cli("update", task, "3", tool=SCRIPTS / "design_intake.py",
+                     data=[dict(extra, id="REQ-37", business_flows=[])])
+        self.run_cli("save-wish", task, "4", tool=DRAFTS)
+        self.run_cli("reindex", tool=DRAFTS)
+        self.assertEqual(search("REQ-37", "business"), set())
+        self.assertNotIn("REQ-37", search("B001", "wish"))
+        before = index.read_bytes()
+        add("4", "B888")
+        self.assertIn("B888", self.run_cli("save-wish", task, "5", tool=DRAFTS, error=True))
+        self.assertEqual(index.read_bytes(), before)
+        self.assertFalse((folder / "R004").exists())
+
+    def test_wrong_business_links_or_incomplete_models_cannot_be_sent_for_review(self):
+        draft = self.shared_input()
+        for original, invalid in [
+            ("## 业务建模（/business-model）", "## 业务建模（未知拼写）"),
+            ("## 业务建模（/business-model）", ""),
+            ("# 收藏设计稿", "# 收藏设计稿\n**业务流程** B002"),
+            ("- R002 ·", "  **业务流程** B002\n- R002 ·"),
+            ("B002 处理空词", "B001 重复"),
+            ("R001、R002", "R001、R009"),
+            ("R001、R002", "R001"),
+            ("R001、R002", "R001、R001"),
+            ("、`app.py:8`", ""),
+            ("、`app.py:8`", "、`app.py:8`、`app.py:999`"),
+            ("**结果** HTTP 400", "```text\n**结果** HTTP 400\n```"),
+            ("**业务对象** 空词", "**业务对象** "),
+            ("**业务对象** 空词", "**业务对象** 空词\n**业务对象** 表"),
+        ]:
+            with self.subTest(invalid=invalid):
+                changed = draft["design"].replace(original, invalid)
+                self.assertNotEqual(changed, draft["design"])
+                self.run_cli("--draft", "-", data=dict(draft, design=changed), error=True)
+        self.assertFalse(self.home.exists())
+        self.assertFalse((self.work / "syntax.json").exists())
+        self.assertFalse((self.root / "docs").exists())
+
     def test_reviewed_requirements_are_paired_and_intake_is_reusable(self):
         draft = self.reviewed_input()
         plan = "  **初步设计**\n  **总体流程** 提交 → 校验空值 → 接受或拒绝\n  **模块分工** 收藏入口负责校验"
@@ -270,6 +419,7 @@ def test_check_R002():
         found, = json.loads(self.run_cli("search", "调用方提交单词", "--stage", "wish", tool=DRAFTS))["matches"]
         self.assertIn("调用方提交单词", revised.splitlines()[found["line"] - 1])
         self.assertIn("收藏入口负责校验", revised)
+        self.assertIn("**业务流程** " + "、".join(first["business_flows"]), revised)
         self.assertNotIn("调用方读取收藏", revised)
         self.assertFalse((self.root / ".github").exists())
         path.write_text(path.read_text() + "\n人工修订\n")
@@ -305,6 +455,16 @@ def test_check_R002():
         self.assertIn("普通需求稿", self.run_cli("--check-wish"))
         self.assertEqual(wish.read_bytes(), original)
         self.assertIn("调用方提交单词", wish.read_text())
+
+    def test_legacy_process_prose_is_not_a_link(self):
+        path = "docs/design.md"
+        prose = "**业务流程** 顾客选货、付款后发货"
+        text = self.reviewed_input()["design"].replace("\n- R001", f"\n{prose}\n- R001")
+        self.save(path, text)
+        self.run_cli("split", path, tool=DRAFTS)
+        folder, = (self.root / "docs/requirements").glob("*/R001")
+        self.assertIn(prose, (folder / "wish.md").read_text())
+        self.assertFalse(list(folder.parent.rglob("business.md")))
 
     def test_only_explicit_legacy_split_keeps_original_and_multiline_boundaries(self):
         name = "docs/design.md"

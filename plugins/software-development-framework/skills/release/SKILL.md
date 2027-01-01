@@ -1,13 +1,15 @@
 ---
 name: release
-description: "Doppo-Ginkaku · /release 准备或执行项目发布。区分发布前检查、生成说明、打标签、推送、发包和部署。"
+description: "Doppo-Ginkaku · /release 准备或执行版本发布，检查、生成说明、打标签、推送或发包。部署到目标环境走 /deploy。"
 ---
 
 # 发布项目版本
 
+发布版本与[部署](../deploy/SKILL.md)分别核对授权与结果。明确要求 `/release` 同时部署时，发布成功后交给 `/deploy` 核对同一产物和目标。发布会自动触发环境变更时先核实该影响在授权内，不重复触发。仅要求部署现有版本则直接交给部署。
+
 对照[交付范围](../software-development-framework/references/lifecycle.md)列明本次产物覆盖哪些需求、哪些未包含或未验证。只有目标版本的实际发布记录能证明发布完成。
 
-先确认 `/release` 指定的仓库、提交、版本、目标环境和允许执行的动作。按[发布流程](../software-development-framework/references/project.md#发布)读取已有发布约定，保留用户的工作树改动。
+先确认 `/release` 指定的仓库、提交、版本、发布渠道和允许执行的动作。按[发布流程](../software-development-framework/references/project.md#发布)读取已有发布约定，保留用户的工作树改动。
 
 只有获准实际创建新版本且候选提交固定后，才按项目要求安排全仓回归。先核对同一候选、环境和测试范围的有效结果，避免开发、合并和发布重复执行。仅准备说明、预检或更新已发布插件不触发全仓回归。
 

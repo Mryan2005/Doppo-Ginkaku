@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Save and find the two Markdown drafts belonging to one requirement."""
+"""Save and find requirement drafts and the business flows they share."""
 from functools import lru_cache
 import re
 
 from design_file import read_markdown
-from draft_index import INDEX, component, store
+from draft_index import INDEX, LABEL, component, store
 from project_state import project_parser
 from requirement_graph import PRELIMINARY_FIELDS
 from review_io import digest, json_command, run_cli
@@ -12,7 +12,7 @@ from review_io import digest, json_command, run_cli
 
 STATUS = {"confirmed": "已确认", "pending": "待确认", "excluded": "排除", "deferred": "暂缓"}
 KIND = {"outcome": "结果", "guard": "约束", "suggestion": "建议", "inference": "推断"}
-FIELDS = {"target": "对象", "entry": "入口", "artifact": "产物", "baseline": "基线",
+FIELDS = {"business_flows": "业务流程", "target": "对象", "entry": "入口", "artifact": "产物", "baseline": "基线",
           "aspect": "方面", "keep": "保留", "depends_on": "依赖", "protects": "保护", "supersedes": "替代"}
 ID = re.compile(r"(?<![\w.-])R[0-9]{3,}(?![\w.-])")
 ROW = re.compile(r"^\s*[-*+]\s+(R[0-9]{3,})(?:\s|[：:·])")
@@ -155,6 +155,18 @@ def wish_parts_by_id(text, keys):
     return distribute(text, keys, boundaries)
 
 
+def analysis_documents(analysis, keys):
+    from init_business import split_business
+    text, documents, links = split_business(analysis, keys)
+    for key, raw in wish_parts_by_id(text, keys).items():
+        if key in links:
+            marker = ("**业务流程** " + "、".join(links[key])).encode()
+            title, _, body = raw.partition(b"\n")
+            raw = b"\n".join((title, b"", marker, body))
+        documents[key] = {"wish": raw}
+    return documents
+
+
 def reviewed_designs(packet, analysis=None):
     from design_markdown import design_index, design_parts
     sections = {row["id"]: packet["coverage"][row["id"]]["section"]
@@ -191,10 +203,9 @@ def save_design(project, checkpoint, packet, name, analysis, groups, before_writ
     if analysis is not None:
         if not packet["design"].startswith(analysis):
             raise ValueError("analysis differs from the reviewed bytes")
-        wishes = wish_parts_by_id(analysis, set(designs))
+        documents = analysis_documents(analysis, set(designs))
     else:
-        wishes = {item["id"]: wish(item) for item in packet["requirements"]}
-    documents = {key: {"wish": raw} for key, raw in wishes.items()}
+        documents = {item["id"]: {"wish": wish(item)} for item in packet["requirements"]}
     for key, text in designs.items():
         documents[key]["design"] = text
     export = (name, packet["design"].encode()) if isinstance(name, str) else None
@@ -212,7 +223,7 @@ def module_map(groups, keys):
         name, _, ids = group.partition("=")
         component(name)
         for key in ids.split(","):
-            if key not in keys or key in result:
+            if key not in keys or key in result or "business" in keys[key]:
                 raise ValueError(f"unknown or repeated module assignment: {key}")
             result[key] = name
     return result
@@ -248,18 +259,23 @@ def legacy_parts(raw):
         assigned.extend(owners)
     if not ids or len(ids) != len(set(ids)) or set(assigned) != set(ids):
         raise ValueError("请先核对需求编号和设计小节，一一对应后再拆分")
-    wishes = wish_parts_by_id(analysis, set(ids))
-    designs = design_parts_by_id(design, {key: key for key in ids})
-    return {key: {"wish": wishes[key], "design": designs[key]} for key in ids}
+    documents = analysis_documents(analysis, set(ids))
+    for key, section in design_parts_by_id(design, {key: key for key in ids}).items():
+        documents[key]["design"] = section
+    return documents
+
+
+def selected_legacy(project, source):
+    raw = read_markdown(project, source)
+    if not raw:
+        raise ValueError("请指定已有的非空 Markdown 文稿")
+    task = "legacy-" + digest(source.encode() + b"\0" + raw)[:16]
+    return task, legacy_parts(raw)
 
 
 def prepare(args):
     if args.action == "split":
-        raw = read_markdown(args.project, args.source)
-        if not raw:
-            raise ValueError("请指定已有的非空 Markdown 文稿")
-        task = "legacy-" + digest(args.source.encode() + b"\0" + raw)[:16]
-        documents = legacy_parts(raw)
+        task, documents = selected_legacy(args.project, args.source)
         revision = 0
     else:
         from requirement_history import read_checkpoint, task_directory, validate_revision
@@ -277,7 +293,7 @@ def prepare(args):
                     preview={key: {stage: raw.decode() for stage, raw in pair.items()} for key, pair in documents.items()})
     same_item = unchanged(args.project, current) if args.action == "save-wish" else None
     result, _ = store(args.project, task, revision, documents, modules, same_item=same_item)
-    return dict(result, task=task, revision=revision, requirements=len(documents))
+    return dict(result, task=task, revision=revision, requirements=sum("wish" in row for row in documents.values()))
 
 
 @json_command(KeyError, TypeError, SyntaxError)
@@ -298,7 +314,7 @@ def main():
     sub.add_parser("reindex")
     query = sub.add_parser("search", help=f"read only {INDEX} unless --text is requested")
     query.add_argument("query")
-    query.add_argument("--stage", choices=("wish", "design"))
+    query.add_argument("--stage", choices=tuple(LABEL))
     query.add_argument("--task")
     query.add_argument("--module")
     query.add_argument("--limit", type=int, choices=range(1, 21), default=3, metavar="1..20")

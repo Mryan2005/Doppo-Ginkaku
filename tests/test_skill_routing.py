@@ -17,7 +17,10 @@ PLUGIN = ROOT / "plugins/software-development-framework"
 SKILLS = PLUGIN / "skills"
 ROUTER = PLUGIN.name
 COMMANDS = {
-    "init": ["/init"],
+    "init": ["/init", "/init check business", "/init check wish"],
+    "business-model": ["/business-model"],
+    "test": ["/test", "/test run", "/test save", "/test list", "/test show"],
+    "deploy": ["/deploy"],
     "wish": ["/wish"],
     "design": ["/design", "/design review"],
     "page-flow": ["/page-flow"],
@@ -89,7 +92,14 @@ class SkillRoutingTests(unittest.TestCase):
         intents = re.findall(r"^\| ([^|`]+) · `[^|]+\| \[[^]]+\]\(\.\./([a-z-]+)/SKILL.md\)", router, re.M)
         self.assertCountEqual([name for _, name in intents], COMMANDS)
         self.assertEqual(len(set(text for text, _ in intents)), len(COMMANDS))
+        phases = (("business-model", "业务建模"), ("wish", "需求分析"), ("design", "分析与设计"),
+                  ("dev", "编码"), ("test", "测试"), ("deploy", "部署"))
+        self.assertEqual([name for _, name in intents[:len(phases)]], [name for name, _ in phases])
         routes = {name: intent for intent, name in intents}
+        for name, stage in phases:
+            self.assertIn(stage, routes[name])
+        self.assertIn("自定义用例", routes["test"])
+        self.assertIn("生成测试用例", routes["test-data"])
         self.assertIn("初步设计", routes["wish"])
         self.assertIn("建模、详细设计", routes["design"])
         for clause in ("只接续唯一已授权的未完成步骤", "那就修好", "先别动",
@@ -130,6 +140,9 @@ class SkillRoutingTests(unittest.TestCase):
         # These short clauses are policy, including their negation. Review changes
         # to them explicitly. This checks the shipped instructions, not model output.
         limits = {
+            "business-model": ("多条需求可引用同一流程", "不建档、不写文件、不执行项目"),
+            "test": ("默认临时运行", "同名先让用户选编号", "不自动发布或部署"),
+            "deploy": ("不默认生产", "不重复触发", "不授权创建版本、合并代码或调整审批规则"),
             "train": ("不要为练习创建需求清单、启动开发、保存设计、改源码或签发验收结论。",
                       "先预览并获得明确确认，再向本插件仓库提 PR"),
             "wish": ("先做需求分析，再做初步设计，不改生产代码", "只要需求分析就止于分析", "推断和预选项不计入确认需求或验收条件"),
@@ -191,9 +204,11 @@ class SkillRoutingTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_readme_lists_each_skill(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        linked = set(re.findall(r"\(plugins/software-development-framework/skills/([a-z-]+)/SKILL\.md\)", readme))
-        self.assertEqual(linked, {ROUTER, *COMMANDS})
+        for name in ("README.md", "README.zh.md"):
+            with self.subTest(name=name):
+                readme = (ROOT / name).read_text(encoding="utf-8")
+                linked = set(re.findall(r"\(plugins/software-development-framework/skills/([a-z-]+)/SKILL\.md\)", readme))
+                self.assertEqual(linked, {ROUTER, *COMMANDS})
 
 
 class PageFlowTests(unittest.TestCase):

@@ -1,4 +1,4 @@
 interface:
   display_name: "需求分析与初步设计"
-  short_description: "先核对场景、差距和范围，再给出总体流程和模块分工"
+  short_description: "从业务场景确定系统需求、差距与范围，再给出总体流程和模块分工"
   default_prompt: "用 Doppo-Ginkaku 的 $wish no-save 分析搜索失败后保留输入的需求，再给出总体流程、模块分工与取舍。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "部署到目标环境"
+  short_description: "核对版本和目标环境，按授权部署并检查实际行为与恢复条件"
+  default_prompt: "用 $deploy no-save 检查当前版本能否部署到预发布环境，列出验证与恢复步骤，不执行部署。"

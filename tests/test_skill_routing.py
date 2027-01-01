@@ -89,6 +89,9 @@ class SkillRoutingTests(unittest.TestCase):
         intents = re.findall(r"^\| ([^|`]+) · `[^|]+\| \[[^]]+\]\(\.\./([a-z-]+)/SKILL.md\)", router, re.M)
         self.assertCountEqual([name for _, name in intents], COMMANDS)
         self.assertEqual(len(set(text for text, _ in intents)), len(COMMANDS))
+        routes = {name: intent for intent, name in intents}
+        self.assertIn("初步设计", routes["wish"])
+        self.assertIn("建模、详细设计", routes["design"])
         for clause in ("只接续唯一已授权的未完成步骤", "那就修好", "先别动",
                        "不授权修改、推送、合并或发布", "只查合并条件"):
             self.assertIn(clause, router)
@@ -129,8 +132,9 @@ class SkillRoutingTests(unittest.TestCase):
         limits = {
             "train": ("不要为练习创建需求清单、启动开发、保存设计、改源码或签发验收结论。",
                       "先预览并获得明确确认，再向本插件仓库提 PR"),
-            "wish": ("只整理需求，不改生产代码", "推断和预选项不计入确认需求或验收条件"),
-            "design": ("仅评审时直接进入下方评审步骤，不执行起草、建档或写入",
+            "wish": ("先做需求分析，再做初步设计，不改生产代码", "只要需求分析就止于分析", "推断和预选项不计入确认需求或验收条件"),
+            "design": ("先建模，再做详细设计", "只要模型时止于建模",
+                       "仅评审时直接进入下方评审步骤，不执行起草、建档或写入",
                        "均通过且 `verify_design_receipts.py` 核验成功才写入"),
             "dev": ("咨询、许愿、设计或训练示例不授权实现", "开发、独立需求审查、最终验收各用不同会话"),
             "quick-dev": ("不建档、不写入、不启动开发", "未通过审查、落盘失败或回读不符时不得开发",

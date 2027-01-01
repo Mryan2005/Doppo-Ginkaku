@@ -4,7 +4,7 @@ from uuid import UUID
 from counterexamples import case_pairs
 from project_state import project_directory
 from requirement_graph import (blockers, changed_ids, closure, dependencies, identifiers, impacted,
-                               items_by_id, validate_graph)
+                               items_by_id, retire_item, validate_graph)
 from review_io import local_path, read_json
 
 
@@ -62,7 +62,7 @@ def undo_change(before, after, current, later):
             raise ValueError("a later revision also changed this decision; resolve it explicitly")
         last = checkpoint
     # An added ID stays reserved. Reverting a replacement retires it and revives its predecessors.
-    items = [previous.get(row["id"], dict(row, status="excluded")) if row["id"] in changed else row
+    items = [previous.get(row["id"], retire_item(row)) if row["id"] in changed else row
              for row in current["items"]]
     validate_graph(items)
     updated = dict(current, items=items)

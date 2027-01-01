@@ -20,11 +20,11 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 ## 1. 接收要求
 
-核对目标项目、分支、项目指令和用户已有改动。按[需求清单](../software-development-framework/references/intake.md)读取现有任务或创建一次任务，保留原话、修订、已选项、例外和排除项。用[项目地图](../software-development-framework/references/project-context.md)只查相关入口、已有实现、调用方和回归范围。能从代码确认的直接核实。只追问会改变行为、权限、数据或验收的关键缺口。不要把推断写成已确认条件。
+核对目标项目、分支、项目指令和用户已有改动。按[需求清单](../software-development-framework/references/intake.md)读取现有任务或创建一次任务，保留原话、修订、已选项、例外和排除项。用[项目地图](../software-development-framework/references/project-context.md)只查相关入口、已有实现、调用方和回归范围。能从代码确认的直接核实。只追问会改变行为、权限、数据或验收的关键缺口。不要把推断写成已确认条件。 按[愿望初稿](../software-development-framework/references/intake.md#愿望初稿)先提取需求，再简述总体流程与分工，不额外开一轮确认。
 
 ## 2. 先写入设计文稿
 
-设计者按[详细设计](../design/SKILL.md)只展开本次涉及的小节。小需求可写一个小节。已有设计沿用有效约束，在对应需求目录修订原稿。每节给出需求 ID 和原意、可观察结果、复用位置、修改边界、行为伪代码、目标语言与测试骨架、失败行为和验收用例。固定当前项目版本，按[独立审查](../software-development-framework/references/syntax-review.md)核对同一候审包的覆盖、语法与逻辑。
+设计者按[建模与详细设计](../design/SKILL.md)先说明对象关系和状态变化，只细化本次涉及的小节。小需求可写一个小节。已有设计沿用有效约束，在对应需求目录修订原稿。每节给出需求 ID 和原意、可观察结果、复用位置、修改边界、行为伪代码、目标语言与测试骨架、失败行为和验收用例。固定当前项目版本，按[独立审查](../software-development-framework/references/syntax-review.md)核对同一候审包的覆盖、语法与逻辑。
 
 协调者按[保存与交接](../software-development-framework/references/handoff.md#快速开发先保存文稿)使用 `seal --quick-dev --save-design` 保存核验过的 Markdown，回读一致后报告文稿路径和修订。按[需求目录](../software-development-framework/references/requirement-drafts.md)分别回读分析和设计，核对索引。未通过审查、落盘失败或回读不符时不得开发。独立审查失败按诊断修订再审，缺少条件时保留旧版、交付草稿并指出缺口。
 

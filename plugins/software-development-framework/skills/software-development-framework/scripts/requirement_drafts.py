@@ -6,6 +6,7 @@ import re
 from design_file import read_markdown
 from draft_index import INDEX, component, store
 from project_state import project_parser
+from requirement_graph import PRELIMINARY_FIELDS
 from review_io import digest, json_command, run_cli
 
 
@@ -26,16 +27,70 @@ def literal(value):
     return re.sub(r"([\\`*_{}\[\]<>~#|])", r"\\\1", value)
 
 
-def wish(item):
-    blocks = [f"# {literal(item['id'])} · 需求分析",
-              STATUS[item["status"]] + " · " + KIND[item.get("kind", "outcome")]]
-    for field, label in (("text", "需求与约束"), ("source", "原话与来源")):
-        blocks.append("## " + label + "\n\n" + "\n".join("> " + literal(line) for line in item[field].splitlines()))
-    context = {**item, **item.get("focus", {})}
-    for key, label in FIELDS.items():
-        if value := context.get(key):
+def quoted(value):
+    return "\n".join("> " + literal(line) for line in value.splitlines())
+
+
+def decision_label(item):
+    return STATUS[item["status"]] + " · " + KIND[item.get("kind", "outcome")]
+
+
+def comparison_blocks(comparison, heading):
+    yield heading + " 差距与开发方向"
+    for label, rows in (("现状", [comparison["current"]]), ("参照", comparison["references"])):
+        for row in rows:
+            source = literal(" ".join(row["source"].splitlines()))
+            yield f"{heading}# {label} · {source}\n\n" + quoted(row["text"])
+    yield heading + "# 差距\n\n" + quoted(comparison["gap"])
+    yield heading + "# 可借鉴的部分与建议方向\n\n" + quoted(comparison["direction"])
+
+
+def comparison_table(items, ids):
+    """Present the chosen IDs in the caller's order without changing decisions."""
+    def observed(row):
+        return f"{row['source']} · {row['text']}"
+
+    index = {item["id"]: item for item in items}
+    lines = ["| 编号与对象 | 现状与位置 | 参照与做法 | 差距与影响 | 借鉴建议 | 需求与取舍 |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for key in dict.fromkeys(ids):
+        item = index.get(key, {})
+        focus = item.get("focus", {})
+        if "comparison" not in focus:
+            raise ValueError(f"{key}: 未找到对照依据，请核对需求与修订")
+        comparison = focus["comparison"]
+        scope = " · ".join(filter(None, (key, focus["target"], focus.get("entry"), focus.get("aspect"))))
+        decision = decision_label(item) + " · " + item["text"]
+        if focus.get("keep"):
+            decision += "。保留 " + "、".join(focus["keep"])
+        values = (scope, observed(comparison["current"]), "；".join(map(observed, comparison["references"])),
+                  comparison["gap"], comparison["direction"], decision)
+        lines.append("| " + " | ".join(literal(" ".join(value.splitlines())) for value in values) + " |")
+    return "\n".join(lines)
+
+
+def labeled_fields(values, labels):
+    for key, label in labels.items():
+        if value := values.get(key):
             text = "、".join(value) if isinstance(value, list) else value
-            blocks.append(f"**{label}** " + literal(text).replace("\n", "\n> "))
+            yield f"**{label}** " + literal(text).replace("\n", "\n> ")
+
+
+def wish(item):
+    # Keep analysis-only and legacy drafts byte-identical at the same revision.
+    plan = item.get("preliminary")
+    heading = "###" if plan else "##"
+    title = f"# {literal(item['id'])} · 需求分析"
+    blocks = [title + "与初步设计", "## 需求分析"] if plan else [title]
+    blocks.append(decision_label(item))
+    for field, label in (("text", "需求与约束"), ("source", "原话与来源")):
+        blocks.append(f"{heading} {label}\n\n" + quoted(item[field]))
+    blocks.extend(labeled_fields({**item, **item.get("focus", {})}, FIELDS))
+    if comparison := item.get("focus", {}).get("comparison"):
+        blocks.extend(comparison_blocks(comparison, heading))
+    if plan:
+        blocks.extend(("## 初步设计", "以下为方案建议，需求状态仅适用于上面的需求分析。"))
+        blocks.extend(labeled_fields(plan, PRELIMINARY_FIELDS))
     return ("\n\n".join(blocks) + "\n").encode()
 
 
@@ -211,6 +266,8 @@ def prepare(args):
         current = read_checkpoint(task_directory(args.project, args.task))
         validate_revision(args.revision, current, "wish")
         task, revision = current["task"], current["revision"]
+        if args.action == "compare":
+            return dict(task=task, revision=revision, markdown=comparison_table(current["items"], args.ids))
         documents = {row["id"]: {"wish": wish(row)} for row in current["items"]}
         if not documents:
             raise ValueError("没有需求条目，未建空稿")
@@ -228,8 +285,11 @@ def main():
     cli = project_parser(__doc__)
     sub = cli.add_subparsers(dest="action", required=True)
     save = sub.add_parser("save-wish")
-    save.add_argument("task")
-    save.add_argument("revision", type=int)
+    compare = sub.add_parser("compare", help="show selected reference comparisons without saving or adopting them")
+    for command in (save, compare):
+        command.add_argument("task")
+        command.add_argument("revision", type=int)
+    compare.add_argument("ids", nargs="+")
     split = sub.add_parser("split", help="copy an explicitly selected combined draft without editing it")
     split.add_argument("source")
     for command in (split, save):

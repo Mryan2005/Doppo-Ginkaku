@@ -68,6 +68,9 @@ def _publish_design(args, handoff, checkpoint, packet, source):
         handoff["pre_edit_context"] = source_context(args.project)
 
     def bind_outputs(changes):
+        # Bind the actual companion drafts, including reviewed /init text retained by the store.
+        from draft_index import paired_wishes
+        handoff["wish_files"] = {path: digest(changes[path][1]) for path in sorted(paired_wishes(changes))}
         # If the review explicitly read an older draft, pin exactly its replacement.
         # Never refresh unrelated source fingerprints after the review.
         pin = packet.get("project_context")

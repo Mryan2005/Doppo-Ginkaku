@@ -1,14 +1,13 @@
 """Resolve static regression gaps against the independent verifier's own evidence."""
 
-from design_file import saved_hashes
+from dev_handoff import sealed_drafts
 from dev_snapshot import project_relative_file
 from review_io import fingerprint, has_text_fields, read_json
 
 
-def _saved_design(handoff, snapshot, name):
-    if (name.endswith(".md") and snapshot.get(name)
-            and snapshot[name] == saved_hashes(handoff).get(name)):
-        return dict(status="unrelated", reason="Exact saved copy of the approved design",
+def _saved_design(drafts, snapshot, name):
+    if name.endswith(".md") and snapshot.get(name) and snapshot[name] == drafts.get(name):
+        return dict(status="unrelated", reason="Exact saved draft from the design handoff",
                     evidence=name, sha256=snapshot[name], source="handoff")
 
 
@@ -66,9 +65,9 @@ def _decisions(path, revision, key, gaps):
     return decisions
 
 
-def _decision(name, decisions, args, report, handoff, results):
+def _decision(name, decisions, args, report, drafts, results):
     if name not in decisions:
-        approved = _saved_design(handoff, report["snapshot"], name)
+        approved = _saved_design(drafts, report["snapshot"], name)
         if approved:
             return approved
     decision = decisions.get(name)
@@ -91,9 +90,10 @@ def review_gaps(args, report, handoff, results):
     except (ValueError, OSError) as error:
         report["diagnostics"].append(str(error))
         decisions = {}
+    drafts = sealed_drafts(handoff)
     for name in gaps:
         try:
-            evidence = _decision(name, decisions, args, report, handoff, results)
+            evidence = _decision(name, decisions, args, report, drafts, results)
             summary[evidence["status"]][name] = evidence
         except (OSError, ValueError) as error:
             summary["unverified"][name] = str(error)

@@ -1,19 +1,27 @@
 ---
 name: wish
-description: "Doppo-Ginkaku /wish 需求分析。把想法、故障和多轮纠正整理成可验证的场景、约束和愿望初稿。"
+description: "Doppo-Ginkaku /wish 需求分析与初步设计。梳理场景和范围，对标指定对象找差距，提出总体流程、模块分工和方案取舍。"
 ---
 
-# 需求分析
+# 需求分析与初步设计
 
-`/wish`、`$wish` 只整理需求，不改生产代码。预估只读，练习走[训练](../train/SKILL.md)。从[边聊边设计](../design/SKILL.md#边聊边设计)沿用草案，明确要求保存前不另建档。
+`/wish`、`$wish` 先做需求分析，再做初步设计，不改生产代码。只要需求分析就止于分析。只要初步设计时复用已有需求，缺关键决定只问受影响项。预估只读，练习走[训练](../train/SKILL.md)。从[边聊边设计](../design/SKILL.md#边聊边设计)沿用草案，明确要求保存前不另建档。
 
-## 逐轮核对
+用户要对标时，先在回复中[展示差距并让用户选](../software-development-framework/references/reference-comparison.md)。按编号说清哪里不同、各家哪些做法值得借鉴、为什么以及哪些不动。明确的选择直接沿用，其余按用户取舍定需求和优先级。
+
+## 需求分析
 
 1. 说明谁在何条件下做什么、现状和预期。按可独立验收的结果分项，区分新增、保留和排除。Bug 分开触发步骤、实际、预期和假设。从原话找最易被破坏的约束，改变一个真实条件核对成败。「失败不能清空草稿」是必验限制。
 2. 核对项目、指令、分支和改动。先[检索需求目录](../software-development-framework/references/requirement-drafts.md#按需找稿)，按[清单](../software-development-framework/references/intake.md)沿用任务 UUID。旧稿缺号先问。允许保存时用 `design_intake.py` 读取或创建一次。更正先查[对象与版本](../software-development-framework/references/intake.md#更正对象与答复)。补充和更正同一目标沿用原 ID。保留原话、前置、选项、例外、否定、数值、单位、性能与资源上限和指定做法。
 3. 可信上版仍可见才按预期修订 `update --delta`，按[影响](../software-development-framework/references/intake.md#影响范围)补读受影响项。冲突、换版或上下文缺失先读全再合并。[按量分批](../software-development-framework/references/project-context.md#任务-token-预估)，不截断原话。
 4. [地图](../software-development-framework/references/project-context.md) `context --stage wish --task` 查入口和约束，有清单可加 `--requirements`。可保存加 `--index`，只读加 `--no-save`。留存版本和位置，变化重查，缺口手查。每轮按[阶段检索](../software-development-framework/references/design-experience.md#训练提示)用操作词 `recall wish` 查案例与说法，只读加 `--cases-only`，禁用经验则跳过。
 5. 案例仅提示漏项，推断和预选项不计入确认需求或验收条件。未采纳建议单列，不阻塞工作。先查已答与约定，合并询问仍影响结果、范围或数据去留的疑点，标 `pending`。按答复原句更新。
+
+## 初步设计
+
+只展开明确的范围。沿主场景写总体流程、失败或返回路径，说明模块和页面分工、跨系统数据去向与复用点。有取舍时说明理由、先后顺序和风险。小改可各写一句。
+
+同一 ID 用 [`preliminary`](../software-development-framework/references/intake.md#愿望初稿) 单列方案。待定、暂缓、排除项不展开。用户指定的实现限制照录，类、字段、接口签名、算法和骨架留给[建模与详细设计](../design/SKILL.md)。
 
 ## 交付
 
@@ -23,4 +31,4 @@ description: "Doppo-Ginkaku /wish 需求分析。把想法、故障和多轮纠�
 
 - 界面按 ID 记目标模块、页面、入口、控件和[修改边界](../software-development-framework/references/design-ui.md#界面修改边界)。分清 App、截图或草图的借鉴点、保留项与明确要求的行为。[查重](../software-development-framework/references/design-ui.md#页面职责查重)并只读[主题](../software-development-framework/references/design-theme.md)，不代选品牌或另查图。
 - [反推](../init/references/as-built.md#反推与检查需求)核对入口、外部事件、失败与测试，分清现状和推断。问题随对应需求保存在分析稿，保留人工稿和原任务。
-- 按需附界面或[文本 UML](../software-development-framework/references/design-uml.md)。保存设计片段或骨架仍须[审查](../software-development-framework/references/syntax-review.md)。需细化接口、类或算法再带最新清单转[设计](../design/SKILL.md)。
+- 按需附界面草图、总体流程图或[文本用例](../software-development-framework/references/design-uml.md)。明确要求的设计片段或骨架按对应阶段处理，保存仍须[审查](../software-development-framework/references/syntax-review.md)。

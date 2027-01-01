@@ -22,6 +22,22 @@ class ChangeTests(ProjectCliTests):
     def update(self, rev, *rows, **kwargs):
         return self.call("update", rev, value=list(rows), **kwargs)
 
+    def test_preliminary_is_a_revisable_plan_for_a_confirmed_need(self):
+        plan = dict(flow="断网 → 保留输入 → 手动重试", modules="搜索页保留输入，查询服务执行重试")
+        for invalid in ({}, dict(plan, flow=" "), dict(plan, approved=True), dict(plan, modules="```sql")):
+            self.update(0, new("A", "保留输入", preliminary=invalid), error="preliminary")
+        self.update(0, new("A", "自动重试", "pending", preliminary=plan), error="confirmed")
+        item, = self.update(0, new("A", "保留输入", preliminary=plan))["items"]
+        changed = dict(id="A", source="改成保留草稿", text="保留草稿", status="confirmed")
+        self.update(1, changed, error="recheck")
+        self.assertEqual(self.update(1, dict(changed, preliminary=None))["items"], [changed])
+        self.assertEqual(self.call("undo", 2, "--change", 2)["items"], [item])
+        retired = self.update(3, new("B", "改为保留草稿", supersedes=["A"], preliminary=plan))
+        self.assertNotIn("preliminary", retired["items"][0])
+        restored, removed = self.call("undo", 4, "--change", 4)["items"]
+        self.assertEqual(restored, item)
+        self.assertNotIn("preliminary", removed)
+
     def test_lineage(self):
         a, b, c, note = self.update(0, new("REQ-08", "retry"), new("B", "service", depends_on=["REQ-08"]),
                                     new("R001", "retain draft", kind="guard"),

@@ -168,15 +168,19 @@ def retry(query: str):
         tested = self.run_tool(*args)
         self.assertEqual(tested["status"], "passed")
         self.assertEqual(tested["requirements"]["R001"]["cases"]["preserves_query"]["Search#retry"], "passed")
-        self.assertEqual(tested["snapshot"][self.default.as_posix()], digest(self.design))
-        with check.open("a") as script:
-            script.write(f"Path({self.default.as_posix()!r}).write_text('different design')\n")
-        changed = self.run_tool(*args, incomplete=True)
-        self.assertEqual(changed["test_exit_code"], 0)
-        self.assertIn("stale", changed["diagnostic"])
-        stale = self.run_tool(*args, incomplete=True)
-        self.assertIsNone(stale["test_exit_code"])
-        self.assertIn("saved design", stale["diagnostic"])
+        original = check.read_text()
+        for path, label in ((self.default, "saved design"), (self.default.with_name("wish.md"), "requirement draft")):
+            target = self.project / path
+            before = target.read_bytes()
+            self.assertEqual(tested["snapshot"][path.as_posix()], digest(target))
+            check.write_text(original + f"Path({path.as_posix()!r}).write_text('draft changed during test')\n")
+            changed = self.run_tool(*args, incomplete=True)
+            self.assertEqual(changed["test_exit_code"], 0)
+            self.assertIn("stale", changed["diagnostic"])
+            stale = self.run_tool(*args, incomplete=True)
+            self.assertIsNone(stale["test_exit_code"])
+            self.assertIn(label, stale["diagnostic"])
+            target.write_bytes(before)
 
     def test_invalid_reviews_and_unresolved_scope_leave_project_untouched(self):
         self.seal("--save-design", author="syntax", ok=False)
@@ -295,6 +299,107 @@ def retry(query: str):
         self.assertEqual(entry.read_text(), "人工补充")
         self.assertEqual((self.project / first["file"]).read_bytes(), before)
         self.run_tool(DRAFTS, "search", "R0010", "--text", ok=False)
+
+    def test_reference_gap_follows_the_requirement_and_invalidates_old_design(self):
+        intake = SCRIPTS / "design_intake.py"
+        comparison = dict(current=dict(source="search.py:1", text="重试前清空关键词"),
+                          references=[dict(source="旧版规范 §4", text="失败保留输入"),
+                                      dict(source="原型 A", text="仅显示重试入口")],
+                          gap="断网后必须重输", direction="先保留输入，避免重填")
+        plan = dict(flow="提交 → 断网保留关键词 → 手动重试", modules="搜索页保留输入，查询服务执行重试",
+                    rationale="沿用手动重试，避免自动重复提交")
+        item = dict(self.items[0], focus=dict(target="搜索", aspect="重试", comparison=comparison), preliminary=plan)
+        self.candidate["requirements"] = self.run_tool(intake, "update", self.task, "1", value=[item])["items"]
+        preview = self.run_tool(DRAFTS, "save-wish", self.task, "2", "--no-save")["preview"]["R001"]["wish"]
+        self.assertFalse((self.project / "docs").exists())
+        self.run_tool(DRAFTS, "save-wish", self.task, "2")
+        hit, = self.run_tool(DRAFTS, "search", "旧版规范")["matches"]
+        wish = self.project / self.default.with_name("wish.md")
+        self.assertEqual(hit["file"], self.default.with_name("wish.md").as_posix())
+        self.assertEqual(wish.read_text(), preview)
+        self.assertFalse((self.project / self.default).exists())
+        analysis, proposal = preview.split("## 初步设计")
+        for phrase in ("## 需求分析", "搜索", "重试", "search.py:1", "原型 A", comparison["gap"], comparison["direction"]):
+            self.assertIn(phrase, analysis)
+        for phrase in plan.values():
+            self.assertIn(phrase, proposal)
+            self.assertNotIn(phrase, analysis)
+        self.candidate["design"] = DESIGN.replace("搜索失败时", "**建模** 查询失败后回到可重试状态。\n"
+                                                            "**详细设计** 先保留输入，避免重填。搜索失败时")
+        self.receipts()
+        self.seal("--save-design")
+        self.assertEqual(self.verify()["verdict"], "ready")
+        self.assertEqual(wish.read_text(), preview)
+        detail = (self.project / self.default).read_text()
+        self.assertEqual(detail, self.candidate["design"])
+        self.assertIn(comparison["direction"], detail)
+        wish.write_text(preview.replace("手动重试", "自动重试"))
+        self.verify(ok=False)
+        wish.write_text(preview)
+        self.assertEqual(self.verify()["verdict"], "ready")
+        for stage, body, term in (("wish", preview, "查询服务"), ("design", detail, "可重试状态")):
+            match, = self.run_tool(DRAFTS, "search", term, "--stage", stage)["matches"]
+            self.assertIn(term, body.splitlines()[match["line"] - 1])
+        # Changing a reference alone must not reuse the old evidence or approval.
+        updated = dict(comparison, references=[dict(source="规范 B", text="失败保留输入")])
+        self.run_tool(intake, "update", self.task, "2", value=[dict(item, focus=dict(comparison=updated))])
+        self.verify(ok=False)
+        self.run_tool(DRAFTS, "save-wish", self.task, "3")
+        self.assertIn("规范 B", wish.read_text())
+        self.assertNotIn("旧版规范", wish.read_text())
+        self.assertEqual(self.run_tool(DRAFTS, "search", "旧版规范")["matches"], [])
+
+    def test_comparison_requires_both_sides_and_does_not_confirm_a_suggestion(self):
+        update = ("design_intake.py", "update", self.task)
+        evidence = dict(source="旧稿", text="## 仅对比\n保留输入")
+        comparison = dict(current=dict(source="search.py:1", text="清空输入"), references=[evidence],
+                          gap="重填成本", direction="建议保留输入")
+        note = dict(source="对照旧稿", text="考虑保留输入", kind="suggestion", status="pending")
+        for patch in (dict(references=[]), dict(references=[dict(text="推断")]), dict(current=None),
+                      dict(references=[dict(evidence, text="损坏\x00")]),
+                      dict(gap=" "), dict(direction=""), dict(approved=True)):
+            focus = dict(target="搜索", comparison={**comparison, **patch})
+            self.run_tool(*update, "1", value=[dict(note, focus=focus)], ok=False)
+        pending = dict(note, focus=dict(target="搜索", comparison=comparison))
+        saved = self.run_tool(*update, "1", value=[pending])["items"][-1]
+        self.assertEqual((saved["status"], saved["kind"]), ("pending", "suggestion"))
+        self.run_tool(*update, "2", value=[dict(saved, status="confirmed")], ok=False)
+        self.run_tool(*update, "2", value=[dict(saved, focus=dict(aspect="排序"))], ok=False)
+        self.run_tool(*update, "2", value=[dict(id=saved["id"], source="换成 B", text="清空输入",
+                                                kind="outcome", status="confirmed")], ok=False)
+        self.run_tool(DRAFTS, "save-wish", self.task, "2")
+        path = self.project / self.default.parent.parent / "R002" / "wish.md"
+        self.assertNotIn("\n## 仅对比", path.read_text())
+        self.run_tool(*update, "2", value=[dict(saved, focus=dict(target="其他", comparison=None))])
+        self.run_tool(DRAFTS, "save-wish", self.task, "3")
+        self.assertIn("对照旧稿", path.read_text())
+        self.assertNotIn("重填成本", path.read_text())
+
+    def test_compare_before_selecting_only_one_reference_feature(self):
+        def option(source, feature):
+            evidence = dict(current=dict(source="search.py:1", text="失败清空输入"),
+                            references=[dict(source=source, text=feature)], gap="用户必须重输或重试",
+                            direction="借鉴" + feature)
+            return dict(source="对照 A 和 B", text=feature, kind="suggestion", status="pending",
+                        focus=dict(target="搜索", keep=["成功路径"], comparison=evidence))
+
+        update = ("design_intake.py", "update", self.task)
+        result = self.run_tool(*update, "1", value=[option("A | 手册", "保留输入"), option("B", "自动重试")])
+        _, first, second = result["items"]
+        compare = (DRAFTS, "compare", self.task)
+        table = self.run_tool(*compare, "2", "R003", "R002")["markdown"]
+        self.assertLess(table.index("R003"), table.index("R002"))
+        for phrase in (r"A \| 手册", "借鉴保留输入", "借鉴自动重试", "search.py:1", "成功路径", "待确认 · 建议"):
+            self.assertIn(phrase, table)
+        self.assertFalse((self.project / "docs").exists())
+        chosen = dict(first, kind="outcome", status="confirmed", source="只选 R002 的保留输入")
+        revised = self.run_tool(*update, "2", "--answer-to", "2", value=[chosen])
+        self.assertEqual(revised["items"][1:], [chosen, second])
+        self.run_tool(*compare, "2", "R002", ok=False)
+        self.run_tool(*compare, "3", "R001", ok=False)
+        selected = self.run_tool(*compare, "3", "R002")["markdown"]
+        self.assertIn("已确认 · 结果", selected)
+        self.assertNotIn("自动重试", selected)
 
     def test_index_pin_and_partial_updates_do_not_hide_changes(self):
         self.run_tool(DRAFTS, "save-wish", self.task, "1")

@@ -80,7 +80,7 @@ The plugin includes 25 skills. Select a card or ask [`$software-development-fram
 | Set up a project and shared agent rules | [`$init`](plugins/software-development-framework/skills/init/SKILL.md), [`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
 | Explore code, diagnose defects, and identify improvements | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md), [`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
 | Read a UI mind map or map screens and transitions | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
-| Analyze requirements, model behavior, and approve a specific revision | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md), [`$design`](plugins/software-development-framework/skills/design/SKILL.md), [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
+| Analyze requirements, outline the solution, model and specify it, or approve a revision | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md), [`$design`](plugins/software-development-framework/skills/design/SKILL.md), [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | Save a design and implement it in one request | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | Set a UI theme and preview existing features | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md), [`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
 | Implement, independently verify, and benchmark | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md), [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md), [`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
@@ -127,7 +127,7 @@ The skill follows the supplied template and keeps planned work separate from obs
 
 Ask “Find the favorites design” or “Show R001 in this task.” A [searchable Markdown index](plugins/software-development-framework/skills/software-development-framework/references/requirement-drafts.md) at `docs/requirements/INDEX.md` links each requirement to its files. Search returns up to three short matches by default. Open the relevant section and follow its dependencies as needed.
 
-`/wish` saves the analysis as `wish.md`. `/design` adds the reviewed `design.md` beside it in `docs/requirements/<task-UUID>/R001/`. Larger tasks can group requirement folders by module. Corrections update the same files. Give a new design its own ID only when it needs independent treatment. Separate tasks can reuse the same ID safely.
+`/wish` records requirements analysis followed by preliminary design in `wish.md`. `/design` saves the reviewed model and detailed design in `design.md` beside it in `docs/requirements/<task-UUID>/R001/`. Larger tasks can group requirement folders by module. Corrections update the same files. Give a new design its own ID only when it needs independent treatment. Separate tasks can reuse the same ID safely.
 
 ### Reconstruct a design from existing code
 
@@ -137,17 +137,28 @@ Existing combined drafts stay intact. Ask to split a specific file to create sep
 
 The plugin first infers requirements from observable behavior and checks the implementation against existing documents. Run `/init check wish` for that step alone. It lists source locations, potential duplicates or conflicts, entry points without a matching requirement, and error cases to investigate. Inferred product intent stays open for confirmation.
 
-| File in the requirement folder | Example for dictionary favorites |
+| Stage and file | Example for dictionary favorites |
 | --- | --- |
-| [`/wish` requirements analysis](plugins/software-development-framework/skills/wish/SKILL.md) | Who saves entries, when they do it, what they see afterward, and what happens on duplicates or failure. |
-| [`/design` modeling and detailed design](plugins/software-development-framework/skills/design/SKILL.md) | How users, entries, and saved records relate. The same requirement IDs connect interfaces, writes, failure paths, pseudocode, code skeletons, and acceptance cases. |
+| [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) requirements analysis · `wish.md` | Who saves an entry? What should they see after a repeated tap or a failed save? |
+| `/wish` preliminary design · `wish.md` | Outline the path from the entry page to the favorites list, how the pages and service share the work, and how the user recovers from failure. |
+| [`/design`](plugins/software-development-framework/skills/design/SKILL.md) modeling · `design.md` | Relate the user, entry, and saved record. Describe changes in state and what survives a failed save. |
+| `/design` detailed design · `design.md` | Specify interfaces, writes, failure paths, pseudocode, code skeletons, and acceptance cases for repeated taps and failures. |
 
 Each section cites the source. The draft separates unverified behavior from confirmed requirements and must pass independent syntax and logic reviews before saving. See the [reconstruction workflow](plugins/software-development-framework/skills/init/references/as-built.md).
 
+### Compare a reference and decide what to build next
+
+```text
+/wish Compare offline retries with the old spec and this screenshot. Which gaps matter most?
+/design Let people retry without retyping. Keep successful searches unchanged. Show the order of changes and acceptance cases.
+```
+
+You can also ask “Compared with this project, what should we improve first?” Both `/wish` and `/design` [show you the gaps and options](plugins/software-development-framework/skills/software-development-framework/references/reference-comparison.md) in chat. Each option identifies where behavior differs, which part to adopt, and the trade-offs. Choose multiple options or just part of one. Try “Take 1 and 3, defer 2, and keep our layout.” Only selected behavior moves into the design. Use `no-save` for a reply only.
+
 ### From requirements to implementation
 
-1. Use `/wish` to identify actors, scenarios, goals, constraints, scope, and open questions.
-2. Use `/design` to model use cases, objects, and interactions. Specify interfaces, states, failure handling, pseudocode, code skeletons, and acceptance criteria for each requirement.
+1. Use `/wish` to identify goals, actors, constraints, observable outcomes, and open questions. It then outlines the workflow, module responsibilities, and trade-offs for the selected scope.
+2. Use `/design` to model objects, states, and interactions, then specify interfaces, failure handling, pseudocode, skeletons, and acceptance cases. You can start here with clear requirements or ask for just one step, such as modeling.
 3. Use `/dev` to implement and run project tests. All stages share a checklist that retains the original answers, restrictions, and exceptions.
 
 A correction such as “change only the timeout to 45 seconds” keeps the other constraints in force. [Revision comparisons](plugins/software-development-framework/skills/software-development-framework/references/intake.md#只读取本轮变化) show just the changes when the previous checklist is available. A detailed design links each acceptance case back to a confirmed requirement. A handoff tied to a task expires when its revision changes, even if the wording later returns to its original form.

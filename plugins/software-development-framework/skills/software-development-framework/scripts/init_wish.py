@@ -4,10 +4,12 @@ import re
 from design_markdown import markdown_parts
 from init_design_sections import DESIGN, REFERENCE, WISH, documented_items
 from pm_task import compare_requirements
+from requirement_graph import PRELIMINARY_FIELDS
 
 ROW = re.compile(r"- (R\d{3,}) · (.*)")
 EMPTY = {"", "…", "...", "待补", "TODO", "待填写", "待确认", "待定", "未知"}
 FIELDS = ("角色", "场景与目标", "可观察结果")
+PLAN_LABELS = {label: key for key, label in PRELIMINARY_FIELDS.items()}
 
 
 def wish_part(text):
@@ -22,11 +24,38 @@ def unnumbered_item(raw):
     return item and not re.match(r"[`\[]?[A-Za-z]+(?:[-_.][A-Za-z]+)*[-_.]?\d+", item[1])
 
 
+def _read_wish_line(number, raw, owner, wishes, plans, errors):
+    """Follow the same indented ownership as the per-requirement Markdown split."""
+    line = raw.strip()
+    if match := ROW.fullmatch(line):
+        key, claim = match.groups()
+        if key in wishes:
+            errors.append(f"{key} 第 {number} 行重复需求编号")
+        wishes.setdefault(key, claim)
+        return key
+    if re.match(r"(?:[-*+]|\d+[.)、])\s+R\d", line):
+        errors.append(f"第 {number} 行需求格式应为 - R001 · 内容 · 来源")
+        return None
+    if line and not raw[0].isspace():
+        return None
+    if field := re.fullmatch(r"  \*\*(.+?)\*\*(.*)", raw):
+        name = PLAN_LABELS.get(field[1])
+        if name or field[1] == "初步设计":
+            if not owner or name in plans.get(owner, {}):
+                errors.append(f"第 {number} 行初步设计缺少所属需求或字段重复")
+            elif name:
+                plans.setdefault(owner, {})[name] = field[2].strip()
+            else:
+                plans.setdefault(owner, {})
+    return owner
+
+
 def wish_rows(text, errors, *, advice=None):
     gaps = []
     last_id = 0
     active = False
-    wishes = {}
+    wishes, plans = {}, {}
+    owner = None
     for number, info, raw in markdown_parts(text):
         if info is not None:
             continue
@@ -38,24 +67,23 @@ def wish_rows(text, errors, *, advice=None):
             if active and advice is None:
                 break
             active = line == WISH
-        elif active and (match := ROW.fullmatch(line)):
-            key, claim = match.groups()
-            if key in wishes:
-                errors.append(f"{key} 第 {number} 行重复需求编号")
-            else:
-                wishes[key] = claim
-        elif active and re.match(r"(?:[-*+]|\d+[.)、])\s+R\d", line):
-            errors.append(f"第 {number} 行需求格式应为 - R001 · 内容 · 来源")
-        elif advice is not None and active and unnumbered_item(raw):
-            gaps.append(number)
+            owner = None
+        elif active:
+            owner = _read_wish_line(number, raw, owner, wishes, plans, errors)
+            if advice is not None and unnumbered_item(raw):
+                gaps.append(number)
     if not wishes:
         errors.append("未识别到 /wish 编号条目，请人工对照原文，不能据此判断需求缺失")
+    _numbering_advice(advice, gaps, errors, last_id)
+    return wishes, plans
+
+
+def _numbering_advice(advice, gaps, errors, last_id):
     if advice is not None and (gaps or errors):
         candidates = "、".join(f"第 {line} 行 → R{last_id + i:03}" for i, line in enumerate(gaps[:8], 1))
         if candidates:
             advice.append(f"待核对的编号候选（共 {len(gaps)} 处，仅按本稿预排）{candidates}")
         advice.append("请先核对项目编号约定和原文，确有缺号或冲突再询问用户：需求编号要补入原文、另建对照表，还是暂不处理？可自定规则。")
-    return wishes
 
 
 def fields_of(text):
@@ -89,8 +117,14 @@ def check_claim(key, body, errors, notes):
 
 def audit(root, files, data, text, cases, *, existing=False):
     errors, notes, rows = [], [], []
-    wishes = wish_rows(text, errors, advice=notes if existing else None)
+    wishes, plans = wish_rows(text, errors, advice=notes if existing else None)
     changes, evidence = documented_items(root, files, data, wishes, errors)
+    if plans and not errors:
+        for key, item in zip(wishes, changes, strict=True):
+            if key in plans:
+                # Preserve the observed scenario when a later /wish revises this same ID.
+                item["source"] += "\n" + wishes[key]
+                item["preliminary"] = plans[key]
     for key, claim in wishes.items():
         body = REFERENCE.sub("", claim).strip(" ·。")
         check_claim(key, body, errors, notes)

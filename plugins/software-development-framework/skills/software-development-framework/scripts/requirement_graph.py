@@ -11,6 +11,8 @@ PROPOSALS = ("suggestion", "inference")
 KINDS = {"outcome", "guard", *PROPOSALS}
 FIELDS = {"source", "text", "status"}
 LINKS = ("depends_on", "protects", "supersedes")
+OPTIONAL = {"kind", "focus", "preliminary", *LINKS}
+PRELIMINARY_FIELDS = {"flow": "总体流程", "modules": "模块分工", "rationale": "方案取舍"}
 FOCUS_IDENTITY = {"target", "entry", "artifact"}
 
 
@@ -66,13 +68,42 @@ def decision_fields(item):
     return {key: item[key] for key in ("source", "text", "focus") if key in item}
 
 
+def validate_comparison(comparison):
+    """Keep evidence for a recommendation separate from requirement status and approval."""
+    if (not has_text_fields(comparison, "gap", "direction")
+            or comparison.keys() != {"current", "references", "gap", "direction"}):
+        raise ValueError("comparison needs current, references, gap and direction")
+    references = comparison["references"]
+    if not isinstance(references, list) or not references:
+        raise ValueError("comparison needs at least one user-specified reference")
+    fields = [comparison["gap"], comparison["direction"]]
+    for row in (comparison["current"], *references):
+        if not has_text_fields(row, "source", "text") or row.keys() != {"source", "text"}:
+            raise ValueError("each side of a comparison needs source and text")
+        fields.extend(row.values())
+    if any("\x00" in field for field in fields):
+        raise ValueError("comparison needs plain Markdown text")
+
+
 def validate_focus(focus):
     """Context for ambiguous corrections. Authority and guards live outside this description."""
-    if not has_text_fields(focus, "target") or focus.keys() - FOCUS_IDENTITY - {"baseline", "aspect", "keep"}:
-        raise ValueError("focus needs a target and only entry, artifact, baseline, aspect or keep")
-    if not all(nonempty(focus[k]) for k in focus.keys() - {"keep"}):
+    if not has_text_fields(focus, "target") or focus.keys() - FOCUS_IDENTITY - {"baseline", "aspect", "keep", "comparison"}:
+        raise ValueError("focus needs a target and only entry, artifact, baseline, aspect, keep or comparison")
+    if not all(nonempty(focus[k]) for k in focus.keys() - {"keep", "comparison"}):
         raise ValueError("focus descriptions must be nonempty strings")
     identifiers(focus.get("keep", []), "focus.keep")
+    if "comparison" in focus:
+        validate_comparison(focus["comparison"])
+
+
+def validate_preliminary(plan, status):
+    """A high-level proposal accompanies a confirmed need. It grants no authority."""
+    if status != "confirmed":
+        raise ValueError("preliminary design needs a confirmed requirement")
+    if (not has_text_fields(plan, "flow", "modules") or plan.keys() - PRELIMINARY_FIELDS.keys()
+            or any(not nonempty(text) or any(mark in text for mark in ("\x00", "```", "~~~"))
+                   for text in plan.values())):
+        raise ValueError("preliminary needs plain text flow, modules and optional rationale")
 
 
 def validate_item(item):
@@ -82,6 +113,8 @@ def validate_item(item):
         raise ValueError("unknown requirement status")
     if "focus" in item:
         validate_focus(item["focus"])
+    if "preliminary" in item:
+        validate_preliminary(item["preliminary"], item["status"])
     kind = item.get("kind", "outcome")
     if not nonempty(kind) or kind not in KINDS:
         raise ValueError("unknown requirement kind")
@@ -142,24 +175,46 @@ def _reserve(changes, existing):
     return reserved
 
 
+def retire_item(item):
+    retired = dict(item, status="excluded")
+    retired.pop("preliminary", None)
+    return retired
+
+
+def _merge_focus(old, patch, rewritten):
+    if any(old[k] != patch[k] for k in old.keys() & patch.keys() & FOCUS_IDENTITY) and old.keys() - patch.keys():
+        raise ValueError("when changing targets, restate the whole focus or use another requirement")
+    if "comparison" in old and "comparison" not in patch:
+        if rewritten or any(old.get(k) != value for k, value in patch.items()):
+            raise ValueError("recheck the comparison for the new scope or clear it with comparison: null")
+    result = {**old, **patch}
+    if "comparison" in patch and patch["comparison"] is None:
+        result.pop("comparison")
+    return result
+
+
 def _amend(previous, change):
     if change.get("op") == "withdraw" and set(change) == {"id", "op", "source"}:
-        return dict(previous, status="excluded", source=change["source"])
-    if not FIELDS <= change.keys() or change.keys() - FIELDS - {"id", "kind", "focus", *LINKS}:
+        return retire_item(dict(previous, source=change["source"]))
+    if not FIELDS <= change.keys() or change.keys() - FIELDS - OPTIONAL - {"id"}:
         raise ValueError("each item needs source, text and status, and may specify an existing id")
     if "supersedes" in change and change["supersedes"] != previous.get("supersedes", []):
         raise ValueError("replacement history is immutable; use a new ID")
     result = {**previous, **change}
-    if "focus" in previous and isinstance(change.get("focus"), dict):
-        old, patch = previous["focus"], change["focus"]
-        if any(old[k] != patch[k] for k in old.keys() & patch.keys() & FOCUS_IDENTITY) and old.keys() - patch.keys():
-            raise ValueError("when changing targets, restate the whole focus or use another requirement")
-        result["focus"] = {**old, **patch}
+    patch = change.get("focus", {})
+    if "focus" in previous and isinstance(patch, dict):
+        rewritten = any(previous[k] != change[k] for k in ("source", "text"))
+        result["focus"] = _merge_focus(previous["focus"], patch, rewritten)
+    if result.get("preliminary") is None or (
+            result["status"] != "confirmed" and result.get("preliminary") == previous.get("preliminary")):
+        result.pop("preliminary", None)
+    elif "preliminary" not in change and result != previous:
+        raise ValueError("recheck the preliminary design for the new scope or clear it with preliminary: null")
     return result
 
 
 def _addition(change, original, reserved, numbers):
-    if change.keys() - FIELDS - {"new_id", "kind", "focus", *LINKS}:
+    if change.keys() - FIELDS - OPTIONAL - {"new_id"}:
         raise ValueError("unexpected requirement fields")
     row = change.copy()
     key = row.pop("new_id", None)
@@ -197,7 +252,7 @@ def apply_changes(checkpoint, changes):
     for key in retire:
         if key in touched and updated[key].get("status") != "excluded":
             raise ValueError(f"{key}: cannot both amend and replace an active requirement")
-        updated[key] = dict(updated[key], status="excluded")
+        updated[key] = retire_item(updated[key])
     items = list(updated.values())
     validate_graph(items)
     return dict(checkpoint, items=items)
@@ -245,7 +300,7 @@ def blockers(index):
 
 def require_ready(items, selected=None, *, section=False):
     """Respect dependencies everywhere, including manual checklists without a task."""
-    if not any("kind" in row or "focus" in row or any(key in row for key in LINKS) for row in items):
+    if not any(OPTIONAL.intersection(row) for row in items):
         return  # Legacy standalone acceptance maps may only carry an ID and status.
     index = validate_graph(items, section=section)
     for key, missing in blockers(index).items():

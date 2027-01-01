@@ -213,3 +213,11 @@ assert not os.access('orders.py', os.W_OK)
                               regression=dict(gaps=[name]), snapshot={name: "a" * 64})
                 review_gaps(Namespace(gap_review=None), report, handoff, {})
                 self.assertEqual(report["diagnostics"] == [], verified)
+        folder = "docs/requirements/task/R001/"
+        wish = folder + "wish.md"
+        handoff = dict(design_file=folder + "design.md", design_sha256="b" * 64, wish_files={wish: "a" * 64})
+        for path, sha, verified in ((wish, "a", True), (wish, "b", False), (wish.replace("R001", "R002"), "a", False)):
+            report = dict(diagnostics=[], project_context=dict(revision="current"),
+                          regression=dict(gaps=[path]), snapshot={path: sha * 64})
+            review_gaps(Namespace(gap_review=None), report, handoff, {})
+            self.assertEqual(report["diagnostics"] == [], verified)

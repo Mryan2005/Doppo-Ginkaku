@@ -8,12 +8,14 @@ import re
 from urllib.parse import quote, unquote
 
 from design_file import design_target, read_markdown, replace_markdown
+from requirement_graph import PRELIMINARY_FIELDS
 from review_io import digest
 
 
 ROOT = "docs/requirements"
 INDEX = f"{ROOT}/INDEX.md"
 LABEL = {"wish": "需求分析", "design": "详细设计"}
+STAGE_LABELS = tuple(f"**{name}**" for name in (*PRELIMINARY_FIELDS.values(), "初步设计", "建模", "详细设计"))
 HEADER = """# 需求和设计索引
 
 按任务和需求编号配对。修订不同请先核对原稿。目录由 Framework 维护，不能作为开发授权。
@@ -35,6 +37,12 @@ def component(value):
 
 def decode(value):
     return unquote(value[1:]) if value.startswith("~") else value
+
+
+def paired_wishes(paths):
+    """Only the requirements paired with saved sections belong to a handoff."""
+    return {Path(name).with_name("wish.md").as_posix() for name in paths
+            if name.startswith(ROOT + "/") and name.endswith("/design.md")}
 
 
 def cell(value):
@@ -73,6 +81,7 @@ def describe(key, raw):
     from design_markdown import HEADING, markdown_parts
 
     hints = []
+    excerpts = 0
     for number, info, line in markdown_parts(raw.decode("utf-8-sig")):
         if info is not None:
             if info and info[0].lower() == "pseudocode":
@@ -81,10 +90,13 @@ def describe(key, raw):
                         hints.append(f"{i} {test[1][:85]}")
             continue
         if match := HEADING.match(line):
-            if match[1] not in (f"{key} · 需求分析", "需求与约束", "原话与来源"):
+            if match[1] not in (f"{key} · 需求分析", f"{key} · 需求分析与初步设计", "需求与约束", "原话与来源"):
                 hints.append(f"{number} {plain(match[1])[:85]}")
-        elif line.lstrip().startswith(f"- {key} · ") or (line.startswith("> ") and len(hints) < 3):
+        elif line.lstrip().startswith(STAGE_LABELS):
+            hints.append(f"{number} {plain(line.lstrip().replace('**', '', 2))[:85]}")
+        elif line.lstrip().startswith(f"- {key} · ") or (line.startswith("> ") and excerpts < 3):
             hints.append(f"{number} {plain(line.lstrip('> -'))[:100]}")
+            excerpts += 1
     return " · ".join(hints)
 
 

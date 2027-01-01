@@ -226,12 +226,20 @@ def test_check_R002():
 """)
 
     def test_reviewed_requirements_are_paired_and_intake_is_reusable(self):
-        self.run_cli("--draft", "-", data=self.reviewed_input())
+        draft = self.reviewed_input()
+        plan = "  **初步设计**\n  **总体流程** 提交 → 校验空值 → 接受或拒绝\n  **模块分工** 收藏入口负责校验"
+        draft["design"] = draft["design"].replace("\n- R002", f"\n{plan}\n- R002")
+        self.run_cli("--draft", "-", data=draft)
         base, = (self.root / "docs/requirements").glob("*/R001")
         task = str(UUID(base.parent.name))
         path = base / "design.md"
         checkpoint = json.loads(self.run_cli("show", task, tool=SCRIPTS / "design_intake.py"))
         self.assertEqual(checkpoint["revision"], 1)
+        first, second = checkpoint["items"]
+        self.assertEqual(first["preliminary"]["modules"], "收藏入口负责校验")
+        self.assertNotIn("preliminary", second)
+        hit, = json.loads(self.run_cli("search", "校验空值", "--stage", "wish", tool=DRAFTS))["matches"]
+        self.assertEqual(hit["id"], "R001")
         logic = json.loads((self.work / "logic.json").read_bytes())
         self.assertEqual(logic["requirements"], checkpoint["items"])
         self.assertIn("add", logic["evidence"][0]["text"])
@@ -246,6 +254,7 @@ def test_check_R002():
             analysis = (folder / "wish.md").read_text()
             detail = (folder / "design.md").read_text()
             self.assertIn(f"- {key} · ", analysis)
+            self.assertEqual(plan in analysis, key == "R001")
             self.assertNotIn(f"- {other} · ", analysis)
             self.assertNotIn("建模与详细设计", analysis)
             self.assertIn(f"test check_{key}:", detail)
@@ -253,6 +262,15 @@ def test_check_R002():
             self.assertNotIn("需求分析检查", detail)
             self.assertIn(detail.split(f"### D{key[1:]} ")[1], reviewed)
         self.assertNotIn("未识别到 /wish", self.run_cli("--check-wish"))
+        self.run_cli("update", task, "1", tool=SCRIPTS / "design_intake.py",
+                     data=[dict(first, focus=dict(target="收藏", entry="提交"))])
+        self.run_cli("save-wish", task, "2", tool=DRAFTS)
+        revised = (base / "wish.md").read_text()
+        self.assertIn("调用方提交单词", revised)
+        found, = json.loads(self.run_cli("search", "调用方提交单词", "--stage", "wish", tool=DRAFTS))["matches"]
+        self.assertIn("调用方提交单词", revised.splitlines()[found["line"] - 1])
+        self.assertIn("收藏入口负责校验", revised)
+        self.assertNotIn("调用方读取收藏", revised)
         self.assertFalse((self.root / ".github").exists())
         path.write_text(path.read_text() + "\n人工修订\n")
         self.assertIn("保留", self.run_cli())

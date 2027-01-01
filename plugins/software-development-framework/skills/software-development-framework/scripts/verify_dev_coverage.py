@@ -12,11 +12,10 @@ import sys
 from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import ParseError
 
-from design_file import saved_hashes
 from design_intake import (STATUSES, items_by_id, read_checkpoint, task_directory,
                            validate_checkpoint, validate_intake_binding, validate_revision)
 from delivery_scope import scope_summary, selected_items
-from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff
+from dev_handoff import add_handoff_options, check_handoff_options, handoff_task, load_handoff, sealed_drafts
 from requirement_graph import LINKS, active_coverage, advisory_ids, decision_fields, require_ready, requirement_counts, validate_graph
 from project_context import check_project_context, read_context
 from brief_output import page as log_page
@@ -278,7 +277,7 @@ def read_approval(args, receipt):
         receipt["handoff_sha256"] = args.handoff_sha256
         if "mode" in handoff:
             receipt["mode"] = handoff["mode"]
-        return task, design, approved, saved_hashes(handoff)
+        return task, design, approved, sealed_drafts(handoff)
     if args.design:
         design = args.design.read_bytes()
         return args.task, design, json.loads(design.decode("utf-8-sig"), object_pairs_hook=unique_keys), None

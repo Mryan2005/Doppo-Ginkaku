@@ -104,7 +104,7 @@ codex plugin add software-development-framework@mryan2005-framework
 | --- | --- |
 | 接入项目、约定 Agent 规则 | [`$init`](plugins/software-development-framework/skills/init/SKILL.md)、[`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
 | 理解代码、查缺陷与优化空间 | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md)、[`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
-| 需求分析、建模与详细设计、批准指定修订 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md)、[`$design`](plugins/software-development-framework/skills/design/SKILL.md)、[`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
+| 需求分析与初步设计、建模与详细设计、批准指定修订 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md)、[`$design`](plugins/software-development-framework/skills/design/SKILL.md)、[`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | 一次提出要求，写入设计文稿后直接开发 | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | 理解页面思维导图、设计页面内容和跳转 | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
 | 配置界面主题、预览已有功能 | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md)、[`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
@@ -305,7 +305,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 直接说“找一下收藏的设计稿”或“查这个任务的 R001”。[检索](plugins/software-development-framework/skills/software-development-framework/references/requirement-drafts.md)默认只查 `docs/requirements/INDEX.md`，返回最多 3 条短摘要、修订和位置。点目录链接或按行号读相关小节，需要时再跟进依赖。
 
-每条需求一个文件夹。例如 `docs/requirements/<任务UUID>/R001/` 下，`/wish` 保存需求分析 `wish.md`，`/design` 审查后保存详细设计 `design.md`。大任务可在任务与需求之间加一层功能模块。同一目标的更正和补充优先修订原稿，只有需要独立展开的新设计才另建需求目录。
+每条需求一个文件夹。例如 `docs/requirements/<任务UUID>/R001/` 下，`/wish` 在 `wish.md` 中先写需求分析，再写初步设计。`/design` 把建模和详细设计写入同目录的 `design.md`，经审查后保存。大任务可在任务与需求之间加一层功能模块。同一目标的更正和补充优先修订原稿，只有需要独立展开的新设计才另建需求目录。
 
 ### 从已有代码还原设计稿
 
@@ -315,10 +315,12 @@ codex plugin add software-development-framework@mryan2005-framework
 
 初始化会先按 `/wish` 反推需求，再检查已有文档和实现之间的差异。只想看需求和问题清单时用 `/init check wish`。它会列出源码依据、疑似重复或冲突、未关联的入口和需要核实的异常场景。已有稿保留原文，推断的产品意图仍待确认。
 
-| 同一需求目录 | 以词典收藏为例 |
+| 阶段与文件 | 以词典收藏为例 |
 | --- | --- |
-| `wish.md` · [`/wish` 需求分析](plugins/software-development-framework/skills/wish/SKILL.md) | 谁要收藏词条，何时使用，收藏后能看到什么，重复收藏和失败时有哪些限制。 |
-| `design.md` · [`/design` 建模与详细设计](plugins/software-development-framework/skills/design/SKILL.md) | 沿用同一需求 ID，描述用户、词条和收藏记录的关系，细化接口、数据写入、异常分支、行为伪代码、源码骨架与验收用例。 |
+| [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) 需求分析 · `wish.md` | 谁在什么场景收藏词条？重复点击、保存失败时应看到什么结果？ |
+| `/wish` 初步设计 · `wish.md` | 从词条页发起收藏，在收藏列表查看。说明两个页面和收藏服务的分工、失败后的去向与取舍。 |
+| [`/design`](plugins/software-development-framework/skills/design/SKILL.md) 建模 · `design.md` | 描述用户、词条和收藏记录的关系，明确收藏状态如何变化、失败后保留什么。 |
+| `/design` 详细设计 · `design.md` | 写清接口、数据写入、异常分支、行为伪代码、源码骨架和验证重复点击与失败的用例。 |
 
 每节标注源码位置，推测的产品意图和无法证实的行为单列待确认。稿件经独立语法与逻辑审查后才保存。详见[反推流程](plugins/software-development-framework/skills/init/references/as-built.md)。
 
@@ -342,9 +344,18 @@ codex plugin add software-development-framework@mryan2005-framework
 
 安装插件只提供命令和本地预检。要真正限制 GitHub 合并，需独立部署 App、安装测试工作流并启用绑定该 App 的必要检查。开发代理不持有签发权限。已提交的 `/verify` 报告仅作参考。
 
+### 对照指定对象，确定开发方向
+
+```text
+/wish 对照旧版规范和这张截图，只看断网重试。还差什么，先做什么？
+/design 先解决重试要重新输入的问题，成功路径不变。给出改动顺序和验收用例。
+```
+
+也可以直接说「和这个项目比，哪些差距值得补」。`/wish` 和 `/design` 都会先在对话里[列出差距和可选做法](plugins/software-development-framework/skills/software-development-framework/references/reference-comparison.md)，说明本项目差在哪里、对方怎么做、借哪一部分有用、代价是什么。可以多选或只取一部分，例如「要 1 和 3，2 暂缓，保留现有布局」。开发方向按选择确定，未选项不进入实现。只想看结果可加 `no-save`。
+
 ### 开始设计
 
-用 `/wish` 做需求分析，明确参与者、场景、目标、约束、范围和待确认项。用 `/design` 建立用例、对象关系和交互模型，细化接口、状态、异常、伪代码、源码骨架与逐项验收，再通过 `/dev` 实现并运行项目测试。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
+`/wish` 先明确用户目标、约束、范围与可观察的结果，再提出总体流程和模块分工。`/design` 沿用同一需求编号，先建模，再细化实现和验收。只想看其中一步可直接说“只分析需求”或“只建模”。已有明确需求也可直接用 `/design`。实施时用 `/dev`。各阶段沿用同一份需求清单，逐条保留答案、限制和例外。允许保存时在项目外记录引导过程，`no-save` 在回复中展示完整清单。UML 以文本围栏保存在设计 Markdown 中。
 
 例如「只把超时改成 45 秒」会保留其他限制。有上一版清单时可[只看本轮变化](plugins/software-development-framework/skills/software-development-framework/references/intake.md#只读取本轮变化)。详细设计中的每个验收用例都要能回指确认需求。已绑定任务修订的交接包在修订变更后失效，即使用户后来把原文改回去也需重新核对。
 

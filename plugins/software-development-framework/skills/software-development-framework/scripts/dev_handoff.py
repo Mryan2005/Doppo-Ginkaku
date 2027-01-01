@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 
 from delivery_scope import check_scoped_handoff
-from design_file import check_design_file, saved_hashes
+from design_file import check_design_file, read_markdown, saved_hashes
 from design_intake import reviewed_checkpoint, validate_intake_binding, validate_revision
 from design_receipts import verify_artifact_receipts
+from draft_index import ROOT, component, paired_wishes
 from requirement_graph import require_ready
 from review_io import digest, distinct_sessions, reject_experience, unique_keys
 
@@ -39,15 +40,37 @@ def handoff_task(handoff, requested):
     return sealed or requested
 
 
+def _wish_hashes(handoff, designs):
+    """Legacy handoffs bind only the approved design, never an inferred companion."""
+    if not handoff or "wish_files" not in handoff:
+        return {}
+    wishes = handoff["wish_files"]
+    if not isinstance(wishes, dict) or wishes.keys() != paired_wishes(designs):
+        raise ValueError("requirement drafts do not match the saved designs")
+    return wishes
+
+
+def sealed_drafts(handoff):
+    designs = saved_hashes(handoff)
+    return designs | _wish_hashes(handoff, designs)
+
+
+def check_paired_wishes(project, wishes):
+    for path, sha in wishes.items():
+        raw = read_markdown(project, path)
+        if raw is None or digest(raw) != sha:
+            raise ValueError(f"{path}: requirement draft changed since the design was sealed")
+
+
 def check_saved_design(project, handoff, packet):
+    hashes = saved_hashes(handoff)
+    check_paired_wishes(project, _wish_hashes(handoff, hashes))
     if "design_files" not in handoff:
         check_design_file(project, handoff.get("design_file"), packet["design"].encode("utf-8"))
         return
-    from draft_index import ROOT, component
     from requirement_drafts import reviewed_designs
 
     expected = {component(key): raw for key, raw in reviewed_designs(packet).items()}
-    hashes = saved_hashes(handoff)
     if handoff["design_file"] not in hashes:
         raise ValueError("missing primary design file")
     for name, sha in hashes.items():
@@ -70,7 +93,7 @@ def check_saved_design(project, handoff, packet):
 
 def check_handoff_scope(project, handoff, packet):
     task = handoff.get("task")
-    saved = any(key in handoff for key in ("design_file", "design_revision", "design_files"))
+    saved = any(key in handoff for key in ("design_file", "design_revision", "design_files", "wish_files"))
     if handoff.get("workflow") == "quick-dev" and not saved:
         raise ValueError("quick-dev requires a saved design")
     if saved and (project is None or not task or handoff.get("mode") not in MODES):

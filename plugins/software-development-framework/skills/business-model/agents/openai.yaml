@@ -1,0 +1,4 @@
+interface:
+  display_name: "业务建模"
+  short_description: "梳理参与者、业务流程、规则与例外，区分现状和待确认目标"
+  default_prompt: "用 $business-model no-save 从现有项目梳理借书和还书的参与者、业务规则与例外，标出证据和未知项。"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reconstruct /wish and /design per requirement. No development handoff."""
+"""Reconstruct business flows, requirements and design without a development handoff."""
 import argparse
 import json
 import os
@@ -23,9 +23,10 @@ sys.path.insert(0, str(SCRIPTS.parents[1] / "project-map" / "scripts"))
 from pm_workspace import check_context, manifest, sources
 from project_map import Snapshot
 from init_design_sections import WISH, split_parts, verified_excerpts
+from init_business import bind_business
 from design_markdown import markdown_parts
 from init_wish import ROW, audit, report, wish_part
-from pm_as_built import inventory, knowledge, render, requirements
+from pm_as_built import business_model, inventory, knowledge, render, requirements
 
 DESIGNS = {"现状设计", "现状设计稿", "设计", "设计稿", "详细设计", "设计文档", "系统设计", "软件设计", "design", "as-built"}
 MARKER = "<!-- /init · /wish + /design -->"
@@ -76,7 +77,7 @@ def existing_design(root, output):
     return next(design_files(root), None) if output is None else None
 
 
-def scan(root, notes, existing, brief):
+def scan(root, notes, existing, *, brief, check_business=False, check_wish=False):
     docs = [name for name in sources(root, scopes=(Path("docs"), Path("README.md")), extra=(".md",))
             if name.endswith(".md")]
     if existing:
@@ -85,12 +86,16 @@ def scan(root, notes, existing, brief):
     snapshot = Snapshot(root, set(), notes)
     prepared = inventory(snapshot.data)
     cases = prepared[-1]
-    if brief:
+    if check_business:
+        text = business_model(prepared)
+    elif brief:
         rows = requirements(snapshot.data, cases) + knowledge(snapshot) if cases else []
+        if cases and not check_wish:
+            rows.insert(rows.index(WISH), business_model(prepared) + "\n")
         text = "\n".join(rows)
     else:
         text = render(snapshot, prepared)
-    return pin, files, snapshot.data, text, [], cases
+    return pin, files, snapshot.data, text, [], prepared
 
 
 def supplied_draft(root, path):
@@ -104,13 +109,14 @@ def supplied_draft(root, path):
         raise ValueError("源码修订已变，请重新核对设计依据")
     excerpts = list(verified_excerpts(root, files, draft.get("evidence", [])))
     data = Snapshot(root, set(), None).data
-    return pin, files, data, draft["design"], excerpts, inventory(data)[-1]
+    return pin, files, data, draft["design"], excerpts, inventory(data)
 
 
-def candidate(pin, text, excerpts, task, checked, *, scaffold):
+def candidate(pin, text, excerpts, task, checked, prepared, *, scaffold):
     wishes, changes, evidence, errors, notes = checked
     if errors:
         raise ValueError(report(errors, notes))
+    text = bind_business(text, wishes, changes, prepared)
     title, _, body = text.partition("\n")
     if not title.startswith("# "):
         raise ValueError("设计稿需要一级标题")
@@ -140,8 +146,8 @@ def review(script, raw, *args):
     return receipt
 
 
-def wish_preview(root, files, data, text, cases, existing):
-    text = wish_part(text)
+def wish_preview(root, files, data, text, cases, existing, *, only):
+    text = wish_part(text, only=only)
     result = [text or "缺少可核实的实现依据，需人工补读源码。"]
     if text:
         result.append(report(*audit(root, files, data, text, cases)[-2:]))
@@ -225,39 +231,62 @@ def rewrite_intro(root, source, pin, excerpts, text, supplied):
     return f"{kind} `{source}`，原稿保留。"
 
 
-def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False,
-               rewrite_from=None, module=()):
+def init_target(project, output, rewrite_from, *, check_wish, check_business, draft, module):
     root = project.resolve(strict=True)
     if project.is_symlink() or not root.is_dir():
         raise ValueError("请指定实际目标项目目录")
+    if check_business and (rewrite_from or draft or output or module):
+        raise ValueError("--check-business 只从当前项目反推业务，不能同时提交稿件、重写或指定输出")
     if rewrite_from is not None:
         if check_wish:
             raise ValueError("--check-wish 仅检查需求，不能同时重写设计稿")
         output = rewrite_target(root, rewrite_from, output)
+    return root, output
+
+
+def inspection(root, scanned, existing, *, check_wish, check_business, draft, output):
+    """Both read-only routes stop before building a candidate or starting a review."""
+    pin, files, data, text, _, prepared = scanned
+    cases = prepared[-1]
+    if check_business:
+        check_context(root, pin)
+        return (f"源码修订 `{pin['revision']}` · 仅静态反推，未运行项目或测试。\n\n{text}"
+                if text else "缺少可核实的业务入口或数据依据，未创建业务模型。")
+    result = wish_preview(root, files, data, text, cases, existing if not draft else None, only=check_wish)
+    check_context(root, pin)
+    if existing and not check_wish and not output:
+        names = INDEX if existing.startswith(ROOT + "/") and (root / INDEX).is_file() else "、".join(design_files(root))
+        result += f"\n\n已有文稿 {names}。请选择：保留原稿并检查、只补缺失部分，或按新版架构重写并另存。"
+    return (f"保留已有设计 {existing}，未覆盖。\n" if existing and draft else "") + result
+
+
+def initialize(project, *, output=None, notes=None, draft=None, no_save=False, check_wish=False,
+               check_business=False, rewrite_from=None, module=()):
+    root, output = init_target(project, output, rewrite_from, check_wish=check_wish, check_business=check_business,
+                               draft=draft, module=module)
     existing = existing_design(root, output)
     if rewrite_from and existing:
         return f"保留已有设计 {existing}，未覆盖。请核对新版内容后再决定是否另建修订。"
     brief = check_wish or bool(existing)
-    pin, files, data, text, excerpts, cases = (supplied_draft(root, draft) if draft
-                                             else scan(root, notes, rewrite_from or existing, brief))
-    if brief:
-        result = wish_preview(root, files, data, text, cases, existing if not draft else None)
-        check_context(root, pin)
-        if existing and not check_wish and not output:
-            names = INDEX if existing.startswith(ROOT + "/") and (root / INDEX).is_file() else "、".join(design_files(root))
-            result += f"\n\n已有文稿 {names}。请选择：保留原稿并检查、只补缺失部分，或按新版架构重写并另存。"
-        return (f"保留已有设计 {existing}，未覆盖。\n" if existing and draft else "") + result
+    scanned = (supplied_draft(root, draft) if draft else
+               scan(root, notes, rewrite_from or existing, brief=brief, check_business=check_business,
+                    check_wish=check_wish))
+    if check_business or brief:
+        return inspection(root, scanned, existing, check_wish=check_wish, check_business=check_business,
+                          draft=draft, output=output)
+    pin, files, data, text, excerpts, prepared = scanned
+    cases = prepared[-1]
     if not text:
         return "缺少可核实的实现依据，未创建设计稿。若有未识别的源码，请按模块补读后提供补充稿。"
     if not no_save and not draft:
-        raise ValueError("静态骨架仅供预览。请核对源码，按 /wish 和 /design 补全后用 --draft - 送审")
+        raise ValueError("静态骨架仅供预览。请核对源码，按 /business-model、/wish 和 /design 补全后用 --draft - 送审")
     if rewrite_from:
         intro = rewrite_intro(root, rewrite_from, pin, excerpts, text, bool(draft))
         title, _, body = text.partition("\n")
         text = f"{title}\n\n{intro}\n\n{body}"
     task = None if no_save else str(uuid4())
     checked = audit(root, files, data, text, cases)
-    checkpoint, packet = candidate(pin, text, excerpts, task, checked, scaffold=not draft)
+    checkpoint, packet = candidate(pin, text, excerpts, task, checked, prepared, scaffold=not draft)
     check_context(root, pin)
     if no_save:
         return packet["design"].rstrip()
@@ -278,7 +307,9 @@ def publish(root, output, pin, task, checkpoint, packet, groups):
         return f"保留已有设计 {name}，未覆盖。"
     write_checkpoint(task_directory(root, task), checkpoint)
     save_reviewed_design(root, checkpoint, packet, source, output, analysis=wish_part(packet["design"]), groups=groups)
-    return f"已按 {len(checkpoint['items'])} 条需求分别生成并回读需求分析和详细设计。索引 {root / INDEX} · 任务 {task} · 修订 1。"
+    flows = {key for item in checkpoint["items"] for key in item["business_flows"]}
+    return (f"已生成并回读 {len(flows)} 份业务流程、{len(checkpoint['items'])} 条需求的需求稿与设计稿。"
+            f"索引 {root / INDEX} · 任务 {task} · 修订 1。")
 
 
 def main():
@@ -289,8 +320,10 @@ def main():
     cli.add_argument("--module", action="append", default=[], metavar="NAME=R001,R002")
     inputs = cli.add_mutually_exclusive_group()
     inputs.add_argument("--notes", help="project-map notes JSON or -")
-    inputs.add_argument("--draft", help="source-pinned /wish + /design JSON or -")
-    cli.add_argument("--check-wish", action="store_true", help="read-only /wish analysis and issue report")
+    inputs.add_argument("--draft", help="source-pinned /business-model + /wish + /design JSON or -")
+    checks = cli.add_mutually_exclusive_group()
+    checks.add_argument("--check-business", action="store_true", help="preview business processes only")
+    checks.add_argument("--check-wish", action="store_true", help="read-only /wish analysis and issue report")
     cli.add_argument("--no-save", action="store_true", help="preview without writing or starting reviewers")
     args = cli.parse_args()
     try:

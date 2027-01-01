@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku · 按当次描述生成测试用例、通用训练�
 
 # 生成测试用例与训练集
 
-已有需求时沿用[有效范围](../software-development-framework/references/lifecycle.md)和用例 ID。保留失败与禁止副作用的反例，分开标注候选推断和已确认断言。生成的用例未运行前不计通过。
+已有需求时沿用[有效范围](../software-development-framework/references/lifecycle.md)和用例 ID。保留失败与禁止副作用的反例，分开标注候选推断和已确认断言。生成的用例未运行前不计通过。只生成时不执行。指定保存为可重跑的自定义用例或要求执行时，将选定内容交给[测试](../test/SKILL.md#自定义用例)，明确要求新增项目测试代码走[编码](../dev/SKILL.md)。
 
 按用户当次要求直接生成，跟进时沿用未改的条件。`/test-cases` 只出测试用例，`/dataset` 只出训练集，`/test-data` 默认两者一起出。自然语言按实际所需产物选择。教 Framework 如何做判断、练习或投稿交给 [`/train`](../train/SKILL.md)。
 

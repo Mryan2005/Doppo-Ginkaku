@@ -5,6 +5,8 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 # 独立核验
 
+仅运行已有用例、复测或查看测试结果走[测试](../test/SKILL.md)。独立验收要从原始要求重新取证，开发自测或 `/test` 的结果不能代签通过。验收不自动部署。
+
 先辨明整单或[已批准分节](../software-development-framework/references/lifecycle.md#分节批准与交接)。分节仅在独立重跑通过且 `scope_verified=true`、`delivery_verified=false` 时报告该范围通过，并列 `remaining`。逐项补查静态缺口，保留映射以外的受影响回归。
 
 `/verify`、`$verify` 按[完成核验](../software-development-framework/references/verify.md)逐项查证，止于报告，不改源码、断言或真实数据，不自动修复。`no-save` 只读已有材料，不重跑，列明无法新验的部分。

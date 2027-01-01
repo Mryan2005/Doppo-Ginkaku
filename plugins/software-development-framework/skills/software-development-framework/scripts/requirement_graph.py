@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from graphlib import CycleError, TopologicalSorter
 from itertools import count
+import re
 
 from review_io import has_text_fields, nonempty
 
@@ -11,7 +12,7 @@ PROPOSALS = ("suggestion", "inference")
 KINDS = {"outcome", "guard", *PROPOSALS}
 FIELDS = {"source", "text", "status"}
 LINKS = ("depends_on", "protects", "supersedes")
-OPTIONAL = {"kind", "focus", "preliminary", *LINKS}
+OPTIONAL = {"kind", "focus", "preliminary", "business_flows", *LINKS}
 PRELIMINARY_FIELDS = {"flow": "总体流程", "modules": "模块分工", "rationale": "方案取舍"}
 FOCUS_IDENTITY = {"target", "entry", "artifact"}
 
@@ -113,6 +114,9 @@ def validate_item(item):
         raise ValueError("unknown requirement status")
     if "focus" in item:
         validate_focus(item["focus"])
+    flows = identifiers(item.get("business_flows", []), "business_flows")
+    if any(not re.fullmatch(r"B[0-9]{3,}", key) for key in flows):
+        raise ValueError("business_flows needs distinct B001-style process IDs")
     if "preliminary" in item:
         validate_preliminary(item["preliminary"], item["status"])
     kind = item.get("kind", "outcome")

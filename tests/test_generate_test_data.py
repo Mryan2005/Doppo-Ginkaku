@@ -1,14 +1,16 @@
 """Exercise the packaged generation commands on a project with no design or intake."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import sys
 import unittest
 
 if __package__:
-    from .project_cli import SKILLS, run_script, temp_root
+    from .project_cli import ProjectCliTests, SKILLS, run_script, temp_root
 else:
-    from project_cli import SKILLS, run_script, temp_root
+    from project_cli import ProjectCliTests, SKILLS, run_script, temp_root
 
 
 SCRIPT = "generate_test_data.py"
@@ -142,3 +144,166 @@ class GenerateTestData(unittest.TestCase):
                                "--case-count", "2", "--sample-count", "2", "--no-save")
         self.assertEqual(result["counts"], {"cases": 2, "samples": 2})
         self.assertEqual(set(result["files"]), {"test-cases.md", "train.jsonl"})
+
+
+class CustomCases(ProjectCliTests):
+    case = {"id": "favorite_once", "name": "重复收藏", "input": {"word": "茶", "flag": True},
+            "given": [], "when": ["add(input_data)", "add(input_data)"],
+            "then": ["assert count(input_data) == 1"]}
+
+    def custom(self, *args, **kwargs):
+        return self.invoke_json("custom_cases.py", *args, **kwargs)
+
+    def test_temporary_preview_and_reads_never_create_state_or_execute_steps(self):
+        # ProjectCliTests checks that neither project acquired any files after each invocation.
+        case = dict(self.case, when=["open('unexpected', 'w').close()"])
+        self.assertEqual(self.custom("prepare", value=case), {"status": "prepared", "case": case})
+        self.assertEqual(self.custom("save", "--no-save", value=case), {"status": "preview", "case": case})
+        self.assertEqual(self.custom("list"), {"status": "listed", "cases": []})
+        self.custom("show", case["id"], error="no matching")
+        self.assertFalse(self.home.exists())
+
+    def test_rejects_invalid_data_before_saving(self):
+        for changes, error in (({"id": "bad-id"}, "valid test name"), ({"id": None}, "single-line"),
+                               ({"id": ""}, "single-line"), ({"name": "a\nb"}, "single-line"),
+                               ({"when": ["pass"]}, "reachable"), ({"then": ["assert True"]}, "nontrivial"),
+                               ({"command": "run"}, "unexpected"), ({"input": float("inf")}, "finite")):
+            with self.subTest(changes=changes):
+                self.custom("save", value=dict(self.case, **changes), error=error)
+        self.invoke("custom_cases.py", "--project", self.project, "save",
+                    content='{"id":"a","id":"b"}', error="duplicate key")
+        self.assertFalse(self.home.exists())
+
+    def test_save_roundtrip_is_project_local_and_idempotent_with_typed_data(self):
+        case = dict(self.case, when=["n = count(input_data)"], expected_output=1)
+        del case["then"]
+        self.assertEqual(self.custom("save", value=case), {"status": "saved", "case": case})
+        self.assertEqual(self.custom("save", value=case)["status"], "unchanged")
+        for change in ({"input": {"word": "茶", "flag": 1}}, {"expected_output": 1.0}, {"name": "改名"}):
+            self.custom("save", value=dict(case, **change), error="different content")
+        for selector in (case["id"], case["name"]):
+            self.assertEqual(self.custom("show", selector), {"status": "found", "case": case})
+        self.assertEqual(self.custom("list", project=self.other)["cases"], [])
+        self.custom("show", case["id"], project=self.other, error="no matching")
+        self.assertEqual(self.custom("save", value=self.case, project=self.other)["status"], "saved")
+
+    def test_list_has_labels_only_and_ambiguous_names_never_select_a_case(self):
+        other = dict(self.case, id="add_twice")
+        clash = dict(self.case, id="clash", name=self.case["id"])
+        for case in (self.case, other, clash):
+            self.custom("save", value=case)
+        expected = [{"id": case["id"], "name": case["name"]} for case in (other, clash, self.case)]
+        self.assertEqual(self.custom("list")["cases"], expected)
+        self.custom("show", self.case["name"], error="add_twice, favorite_once")
+        self.custom("show", self.case["id"], error="clash, favorite_once")
+        self.assertEqual(self.custom("show", "--id", self.case["id"])["case"], self.case)
+        self.custom("show", "--id", self.case["name"], error="no matching")
+        self.assertEqual(self.custom("show", "--name=favorite_once")["case"], clash)
+
+    single = {"id": "checked", "name": "核对结果", "input": {"word": "茶"},
+              "when": ["result = open('unexpected', 'w')"], "expected_output": {"ok": [True], "n": 1}}
+
+    def run_case(self, *args, value=None, code=0):
+        result = run_script("custom_cases.py", "--project", self.project, "run", *args, cwd=self.other,
+                            input=json.dumps(value) if value is not None else "", encoding="utf-8",
+                            env=dict(os.environ, CODEX_HOME=str(self.home)), timeout=10)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(result.stderr, "")
+        return json.loads(result.stdout)
+
+    def test_run_inline_and_saved_pass_only_input_to_the_current_project_runner(self):
+        program = ("import json, sys; from pathlib import Path; "
+                   "assert Path.cwd() == Path(sys.argv[1]) and sys.argv[2:] == ['two words', '{input}', '--', '-q']; "
+                   "assert json.load(sys.stdin) == {'word':'茶'}; "
+                   "print(json.dumps({'n':1,'ok':[True]}))")
+        runner = ("--runner", sys.executable, "-c", program, self.project, "two words", "{input}", "--", "-q")
+        expected = {k: v for k, v in self.single.items() if k != "when"}
+        expected.update(status="passed", actual_output=self.single["expected_output"])
+        self.assertEqual(self.run_case(*runner, value=self.single), expected)
+        self.assertFalse(self.home.exists())
+        self.custom("save", value=self.single)
+        self.assertEqual(self.run_case(self.single["name"], *runner), expected)
+        self.assertEqual(self.run_case(self.single["id"], "--id", *runner), expected)
+        self.assertEqual(self.custom("show", self.single["id"])["case"], self.single)
+
+    def test_run_reports_typed_differences_and_blocks_bad_output_without_echoing_logs(self):
+        for output in ('{"ok":[1],"n":1}', '{"ok":[true],"n":1.0}'):
+            with self.subTest(output=output):
+                run = self.run_case("--runner", sys.executable, "-c", f"print({output!r})", value=self.single, code=1)
+                self.assertEqual(run["status"], "failed")
+                self.assertEqual(json.dumps(run["expected_output"]), json.dumps(self.single["expected_output"]))
+                self.assertEqual(json.dumps(run["actual_output"]), json.dumps(json.loads(output)))
+        for program in ("print('private log')", "print('true false')", "print('NaN')",
+                        """print('{"x":1,"x":2}')""", "raise SystemExit('private log')"):
+            with self.subTest(program=program):
+                run = self.run_case("--runner", sys.executable, "-c", program, value=self.single, code=2)
+                self.assertEqual(run["status"], "blocked")
+                self.assertNotIn("actual_output", run)
+                self.assertNotIn("private log", str(run))
+        missing = self.run_case("--runner", self.project / "missing", value=self.single, code=2)
+        self.assertEqual(missing["status"], "blocked")
+
+    def test_run_does_not_start_without_an_unambiguous_structured_case_and_explicit_runner(self):
+        runner = ("--runner", sys.executable, "-c", "open('unexpected', 'w').close()")
+        self.custom("run", error="verified --runner")
+        self.custom("run", *runner, error="one case on stdin")
+        self.custom("run", "--no-save", *runner, value=self.single, error="disables execution")
+        self.custom("run", *runner, "--no-save", value=self.single, error="disables execution")
+        for case in (dict(self.single, given=["prepare(input_data)"]),
+                     dict(self.single, when=["begin()", "result = finish()"]),
+                     dict(self.case, when=["add(input_data)"], then=["验证收藏数量增加"])):
+            self.custom("run", *runner, value=case, error="verify each step")
+        self.assertFalse(self.home.exists())
+        for key in ("tea", "coffee"):
+            self.custom("save", value=dict(self.single, id=key))
+        self.custom("run", self.single["name"], *runner, error="coffee, tea")
+        self.custom("run", "missing", *runner, error="no matching")
+
+    def test_omitted_id_is_temporary_until_save_and_reuses_matching_content(self):
+        case = {"name": "回显", "input": 1, "when": ["value = echo(input_data)"], "expected_output": 1}
+        self.assertEqual(self.custom("prepare", value=case)["case"], case)
+        run = self.run_case("--runner", sys.executable, "-c", "import sys; print(sys.stdin.read())", value=case)
+        self.assertEqual(run["status"], "passed")
+        self.assertIsNone(run["id"])
+        self.assertEqual(self.custom("save", "--no-save", value=case)["case"]["id"], "T001")
+        self.assertFalse(self.home.exists())
+
+        explicit = dict(case, id="T001", name="指定编号")
+        self.custom("save", value=explicit)
+        self.assertEqual(self.custom("save", value=dict(case, name=explicit["name"])),
+                         {"status": "unchanged", "case": explicit})
+        saved = self.custom("save", value=case)
+        self.assertEqual(saved, {"status": "saved", "case": dict(case, id="T002")})
+        self.assertEqual(self.custom("save", value=case), dict(saved, status="unchanged"))
+        self.assertEqual(self.custom("save", value=dict(case, input=True))["case"]["id"], "T003")
+        self.assertEqual(self.custom("show", "T001")["case"], explicit)
+        self.assertEqual(self.custom("show", "T002")["case"], saved["case"])
+
+    def test_concurrent_automatic_ids_are_unique_and_retry_the_same_case_only_once(self):
+        cases = [dict(name="同名", input=i, when=["n = echo(input_data)"], expected_output=i) for i in range(4)]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda case: self.custom("save", value=case), cases * 2))
+        self.assertEqual(sorted(row["status"] for row in results), ["saved"] * 4 + ["unchanged"] * 4)
+        ids = [item["id"] for item in self.custom("list")["cases"]]
+        self.assertEqual(ids, ["T001", "T002", "T003", "T004"])
+        stored = {key: self.custom("show", key)["case"] for key in ids}
+        for case, result in zip(cases * 2, results, strict=True):
+            key = result["case"]["id"]
+            self.assertEqual(stored[key], dict(case, id=key))
+
+    def test_option_like_names_can_be_selected_for_show_and_run_without_guessing(self):
+        case = {"name": "--smoke", "input": 1, "when": ["value = echo(input_data)"], "expected_output": 1}
+        runner = ("--runner", sys.executable, "-c", "import sys; print(sys.stdin.read())")
+        self.custom("save", value=case)
+        self.assertEqual(self.custom("show", "--name=--smoke")["case"], dict(case, id="T001"))
+        self.assertEqual(self.run_case("--name=--smoke", *runner)["id"], "T001")
+        self.custom("save", value=dict(case, input=2))
+        self.custom("show", "--name=--smoke", error="T001, T002")
+        self.custom("run", "--name=--smoke", *runner, error="T001, T002")
+        self.assertEqual(self.run_case("--id", "T001", *runner)["status"], "passed")
+
+        literal = self.custom("save", value=dict(case, name="--"))["case"]
+        self.assertEqual(self.custom("show", "--name=--")["case"], literal)
+        program = "import sys; assert sys.argv[1:] == ['--', '--name=--']; print(sys.stdin.read())"
+        run = self.run_case("--name=--", "--runner", sys.executable, "-c", program, "--", "--name=--")
+        self.assertEqual(run["id"], literal["id"])

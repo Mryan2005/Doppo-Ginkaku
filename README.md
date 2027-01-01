@@ -71,19 +71,32 @@ Register the marketplace with the first command above. Open **Plugins** in Codex
 
 ## Choose a skill
 
-The plugin includes 25 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
+The plugin includes 28 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
 
 `/` introduces a request to the Framework. `$` identifies a skill.
 
-| Task | Skills |
+Start at any stage. Ask for the outcome in plain language or name a command. Testing, independent acceptance, publishing a release and deploying to a specific environment are separate actions.
+
+| Stage | Skill | Example |
+| --- | --- | --- |
+| Business modeling | [`$business-model`](plugins/software-development-framework/skills/business-model/SKILL.md) | Who handles a favorite request and what can go wrong? |
+| Requirements analysis | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md) | Define what must be saved and outline a solution. |
+| Analysis and design | [`$design`](plugins/software-development-framework/skills/design/SKILL.md) | Model ownership and state transitions, then specify the API. |
+| Coding | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md) | Implement the selected change. |
+| Testing | [`$test`](plugins/software-development-framework/skills/test/SKILL.md) | Run a case, save it on request, or rerun it by ID or name. |
+| Deployment | [`$deploy`](plugins/software-development-framework/skills/deploy/SKILL.md) | Check staging readiness without deploying. |
+
+Try “Start with an empty list, save tea twice and check there is one entry.” This is a one-off test. Ask “Save that case as Duplicate favorite” and then “Rerun Duplicate favorite.” Use `/test list` to see IDs and `/test run T001` to rerun one. [Custom cases](plugins/software-development-framework/skills/test/references/custom-cases.md) stay local to the project. `no-save` previews without running or saving.
+
+| Other tasks | Skills |
 | --- | --- |
 | Set up a project and shared agent rules | [`$init`](plugins/software-development-framework/skills/init/SKILL.md), [`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) |
 | Explore code, diagnose defects, and identify improvements | [`$project-map`](plugins/software-development-framework/skills/project-map/SKILL.md), [`$analyze`](plugins/software-development-framework/skills/analyze/SKILL.md) |
 | Read a UI mind map or map screens and transitions | [`$page-flow`](plugins/software-development-framework/skills/page-flow/SKILL.md) |
-| Analyze requirements, outline the solution, model and specify it, or approve a revision | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md), [`$design`](plugins/software-development-framework/skills/design/SKILL.md), [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
+| Approve a revision | [`$approve`](plugins/software-development-framework/skills/approve/SKILL.md) |
 | Save a design and implement it in one request | [`$quick-dev`](plugins/software-development-framework/skills/quick-dev/SKILL.md) |
 | Set a UI theme and preview existing features | [`$theme-design`](plugins/software-development-framework/skills/theme-design/SKILL.md), [`$preview`](plugins/software-development-framework/skills/preview/SKILL.md) |
-| Implement, independently verify, and benchmark | [`$dev`](plugins/software-development-framework/skills/dev/SKILL.md), [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md), [`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
+| Independently verify and benchmark | [`$verify`](plugins/software-development-framework/skills/verify/SKILL.md), [`$eval`](plugins/software-development-framework/skills/eval/SKILL.md) |
 | Generate test cases, datasets or practice questions | [`$test-data`](plugins/software-development-framework/skills/test-data/SKILL.md) |
 | Draft or review Chinese graduation assignments, proposals and theses | [`$graduation-docs`](plugins/software-development-framework/skills/graduation-docs/SKILL.md) |
 | Check progress, resume a task, and plan a version | [`$status`](plugins/software-development-framework/skills/status/SKILL.md), [`$resume`](plugins/software-development-framework/skills/resume/SKILL.md), [`$version`](plugins/software-development-framework/skills/version/SKILL.md) |
@@ -131,14 +144,17 @@ Ask “Find the favorites design” or “Show R001 in this task.” A [searchab
 
 ### Reconstruct a design from existing code
 
-Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs the analysis and detailed design in each requirement folder. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
+Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs business processes, then the analysis and detailed design for each requirement. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
 
 Existing combined drafts stay intact. Ask to split a specific file to create separate copies. You can also check it, fill gaps, or request a rewrite against the current code. Try `/init rewrite docs/design.md no-save` to preview a separate draft that traces the original requirements and flags differences from the code.
 
-The plugin first infers requirements from observable behavior and checks the implementation against existing documents. Run `/init check wish` for that step alone. It lists source locations, potential duplicates or conflicts, entry points without a matching requirement, and error cases to investigate. Inferred product intent stays open for confirmation.
+Use `/init check business` for a read-only view of actors, objects, triggers, rules, exceptions, outcomes and source locations. Each process gets its own file such as `docs/requirements/<task-uuid>/B001/business.md`. Multiple requirements can refer to it. Search from either ID to find the other side.
+
+After modeling the business, the plugin infers requirements from observable behavior and checks the implementation against existing documents. Run `/init check wish` for that step alone. It lists source locations, potential duplicates or conflicts, entry points without a matching requirement, and error cases to investigate. Inferred product intent stays open for confirmation.
 
 | Stage and file | Example for dictionary favorites |
 | --- | --- |
+| `/business-model` business modeling · `business.md` | Trace who saves an entry, how a saved entry becomes visible, and what happens on failure. |
 | [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) requirements analysis · `wish.md` | Who saves an entry? What should they see after a repeated tap or a failed save? |
 | `/wish` preliminary design · `wish.md` | Outline the path from the entry page to the favorites list, how the pages and service share the work, and how the user recovers from failure. |
 | [`/design`](plugins/software-development-framework/skills/design/SKILL.md) modeling · `design.md` | Relate the user, entry, and saved record. Describe changes in state and what survives a failed save. |

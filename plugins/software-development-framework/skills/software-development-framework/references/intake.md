@@ -17,6 +17,8 @@
 
 ## 愿望初稿
 
+接续 [`/business-model`](../../business-model/SKILL.md) 或 [`/init`](../../init/references/as-built.md#反推业务建模) 时，`business_flows` 保留该需求关联的业务编号。同一任务新增需求可引用已有流程，如 `"business_flows":["B001"]`，保存前核实流程仍适用。按任务与编号[查原流程](requirement-drafts.md#按需找稿)，核实当前场景与待确认项。业务线索不自动成为新需求或实施授权。
+
 用户要对标时按[对照分析](reference-comparison.md)先展示差距和可选做法。保存时可附 `focus.comparison`。原话、含义或对照范围改变时，重新核对后完整传入对照，取消对照传 `null`。
 
 先做[需求分析](../../wish/SKILL.md#需求分析)。用一两个操作场景说明目标、限制、排除项和用户可判断的结果。用[地图](project-context.md)核实已有入口与冲突，区分项目现状、用户要求和推断，附项目修订与缺口。用户指定的技术约束照录。

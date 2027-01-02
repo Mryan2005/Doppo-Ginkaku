@@ -74,7 +74,7 @@ def unique_keys(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"duplicate key in JSON input: {key}")
+            raise ValueError("duplicate key in JSON input")
         result[key] = value
     return result
 
@@ -122,5 +122,9 @@ def reject_experience(packet):
 
 
 def emit_verdict(receipt):
+    from review_safety import material_flags
+
+    if material_flags(receipt):
+        receipt = dict(verdict="blocked", diagnostics=[{"line": 0, "message": "private review output withheld"}])
     print(json.dumps(receipt, ensure_ascii=False))
     return {"pass": 0, "coverage-only": 0, "fail": 1, "blocked": 2}[receipt["verdict"]]

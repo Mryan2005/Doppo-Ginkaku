@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import test_design_coverage as design
 import test_independent_verification as verification
-from project_cli import digest, run_script, script_path
+from project_cli import safeguards, digest, run_script, script_path
 
 
 def proposal(key, kind="suggestion", **links):
@@ -211,7 +211,7 @@ class AdvisoryScopeTests(unittest.TestCase):
         app.data["mode"] = "standard"
         app.collect("--task", self.task)
         args = ["review", "--project", str(app.project), "--mode", "standard", "--developer", "author", str(app.packet)]
-        verdict = dict(verdict="pass", diagnostics=[], review_thread="reviewer")
+        verdict = dict(verdict="pass", diagnostics=[], safeguards=safeguards(), review_thread="reviewer")
         acceptance = app.data["acceptance"]
         for change in ({}, {"advisory": ["R002"]}, {"requirements": dict(acceptance["requirements"],
                                                           idea=dict(status="pending", tests={"small": "passed"}))}):

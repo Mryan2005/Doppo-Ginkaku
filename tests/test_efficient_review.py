@@ -7,14 +7,15 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .project_cli import run_script, script_path, temp_root
+    from .project_cli import safeguards, run_script, script_path, temp_root
 else:
-    from project_cli import run_script, script_path, temp_root
+    from project_cli import safeguards, run_script, script_path, temp_root
 
 with script_path():
     import review_session as reviewer
     from eval_metrics import arm_metrics, summarize_turns, validate_sessions
     from review_io import digest
+    from review_safety import material_flags
     from token_usage import turn_usage
 
 
@@ -49,7 +50,7 @@ class ReviewInput(unittest.TestCase):
             self.assertNotIn("sensitive", config)
             self.assertEqual(json.loads(kwargs["input"]), {"content": "保留换行\n"})
             Path(cmd[cmd.index("--output-last-message") + 1]).write_text(
-                '{"verdict":"fail","diagnostics":[{"line":1,"message":"mismatch"}]}')
+                json.dumps(dict(verdict="fail", diagnostics=[dict(line=1, message="mismatch")], safeguards=safeguards())))
             return subprocess.CompletedProcess(cmd, 0, events(dict(USAGE, private="secret")))
 
         home = temp_root(self)
@@ -105,6 +106,52 @@ class ReviewInput(unittest.TestCase):
                 self.assertEqual((result["verdict"], result["review_thread"], result["usage"]["tokens"]),
                                  ("blocked", "review", 445))
                 self.assertTrue(result["diagnostics"])
+
+    def test_transport_checks_nested_packets_before_start_and_diagnostics_before_return(self):
+        profile = reviewer.AGENTS / "logic-compliance-reviewer.toml"
+        private = "sample" + "@unit.example"
+        fake = "synthetic-only"
+        with patch.object(reviewer.shutil, "which") as launch:
+            for body, kind in (
+                ({"evidence": [{"mobile": int("1" * 11)}]}, "privacy"),
+                ({"design": "x" * 5000 + private}, "privacy"),
+                ({"artifacts": {"a.py": "password = " + repr(fake)}}, "security"),
+                ({"diff": "+Authorization: " + "Bearer " + fake}, "security"),
+                ({"evidence": [{"access_token": fake}]}, "security"),
+                ({"evidence": [{"token": fake}]}, "security"),
+                ({"content": "访问令牌：" + fake}, "security"),
+            ):
+                with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, kind) as raised:
+                    reviewer.run_structured(body, profile=profile, response_schema={})
+                self.assertNotIn(private, str(raised.exception))
+                self.assertNotIn(fake, str(raised.exception))
+            launch.assert_not_called()
+        self.assertFalse(material_flags(dict(content="def login(password: str): return basic_check(password)",
+                                             email="example@example.org", password="<redacted>",
+                                             diff="+password = os.getenv('APP_PASSWORD')\n+Show basic details")))
+        with (patch.dict(os.environ, {"CODEX_HOME": str(temp_root(self)), "OPENAI_API_KEY": "fixture"}, clear=True),
+              patch.object(reviewer.shutil, "which", return_value="/fixture/codex"),
+              patch.object(reviewer.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, events(USAGE))),
+              patch.object(Path, "read_text", return_value=json.dumps(dict(verdict="fail", safeguards=safeguards(),
+                          diagnostics=[dict(line=1, message=private)])))):
+            receipt = reviewer.run_reviewer({}, profile=profile)
+            self.assertEqual((receipt["verdict"], receipt["usage"]["tokens"]), ("blocked", 445))
+            self.assertNotIn(private, json.dumps(receipt))
+
+    def test_semantic_pass_requires_both_resolved_checks_and_evidence(self):
+        profile = reviewer.AGENTS / "dev-requirements-reviewer.toml"
+        for key in ("privacy", "security"):
+            for bad in (None, {}, dict(status="pass", evidence=" "), dict(status="fail", evidence="L1"),
+                        dict(status="unverified", evidence="Need L1"), dict(status=True, evidence="L1")):
+                checks = safeguards()
+                if bad is None:
+                    del checks[key]
+                else:
+                    checks[key] = bad
+                reply = dict(verdict="pass", diagnostics=[], safeguards=checks)
+                with self.subTest(key=key, bad=bad), patch.object(reviewer, "run_structured", return_value=("r", reply)):
+                    with self.assertRaises(ValueError):
+                        reviewer.run_reviewer({}, profile=profile)
 
     def test_unknown_and_invalid_counters_are_not_estimates(self):
         for raw in (None, {}, dict(USAGE, cached_input_tokens=401), dict(USAGE, output_tokens=False),

@@ -20,6 +20,8 @@ description: "Doppo-Ginkaku 的 /verify 独立完成核验。用户要求按原�
 
 ## 独立取证
 
+按受影响的入口独立执行[隐私与安全检查](../software-development-framework/references/privacy-security.md)，分别给证据和缺口。核对既有回执时不得把缺失的检查算作已通过。
+
 对照[改动范围](../software-development-framework/references/dev-evidence.md#改动范围)逐处反查实际差异。有稿核对获准的修订与小节，无稿只按用户明确要求。把开工前已有改动、并行任务与本次变更分开。对[局部界面](../software-development-framework/references/design-ui.md#界面修改边界)用同入口、数据、视窗和状态复验目标控件及未授权区域。影响共享组件时，另查至少一个应保持原样的页面。未经授权的改动判失败。缺开工依据、无法核对的视觉或交互效果列缺口，即使所有自动断言通过也不宣称没有越界。
 
 从[原操作](../software-development-framework/references/lifecycle.md#把更正落到具体操作)和相邻对照分别取证。按[配对用例](../software-development-framework/references/design-acceptance.md#反例与对照)独立找漏测的输入，核对真实动作与副作用。核实条目的 `focus` 与实际对象、入口及交付物相符。原型操作、模拟响应、真实服务和发布结果只证明各自观察到的部分。未采纳的独立备选按原清单识别，普通待定项仍阻止整单通过。

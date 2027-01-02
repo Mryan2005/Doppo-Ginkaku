@@ -33,13 +33,20 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def safeguards():
+    return {
+        "privacy": {"status": "not_applicable", "evidence": "Fixture computes a local number without user data."},
+        "security": {"status": "pass", "evidence": "Fixture preserves the input boundary and has no external writes."},
+    }
+
+
 def write_receipts(design, packet, syntax, logic, candidate, *, threads):
     design.write_bytes(candidate["design"].encode())
     packet.write_bytes(json.dumps(candidate).encode())
     checks = dict(format="markdown", dialect=None, require_behavior=True, require_tests=True)
     syntax.write_text(json.dumps(dict(verdict="pass", review_thread=threads[0], checks=checks,
                                       sha256=digest(design))))
-    logic.write_text(json.dumps(dict(verdict="pass", review_thread=threads[1], require_tests=True,
+    logic.write_text(json.dumps(dict(verdict="pass", review_thread=threads[1], require_tests=True, safeguards=safeguards(),
                                      sha256=digest(packet), design_sha256=digest(design))))
 
 

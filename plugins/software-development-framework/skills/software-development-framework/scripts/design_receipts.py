@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dev_snapshot import approved_test_snapshot
 from review_io import digest, distinct_sessions
+from review_safety import validate_safeguards
 from syntax_options import FORMATS, NATIVE_CHECKS
 
 
@@ -63,6 +64,7 @@ def verify_design_evidence(raw, packet, logic, syntax, source, expected_checks, 
     design = packet["design"].encode("utf-8")
     if not matches(logic, digest(raw)) or logic.get("design_sha256") != digest(design):
         raise ValueError("logic review does not pass for the current design and evidence")
+    validate_safeguards(logic)
     if expected_checks["require_tests"] and not logic.get("require_tests"):
         raise ValueError("logic receipt does not require an acceptance case for every confirmed requirement")
     approved_test_snapshot(packet)

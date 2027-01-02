@@ -5,7 +5,7 @@ description: "Doppo-Ginkaku 快速开发。用户说「快速开发」、/quick-
 
 # 快速开发
 
-小改沿用一个可验收小节和已有调用方依据。按[分节批准与交接](../software-development-framework/references/lifecycle.md#分节批准与交接)缩小设计篇幅时仍须获准保存、实现和验证。分节未包含必要前置或保护项时先补齐，不以窄测放行。
+先复用或澄清[产品用途、使用者和边界](../product/SKILL.md)，无需另建产品稿。小改沿用一个可验收小节和已有调用方依据。按[分节批准与交接](../software-development-framework/references/lifecycle.md#分节批准与交接)缩小设计篇幅时仍须获准保存、实现和验证。分节未包含必要前置或保护项时先补齐，不以窄测放行。
 
 需求与设计文档只用 [Markdown 纯文本](../software-development-framework/references/planning.md#文档格式)（`.md`），不生成 PDF。流程图使用 Mermaid 代码块。
 

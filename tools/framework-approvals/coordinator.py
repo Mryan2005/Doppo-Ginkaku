@@ -11,6 +11,7 @@ from approvals.github import TemporaryFailure
 from approvals.policy import voters
 from approvals.repository import git, inspect_change, revision
 from review import collect_spec, inspect_reviews
+from review_safety import CHECKS as SAFEGUARDS
 
 
 @contextmanager
@@ -131,7 +132,11 @@ def process(api, number, event, state, targets, save):
     if not check_event(event, state, api, pr):
         return
     key = identity(pr)
-    if state.get("key") != key or event["kind"] in ("rerun", "comment", "reopen"):
+    legacy = "workflow" in state and any(
+        name not in state["cfg"]["checks"] or ("reviews" in state and name not in state["reviews"])
+        for name in SAFEGUARDS
+    )
+    if state.get("key") != key or legacy or event["kind"] in ("rerun", "comment", "reopen"):
         if state.get("id") and state.get("conclusion") == "success":
             block(api, state, "已有新版本或已请求重审")
         run = api.call("check-runs", "POST", dict(name=GATE, head_sha=head["sha"], external_id=key,

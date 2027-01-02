@@ -1,0 +1,4 @@
+interface:
+  display_name: "产品定义"
+  short_description: "先说清项目解决什么问题、谁在使用、负责到哪里，再梳理业务"
+  default_prompt: "用 $product no-save 说明这个程序做什么、给谁用、负责到哪里，列出依据和待确认项。"

@@ -18,6 +18,7 @@ from dev_snapshot import approved_test_snapshot, check_approved_tests, check_sna
 from dev_hidden import check_suite, run_hidden
 from requirement_graph import advisory_ids, decision_fields, items_by_id, require_ready
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_source, run_cli, unique_keys
+from review_safety import validate_safeguards
 from review_session import AGENTS, run_reviewer
 from verify_dev_coverage import receipt_design, receipt_items, standalone_items
 
@@ -298,6 +299,8 @@ def _reviews_passed(receipt, participants):
         return False
     if results != {"pass"}:
         return False
+    for result in receipt["reviews"].values():
+        validate_safeguards(result)
     threads = {result["review_thread"] for result in receipt["reviews"].values()}
     if len(threads) != len(receipt["reviews"]) or not distinct_sessions(*threads, *participants):
         receipt["diagnostics"] = ["independent reviews must have different session IDs"]

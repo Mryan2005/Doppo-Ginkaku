@@ -7,6 +7,7 @@ from approvals import IncompleteEvidence
 from approvals.gate import result, static_checks
 from approvals.repository import blob, tree
 from review_io import has_text_fields, nonempty, unique_keys
+from review_safety import CHECKS as SAFEGUARDS
 from review_session import run_structured
 
 HERE = Path(__file__).resolve().parent
@@ -60,25 +61,34 @@ def requirement_result(ids, req):
         (" " + req[missed[0]]["message"] if missed else "条需求已核对"))
 
 
-def inspect_reviews(change, spec, tests):
-    checks = static_checks(change)
-    if change["automated_only"]:
-        checks.update({key: result("na", "仅文档、注释或治理性变更") for key in ("requirements", "design", "code_review")})
-        return checks, {}
-    packet = dict(change=change, contract=spec, actions=tests)
+def independent_reviews(packet):
     if len(json.dumps(packet, ensure_ascii=False).encode()) > 440000:
         raise ValueError("审查材料超出单次完整审查范围")
-    ids = [item["id"] for item in spec["requirements"]]
+    ids = [item["id"] for item in packet["contract"]["requirements"]]
     with ThreadPoolExecutor(max_workers=2) as pool:
         needs = pool.submit(one_role, "requirements", packet, ids + ["design"])
-        code = pool.submit(one_role, "source", packet, ["code_review", "architecture", "reuse"])
+        code = pool.submit(one_role, "source", packet, ["code_review", *SAFEGUARDS, "architecture", "reuse"])
         first, req = needs.result()
         second, src = code.result()
     if first == second:
         raise ValueError("需求与源码审查必须使用不同会话")
-    checks["design"] = req.pop("design")
-    checks["requirements"] = requirement_result(ids, req)
-    for key, item in src.items():
+    src["design"] = req.pop("design")
+    src["requirements"] = requirement_result(ids, req)
+    return src, {"requirements": first, "source": second}
+
+
+def inspect_reviews(change, spec, tests):
+    packet = dict(change=change, contract=spec, actions=tests)
+    if not nonempty(change.get("diff")):
+        raise ValueError("缺少完整审查差异")
+    checks = static_checks(change, packet=packet)
+    if any(checks[key]["state"] != "passed" for key in SAFEGUARDS):
+        return checks, {}
+    if change["automated_only"]:
+        checks.update({key: result("na", "仅文档、注释或治理性变更") for key in ("requirements", "design", "code_review")})
+        return checks, {}
+    reviewed, threads = independent_reviews(packet)
+    for key, item in reviewed.items():
         if key not in checks or checks[key]["state"] == "passed":
             checks[key] = item
-    return checks, {"requirements": first, "source": second}
+    return checks, threads

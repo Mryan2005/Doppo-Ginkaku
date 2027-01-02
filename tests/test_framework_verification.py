@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .project_cli import SCRIPTS, SKILLS, run_script, temp_root
+    from .project_cli import safeguards, SCRIPTS, SKILLS, run_script, temp_root
 else:
-    from project_cli import SCRIPTS, SKILLS, run_script, temp_root
+    from project_cli import safeguards, SCRIPTS, SKILLS, run_script, temp_root
 
 MAP = SKILLS / "project-map/scripts/project_map.py"
 
@@ -142,7 +142,7 @@ class Verification(unittest.TestCase):
         self.assertIn("independent", self.audit(2)["diagnostics"][0])
         receipt = self.root / "review"
         output = io.StringIO()
-        review = {"verdict": "pass", "diagnostics": [], "review_thread": "acceptor"}
+        review = {"verdict": "pass", "diagnostics": [], "safeguards": safeguards(), "review_thread": "acceptor"}
         args = ["--developer", "author"]
         argv = ["review", "--mode", "standard", "--project", str(self.project), *args, str(self.packet)]
         with patch.object(sys, "argv", argv), patch.object(review_dev_change, "run_reviewer", return_value=review), redirect_stdout(output):
@@ -151,5 +151,10 @@ class Verification(unittest.TestCase):
         args.extend(["--review", receipt])
         self.assertEqual(self.audit(0, *args)["reviews"], {"requirements": "acceptor"})
         self.assertEqual(self.audit(2, "--review", receipt, "--developer", "acceptor")["verdict"], "blocked")
+        downgraded = json.loads(output.getvalue())
+        del downgraded["reviews"]["requirements"]["safeguards"]
+        receipt.write_text(json.dumps(downgraded))
+        self.assertIn("privacy or security", self.audit(2, *args)["diagnostics"][0])
+        receipt.write_text(output.getvalue())
         self.data["diff"] += " # changed"
         self.assertIn("exact packet", self.audit(2, *args)["diagnostics"][0])

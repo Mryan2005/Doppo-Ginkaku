@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 
 if __package__:
-    from .project_cli import script_path
+    from .project_cli import safeguards, script_path
 else:
-    from project_cli import script_path
+    from project_cli import safeguards, script_path
 
 with script_path():
     import review_design_syntax as reviewer
@@ -67,7 +67,15 @@ class ReviewSyntaxTests(unittest.TestCase):
             self.assertIn("--ephemeral", command)
             self.assertEqual(json.loads(kwargs["input"]), packet)
             result_file = Path(command[command.index("--output-last-message") + 1])
-            result_file.write_text('{"verdict":"fail","diagnostics":[{"line":1,"message":"invalid"}]}')
+            schema = json.loads(Path(command[command.index("--output-schema") + 1]).read_text())
+            answer = dict(verdict="fail", diagnostics=[dict(line=1, message="invalid")])
+            semantic = len(launched_homes) > 1
+            self.assertEqual("safeguards" in schema["required"], semantic)
+            if semantic:
+                self.assertEqual(set(schema["properties"]["safeguards"]["required"]), {"privacy", "security"})
+                self.assertIn("safeguards", profile)
+                answer["safeguards"] = safeguards()
+            result_file.write_text(json.dumps(answer))
             events = [
                 {"type": "thread.started", "thread_id": f"new-thread-{len(launched_homes)}"},
                 {"type": "turn.started"},
@@ -91,6 +99,7 @@ class ReviewSyntaxTests(unittest.TestCase):
                 review_session.subprocess, "run", side_effect=fake_codex
             ):
                 receipts = [review_session.run_reviewer(packet, profile=profile) for profile in profiles]
+        self.assertTrue(all(result["verdict"] == "fail" for result in receipts))
         self.assertEqual(len({result["review_thread"] for result in receipts}), len(profiles))
         self.assertEqual(len(set(launched_homes)), len(profiles))
         self.assertTrue(all(not home.exists() for home in launched_homes))

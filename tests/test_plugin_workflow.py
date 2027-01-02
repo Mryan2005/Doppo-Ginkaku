@@ -8,9 +8,9 @@ import unittest
 
 
 if __package__:
-    from .project_cli import ROOT, digest, run_script, write_receipts
+    from .project_cli import safeguards, ROOT, digest, run_script, write_receipts
 else:
-    from project_cli import ROOT, digest, run_script, write_receipts
+    from project_cli import safeguards, ROOT, digest, run_script, write_receipts
 
 BEHAVIOR = """## checkout.submit R001
 ```pseudocode
@@ -196,7 +196,7 @@ class WorkflowTests(unittest.TestCase):
             receipt = {"verdict": "pass", "review_thread": "independent"}
             syntax.write_text(json.dumps({**receipt, "sha256": source_hash, "checks": CHECKS}), encoding="utf-8")
             logic.write_text(json.dumps({
-                **receipt, "review_thread": "logic-review", "sha256": digest(packet),
+                **receipt, "safeguards": safeguards(), "review_thread": "logic-review", "sha256": digest(packet),
                 "design_sha256": source_hash,
             }), encoding="utf-8")
 
@@ -206,6 +206,12 @@ class WorkflowTests(unittest.TestCase):
                 )
 
             self.assertEqual(verify(source).returncode, 0)
+            original = logic.read_bytes()
+            incomplete = json.loads(original)
+            del incomplete["safeguards"]["security"]
+            logic.write_text(json.dumps(incomplete))
+            self.assertIn(b"privacy or security", verify(source).stderr)
+            logic.write_bytes(original)
             self.assertIn(b"required format, dialect and checks", verify(source, "--require-behavior").stderr)
             detailed = {**CHECKS, "require_tests": True}
             syntax.write_text(json.dumps({**receipt, "sha256": source_hash, "checks": detailed}))
@@ -241,7 +247,7 @@ class WorkflowTests(unittest.TestCase):
             def verify(candidate, scope):
                 packet.write_text(json.dumps({"design": BEHAVIOR, "requirements": candidate}))
                 logic.write_text(json.dumps({
-                    **receipt, "review_thread": "logic-review", "sha256": digest(packet),
+                    **receipt, "safeguards": safeguards(), "review_thread": "logic-review", "sha256": digest(packet),
                     "design_sha256": source_hash,
                 }))
                 return self.run_script(

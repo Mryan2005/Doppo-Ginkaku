@@ -6,6 +6,8 @@
 
 ## 独立逻辑审查与需求覆盖
 
+语法与逻辑送审前均核对材料。逻辑回执必须包含[隐私与安全检查](privacy-security.md)的两项依据。旧回执缺项应重审，不能手填补齐。
+
 将候审 Markdown 全文、清单条目、覆盖映射和必要的项目证据组成 UTF-8 JSON。每项证据含 `source` 和 `text`。有影响的未决项标 `pending`。概念稿可用对应小节内的 `verification` 代替用例，并将 `tests` 留空。建档稿将清单的 `task` 和 `intake_revision` 一起写入包顶层，取值为任务 UUID 和清单的整数 `revision`。保存核验、交接及带清单验收用同一项目和 `--task`。无任务草稿和旧格式可同时省略两项。
 
 ```json

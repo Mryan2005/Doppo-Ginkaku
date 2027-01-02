@@ -67,6 +67,7 @@ class Policies(unittest.TestCase):
 
     def test_invalid_configuration_never_silently_weakens_policy(self):
         for bad in ("mode: personal", "risk: {normal: {approvals: -1}}", "on_timeout: allow",
+                    "checks: {privacy: advisory}", "checks: {security: advisory}",
                     "checks: {tests: ignored}", "auto_merge: true", "on_check_failure: merge",
                     "approvals: {exclude_authors: null}", "unknown: true"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -264,6 +265,36 @@ class GitAndApp(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.evaluate(api, shared=True)
         self.assertEqual(api.runs[-1]["conclusion"], "failure")
+
+    def test_privacy_and_security_are_separate_required_results_and_invalidate_old_reviews(self):
+        self.write("orders.py", "def _limit(): return 4\n")
+        api = FakeHub(self.base, self.commit())
+        api.reviews = [approval(n, api.pr["head"]["sha"]) for n in (2, 3)]
+        for key in ("privacy", "security"):
+            with self.subTest(check=key):
+                self.state = {}
+                packets = self.evaluate(api, fail=key)
+                self.assertEqual(len(packets), 2)
+                self.assertEqual(sum(key in p["required_ids"] for p in packets), 1)
+                self.assertEqual(api.runs[-1]["conclusion"], "failure")
+                self.assertIn(LABELS[key], api.runs[-1]["output"]["summary"])
+                del self.state["reviews"][key]
+                self.assertEqual(len(self.evaluate(api)), 2)
+                self.assertEqual(api.runs[-1]["conclusion"], "success")
+
+    def test_preflight_blocks_private_material_even_for_docs_without_model_or_echo(self):
+        for path, key, sample in (("README.md", "privacy", "sample" + "@unit.example"),
+                                  ("orders.py", "security", "api_key = " + repr("synthetic-only"))):
+            with self.subTest(path=path):
+                self.state = {}
+                self.git("checkout", "-q", "--detach", self.base)
+                self.write(path, sample + "\n")
+                api = FakeHub(self.base, self.commit())
+                local = merge.local(self.root, self.base, "check")
+                self.assertEqual(local["local_checks"][key]["state"], "failed")
+                self.assertEqual(self.evaluate(api), [])
+                self.assertEqual(api.runs[-1]["conclusion"], "failure")
+                self.assertNotIn(sample, json.dumps([api.runs, self.state, local]))
 
     def test_comment_only_and_new_python_cycle_and_reuse(self):
         self.write("store.py", "MAX = 3  # unchanged\n")

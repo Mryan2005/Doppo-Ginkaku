@@ -8,6 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from review_io import digest, emit_verdict, has_text_fields, nonempty, read_source, reject_experience, unique_keys
+from review_safety import SAFEGUARDS, require_safe_material, validate_safeguards
 from token_usage import selected_model, turn_usage
 
 
@@ -28,6 +29,13 @@ SCHEMA = {
             },
         },
     },
+}
+
+
+SEMANTIC_SCHEMA = {
+    **SCHEMA,
+    "required": [*SCHEMA["required"], "safeguards"],
+    "properties": {**SCHEMA["properties"], "safeguards": SAFEGUARDS},
 }
 
 
@@ -84,6 +92,7 @@ def review_payload(candidate):
 
 
 def run_structured(candidate, *, profile, response_schema, event=None):
+    require_safe_material(candidate)
     reject_experience(candidate)
     model = selected_model()
     effort = os.environ.get("SDF_REASONING_EFFORT", "high")
@@ -117,17 +126,26 @@ def run_structured(candidate, *, profile, response_schema, event=None):
         if review.returncode:
             raise ValueError(f"isolated Codex review failed for {model} (exit {review.returncode})")
         thread, usage = review_event(review.stdout)
+        require_safe_material(thread)
         if event is not None:
             event.update(review_thread=thread, requested_model=model, requested_effort=effort, usage=usage)
         result = json.loads(verdict.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        require_safe_material(result)
         return thread, result
 
 
 def run_reviewer(candidate, *, profile):
     event = {}
     try:
-        _, result = run_structured(candidate, profile=profile, response_schema=SCHEMA, event=event)
-        return {**event, "verdict": validated_verdict(result), "diagnostics": result["diagnostics"]}
+        syntax = profile == AGENTS / "syntax-compliance-reviewer.toml"
+        schema = SCHEMA if syntax else SEMANTIC_SCHEMA
+        _, result = run_structured(candidate, profile=profile, response_schema=schema, event=event)
+        if not isinstance(result, dict) or set(result) != set(schema["required"]):
+            raise ValueError("incomplete reviewer response")
+        validated_verdict({key: result[key] for key in SCHEMA["required"]})
+        if not syntax:
+            validate_safeguards(result)
+        return {**event, **result}
     except (OSError, ValueError) as error:
         if not event:
             raise

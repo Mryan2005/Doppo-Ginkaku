@@ -5,10 +5,11 @@ import re
 
 import yaml
 
+from review_safety import CHECKS as SAFEGUARDS
 from . import POLICY, WORKFLOW
 
 LABELS = dict(requirements="需求完成度", design="设计一致性", code_review="源码审查",
-              tests="自动化测试", architecture="架构检查", reuse="代码复用")
+              privacy="隐私检查", security="安全检查", tests="自动化测试", architecture="架构检查", reuse="代码复用")
 CATEGORIES = dict(docs="文档或注释", feature="普通功能", api="公共接口", database="数据库迁移",
                   auth="权限与身份认证", architecture="核心架构", policy="审批规则")
 LEVEL = dict(docs="low", feature="normal", api="normal", database="high",
@@ -74,6 +75,8 @@ def policy(raw):
         raise ValueError("只支持阻止失败和超时、关闭自动合并，超时范围 1 到 120 分钟")
     if set(cfg["checks"].values()) - {"advisory", "required"}:
         raise ValueError("检查级别须为 required 或 advisory")
+    if any(cfg["checks"][key] != "required" for key in SAFEGUARDS):
+        raise ValueError("隐私和安全检查必须为 required")
     counts = [row["approvals"] for row in cfg["risk"].values()]
     if not 0 <= counts[0] <= counts[1] <= counts[2] <= 100:
         raise ValueError("各风险级别人数必须在 0 到 100 之间，且不得随风险降低")

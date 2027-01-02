@@ -1,12 +1,15 @@
 """Compute a check run from independently collected evidence. No merge or signing APIs."""
 import re
 
+from review_safety import material_flags
 from .policy import CATEGORIES, LABELS, requirement
 
 ICONS = {"passed": "✅", "failed": "❌", "waiting": "⏳", "timed_out": "⌛", "na": "—", "blocked": "❌"}
 
 
 def clean(value):
+    if material_flags(str(value)):
+        return "已隐藏敏感内容"
     value = " ".join(str(value).split())
     return re.sub(r"[|<>`@\[\]\\*!#_~]", " ", value)[:340]
 
@@ -15,14 +18,24 @@ def result(state, message):
     return {"state": state, "message": message}
 
 
-def static_checks(change):
+def static_checks(change, *, packet=None):
     cycles, copies = change["cycles"], change["similar"]
-    return {
+    checks = {
         "architecture": result("failed", "新增循环依赖 " + "、".join(cycles)) if cycles else
         result("passed", "Python 静态导入未发现新增循环"),
         "reuse": result("failed", f"发现 {len(copies)} 组相似函数 " + "、".join(copies[0])) if copies else
         result("passed", "未发现新增重复的 Python 函数体"),
     }
+    if "diff" in change:
+        flags = material_flags(change if packet is None else packet)
+        for key, category in (("privacy", "联系信息"), ("security", "凭据")):
+            if key in flags:
+                checks[key] = result("failed", f"材料可能含明文{category}，停止送审并核对原件")
+            elif flags:
+                checks[key] = result("blocked", "材料未送审")
+            else:
+                checks[key] = result("passed", f"本地静态检查未见明文{category}")
+    return checks
 
 
 def check_rows(cfg, checks, tags, expired):

@@ -32,6 +32,9 @@ print(json.dumps(dict(type="thread.started", thread_id=thread)))
 print(json.dumps(dict(type="turn.started")))
 print(json.dumps(dict(type="turn.completed")))
 answer = dict(verdict="fail", diagnostics=[dict(line=1, message="rejected")]) if fail else dict(verdict="pass", diagnostics=[])
+if role == "logic" and mode != "missing-checks":
+    answer["safeguards"] = {key: dict(status="pass", evidence="R001 uses only local fixture data")
+                            for key in ("privacy", "security")}
 Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(json.dumps(answer))
 """
 
@@ -89,6 +92,7 @@ def listing():
 
     def test_preview_no_write_no_review(self):
         content = self.run_cli("--no-save")
+        self.assertLess(content.index("产品定义（/product）"), content.index("业务建模（/business-model）"))
         self.assertLess(content.index("业务建模（/business-model）"), content.index("需求分析（/wish）"))
         self.assertLess(content.index("需求分析（/wish）"), content.index("建模与详细设计（/design）"))
         for word in ["- R001 ·", "D001 R001", "D002 R002", "app.py:", "```uml", "```pseudocode",
@@ -99,11 +103,159 @@ def listing():
         self.assertFalse(self.home.exists())
         self.assertFalse((self.work / "syntax.json").exists())
 
+    def test_product_only_distinguishes_documented_scope_and_observed_callers(self):
+        text = self.run_cli("--check-product")
+        self.assertIn("外部调用方", text)
+        self.assertIn("实际使用者待确认", text)
+        self.assertNotIn("读者", text)
+        self.save("README.md", """# 词典
+用途：查询释义和回看收藏
+使用者：读者
+边界：词条在外部编辑系统维护
+```text
+使用者：示例管理员
+```
+token=<redacted>
+""")
+        prior = self.save("docs/requirements/product.md", "# 现有定义\n**使用者** 课程平台\n")
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        text = self.run_cli("--check-product")
+        for item in ("查询释义和回看收藏", "读者", "词条在外部编辑系统维护", "课程平台", "核对差异",
+                     "README.md:3", "product.md:2", "POST /favorites", "app.py:3"):
+            self.assertIn(item, text)
+        for item in ("示例管理员", "<redacted>", "fixture-secret", "业务建模", "需求分析", "建模与详细设计", "R001", "B001"):
+            self.assertNotIn(item, text)
+        for args in (("--draft", "-"), ("--output", "docs/design/new.md"), ("--rewrite-from", prior.name),
+                     ("--module", "读回=R002"), ("--check-wish",), ("--check-business",)):
+            self.run_cli("--check-product", *args, error=True)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        self.assertFalse(self.home.exists())
+        self.assertFalse((self.work / "syntax.json").exists())
+
+    def test_product_from_readme_without_code_stays_a_documented_goal(self):
+        self.source.unlink()
+        self.assertIn("缺少可核实的产品依据", self.run_cli("--check-product"))
+        readme = self.save("README.zh.md", "# 借还登记\n本程序面向社团成员，提供相机借还登记。\n用途：token fixture-secret\n")
+        for args in (("--check-product",), ("--no-save",)):
+            text = self.run_cli(*args)
+            self.assertIn("提供相机借还登记", text)
+            self.assertIn("**使用者** 社团成员（文档目标）", text)
+            self.assertIn("README.zh.md:2", text)
+            self.assertIn("待确认", text)
+            self.assertNotIn("fixture-secret", text)
+            self.assertNotIn("## 业务建模", text)
+        self.assertEqual(list(self.root.iterdir()), [readme])
+        self.save("docs/design.md", "# 旧设计")
+        text = self.run_cli("--no-save")
+        self.assertIn("未生成新的需求分析", text)
+        self.assertEqual(text.count("未识别到 /wish 编号条目"), 1)
+        self.assertFalse(self.home.exists())
+
+    def test_inferred_product_carries_only_its_pinned_excerpts_into_review(self):
+        lines = ["**用途：** 回看收藏", "使用者：词典读者", "边界：词库编辑由外部负责"]
+        self.save("README.md", "# 词典\n" + "\n".join(lines) + "\n用途：token fixture-secret")
+        draft = self.shared_input()
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", "README.md", tool=MAP))["project_context"]
+        draft["evidence"].append(dict(source="README.md:2", text=lines[0]))
+        self.run_cli("--draft", "-", data=draft)
+        packet = json.loads((self.work / "logic.json").read_bytes())
+        excerpts = [e for e in packet["evidence"] if e["source"].startswith("README.md:")]
+        self.assertCountEqual(excerpts, [dict(source=f"README.md:{i}", text=value)
+                                        for i, value in enumerate(lines, 2)])
+        self.assertNotIn("fixture-secret", str(packet))
+        self.assertIn("**用途** 回看收藏", self.run_cli("--check-product"))
+
+    def test_product_definition_is_reviewed_once_and_shared_across_requirements(self):
+        draft = self.shared_input()
+        chapter = """## 产品定义（/product）
+**用途** 词典收藏提交和查询，持久化待确认。
+**使用者** 词典客户端，终端用户待确认。
+**边界** 处理收藏请求，词条的编辑责任待核对。
+**来源** `app.py:3`、`app.py:8`
+
+"""
+        start = "## 业务建模（/business-model）"
+        for invalid in (chapter * 2, chapter.replace("**边界**", "**用途**"),
+                        chapter.replace("**用途**", "**功能**"), chapter.replace("app.py:3", "app.py:99")):
+            body = draft["design"].replace(start, invalid + start)
+            self.assertIn("产品定义", self.run_cli("--draft", "-", data=dict(draft, design=body), error=True))
+        late = draft["design"].replace("## 需求分析", chapter + "## 需求分析")
+        self.assertIn("之前", self.run_cli("--draft", "-", data=dict(draft, design=late), error=True))
+        self.assertFalse((self.work / "syntax.json").exists())
+        self.assertFalse((self.root / "docs").exists())
+        draft["design"] = draft["design"].replace(start, chapter + start)
+        self.run_cli("--draft", "-", "--module", "读回=R002", data=draft)
+        reviewed = json.loads((self.work / "logic.json").read_bytes())["design"]
+        self.assertEqual(reviewed, json.loads((self.work / "syntax.json").read_bytes())["content"])
+        self.assertEqual(reviewed.count(chapter), 1)
+        self.save("docs/export.md", draft["design"])
+        split = json.loads(self.run_cli("split", "docs/export.md", "--no-save", tool=DRAFTS))
+        for part in split["preview"].values():
+            text = part.get("business") or part["wish"]
+            self.assertIn("产品定义见原稿 docs/export.md", text)
+            self.assertNotIn("词典客户端", text)
+        root = self.root / "docs/requirements"
+        product = root / "product.md"
+        self.assertEqual([p for p in root.rglob("*.md") if "词典客户端" in p.read_text()], [product])
+        self.assertIn("**来源** `app.py:3`、`app.py:8`", product.read_text())
+        self.run_cli("reindex", tool=DRAFTS)
+        self.assertIn("[产品定义](product.md)", (root / "INDEX.md").read_text())
+        self.assertIn("R002", self.run_cli("search", "R002", tool=DRAFTS))
+        saved = {p: p.read_bytes() for p in root.rglob("*.md")}
+        self.assertIn("保留", self.run_cli())
+        self.assertEqual(saved, {p: p.read_bytes() for p in root.rglob("*.md")})
+
+    def test_unstructured_product_takes_precedence_over_readme_in_a_legacy_review(self):
+        name = "docs/requirements/product.md"
+        self.save(name, "读者只查询词条，编辑由外部平台负责。")
+        self.save("README.md", "Users can look up words.\n**用途：** 编辑词条\n使用者：编辑人员\n")
+        text = self.run_cli("--check-product")
+        self.assertIn("原稿未自动识别", text)
+        self.assertIn("**用途** 编辑词条", text)
+        self.assertNotIn("can look up words", text)
+        draft = self.reviewed_input()
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", name, "--file", "README.md",
+            tool=MAP))["project_context"]
+        text = self.run_cli("--draft", "-", "--no-save", data=draft)
+        self.assertIn("请先回读", text)
+        self.assertNotIn("编辑词条", text)
+        self.assertNotIn("编辑人员", text)
+
+    def test_manual_product_is_pinned_preserved_and_never_counted_as_a_design(self):
+        name = "docs/requirements/product.md"
+        original = "# 手写定义\n用途：保留用户收藏记录\n"
+        product = self.save(name, original)
+        draft = self.reviewed_input()
+        self.assertIn("--file", self.run_cli("--draft", "-", data=draft, error=True))
+        draft["project_context"] = json.loads(self.run_cli(
+            "context", "--stage", "design", "--no-save", "--file", name, tool=MAP))["project_context"]
+        product.write_text(original + "人工补充")
+        self.assertIn("修订", self.run_cli("--draft", "-", data=draft, error=True))
+        self.assertFalse((self.work / "syntax.json").exists())
+        product.write_text(original)
+        contrary = """## 产品定义（/product）
+**用途** 维护词典内容
+**使用者** 编辑
+**边界** 维护词条
+**来源** `app.py:3`
+
+"""
+        changed = draft["design"].replace("## 需求分析", contrary + "## 需求分析")
+        self.assertIn("候审产品定义", self.run_cli("--draft", "-", data=dict(draft, design=changed), error=True))
+        self.assertFalse((self.work / "syntax.json").exists())
+        self.assertEqual(product.read_text(), original)
+        self.run_cli("--draft", "-", data=draft)
+        self.assertEqual(product.read_text(), original)
+        self.assertIn("保留用户收藏记录", json.loads((self.work / "logic.json").read_bytes())["design"])
+        self.assertEqual(len(list(product.parent.glob("*/R*/design.md"))), 2)
+
     def test_wish_only_no_design_or_side_effects(self):
         text = self.run_cli("--check-wish")
         for value in ("角色", "场景与目标", "已见结果", "app.py:", "需求分析检查", "静态线索待补", "HTTP 400，核对触发输入"):
             self.assertIn(value, text)
-        for value in ("建模与详细设计", "```python", "fixture-secret"):
+        for value in ("## 产品定义", "建模与详细设计", "```python", "fixture-secret"):
             self.assertNotIn(value, text)
         self.assertEqual(list(self.root.iterdir()), [self.source])
         self.assertFalse(self.home.exists())
@@ -256,7 +408,7 @@ def test_check_R002():
         for term in ("### B001 ", "**参与者**", "**触发**", "**规则与例外**", "**结果**",
                      "HTTP 400", "`app.py:3`", "`app.py:8`", "未运行"):
             self.assertIn(term, text)
-        for term in ("## 需求分析", "## 建模与详细设计", "fixture-secret"):
+        for term in ("## 产品定义", "## 需求分析", "## 建模与详细设计", "fixture-secret"):
             self.assertNotIn(term, text)
         draft = self.shared_input()
         result = self.run_cli("--check-wish", "--draft", "-", data=draft)
@@ -551,7 +703,7 @@ def test_check_R002():
 
     def test_stop_on_review_failure_reused_thread_and_changed_source(self):
         draft = self.reviewed_input()
-        for mode in ("syntax", "logic", "shared", "mutate"):
+        for mode in ("syntax", "logic", "missing-checks", "shared", "mutate"):
             with self.subTest(mode=mode):
                 self.mode.write_text(mode)
                 self.run_cli("--draft", "-", data=draft, error=True)

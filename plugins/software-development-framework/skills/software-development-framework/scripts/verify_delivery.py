@@ -17,6 +17,7 @@ from requirement_graph import advisory_ids, decision_fields, require_ready, requ
 from review_dev_change import (check_current_evidence, check_requirement_text, observation_errors,
                                review_participants, validate_changes)
 from review_io import digest, distinct_sessions, emit_verdict, has_text_fields, nonempty, read_json, run_cli, unique_keys
+from review_safety import validate_safeguards
 from review_session import validated_verdict
 from verify_dev_coverage import check_delivery_design, prepare_acceptance, summarize_acceptance
 from verify_independent import evidence_hashes, run_independent
@@ -139,6 +140,7 @@ def audit_review(args, packet, packet_sha, handoff):
         raise ValueError("missing independent review role")
     for role, result in review["reviews"].items():
         thread = result.get("review_thread")
+        validate_safeguards(result)
         verdict = validated_verdict({k: result.get(k) for k in ("verdict", "diagnostics")})
         if verdict != "pass" or not distinct_sessions(thread, *participants):
             raise ValueError(f"{role}: expected a passing independent session")

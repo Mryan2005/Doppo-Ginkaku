@@ -17,7 +17,8 @@ PLUGIN = ROOT / "plugins/software-development-framework"
 SKILLS = PLUGIN / "skills"
 ROUTER = PLUGIN.name
 COMMANDS = {
-    "init": ["/init", "/init check business", "/init check wish"],
+    "init": ["/init", "/init check product", "/init check business", "/init check wish"],
+    "product": ["/product"],
     "business-model": ["/business-model"],
     "test": ["/test", "/test run", "/test save", "/test list", "/test show"],
     "deploy": ["/deploy"],
@@ -32,7 +33,7 @@ COMMANDS = {
     "graduation-docs": ["/graduation-docs"],
     "verify": ["/verify"],
     "eval": ["/eval"],
-    "analyze": ["/analyze"],
+    "analyze": ["/analyze", "/review"],
     "project-map": ["/project-map", "/project-map html", "/project-map 2d", "/project-map text"],
     "theme-design": ["/theme", "/theme show", "/theme set", "/theme preview", "/theme reset", "$theme-design"],
     "agent-rules": ["$agent-rules"],
@@ -92,12 +93,16 @@ class SkillRoutingTests(unittest.TestCase):
         intents = re.findall(r"^\| ([^|`]+) · `[^|]+\| \[[^]]+\]\(\.\./([a-z-]+)/SKILL.md\)", router, re.M)
         self.assertCountEqual([name for _, name in intents], COMMANDS)
         self.assertEqual(len(set(text for text, _ in intents)), len(COMMANDS))
-        phases = (("business-model", "业务建模"), ("wish", "需求分析"), ("design", "分析与设计"),
+        phases = (("product", "产品定义"), ("business-model", "业务建模"), ("wish", "需求分析"),
+                  ("design", "分析与设计"),
                   ("dev", "编码"), ("test", "测试"), ("deploy", "部署"))
         self.assertEqual([name for _, name in intents[:len(phases)]], [name for name, _ in phases])
         routes = {name: intent for intent, name in intents}
         for name, stage in phases:
             self.assertIn(stage, routes[name])
+        self.assertIn("这个程序是什么", router)
+        for name in ("business-model", "init", "wish", "design", "dev", "quick-dev", "test", "deploy"):
+            self.assertIn("../product/SKILL.md", (SKILLS / name / "SKILL.md").read_text())
         self.assertIn("自定义用例", routes["test"])
         self.assertIn("生成测试用例", routes["test-data"])
         self.assertIn("初步设计", routes["wish"])
@@ -121,6 +126,13 @@ class SkillRoutingTests(unittest.TestCase):
                      "不视为批准或实施授权", "双审和回读", "最新需求和未决项", "仍只读"):
             self.assertIn(rule, dialogue)
 
+    def test_reviews_route_to_privacy_and_security_without_automatic_publication(self):
+        for name in (ROUTER, "analyze", "wish", "design", "dev", "verify", "merge"):
+            body = (SKILLS / name / "SKILL.md").read_text()
+            self.assertIn("references/privacy-security.md", body, name)
+        review = (SKILLS / "analyze/SKILL.md").read_text().split("## 只读代码审查")[1].split("## ")[0]
+        self.assertIn("不修改、不上报", review)
+
     def test_relative_skill_links_are_packaged(self):
         for path in SKILLS.glob("*/SKILL.md"):
             for link in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
@@ -140,6 +152,7 @@ class SkillRoutingTests(unittest.TestCase):
         # These short clauses are policy, including their negation. Review changes
         # to them explicitly. This checks the shipped instructions, not model output.
         limits = {
+            "product": ("用途", "使用者", "边界", "不建档、不运行项目", "不产生需求编号"),
             "business-model": ("多条需求可引用同一流程", "不建档、不写文件、不执行项目"),
             "test": ("默认临时运行", "同名先让用户选编号", "不自动发布或部署"),
             "deploy": ("不默认生产", "不重复触发", "不授权创建版本、合并代码或调整审批规则"),

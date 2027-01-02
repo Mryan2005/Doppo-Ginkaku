@@ -71,14 +71,15 @@ Register the marketplace with the first command above. Open **Plugins** in Codex
 
 ## Choose a skill
 
-The plugin includes 28 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
+The plugin includes 29 skills. Select a card or ask [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md) which skill to use. For example, “Where should I start if I want to add favorites to my dictionary?” A usage question returns suggested commands and expected outputs.
 
 `/` introduces a request to the Framework. `$` identifies a skill.
 
-Start at any stage. Ask for the outcome in plain language or name a command. Testing, independent acceptance, publishing a release and deploying to a specific environment are separate actions.
+When taking on a project, the Framework first establishes its purpose, users and scope. It reuses what is already known, so a small fix can still go straight to coding. Testing, independent acceptance, publishing a release and deploying to a specific environment are separate actions.
 
 | Stage | Skill | Example |
 | --- | --- | --- |
+| Product definition | [`$product`](plugins/software-development-framework/skills/product/SKILL.md) | What is this program for, who uses it, and where does its responsibility end? |
 | Business modeling | [`$business-model`](plugins/software-development-framework/skills/business-model/SKILL.md) | Who handles a favorite request and what can go wrong? |
 | Requirements analysis | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md) | Define what must be saved and outline a solution. |
 | Analysis and design | [`$design`](plugins/software-development-framework/skills/design/SKILL.md) | Model ownership and state transitions, then specify the API. |
@@ -144,9 +145,11 @@ Ask “Find the favorites design” or “Show R001 in this task.” A [searchab
 
 ### Reconstruct a design from existing code
 
-Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs business processes, then the analysis and detailed design for each requirement. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
+Run [`/init`](plugins/software-development-framework/skills/init/SKILL.md) in an existing project. If the project lacks an equivalent design, the plugin reconstructs the product definition and business processes, then the analysis and detailed design for each requirement. It preserves handwritten documents and skips empty projects. Use `/init no-save` to preview.
 
 Existing combined drafts stay intact. Ask to split a specific file to create separate copies. You can also check it, fill gaps, or request a rewrite against the current code. Try `/init rewrite docs/design.md no-save` to preview a separate draft that traces the original requirements and flags differences from the code.
+
+Ask “Who is this product for?” or use `/product` to describe a new idea. Use `/init check product` to inspect an existing project without writing files. The Framework distinguishes documented goals from observed behavior and flags conflicting or missing evidence. A reviewed initialization saves the shared definition once at `docs/requirements/product.md` and links it from the index.
 
 Use `/init check business` for a read-only view of actors, objects, triggers, rules, exceptions, outcomes and source locations. Each process gets its own file such as `docs/requirements/<task-uuid>/B001/business.md`. Multiple requirements can refer to it. Search from either ID to find the other side.
 
@@ -154,6 +157,7 @@ After modeling the business, the plugin infers requirements from observable beha
 
 | Stage and file | Example for dictionary favorites |
 | --- | --- |
+| `/product` product definition · `product.md` | Readers use the dictionary to look up entries. An external editorial system maintains the source material. |
 | `/business-model` business modeling · `business.md` | Trace who saves an entry, how a saved entry becomes visible, and what happens on failure. |
 | [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) requirements analysis · `wish.md` | Who saves an entry? What should they see after a repeated tap or a failed save? |
 | `/wish` preliminary design · `wish.md` | Outline the path from the entry page to the favorites list, how the pages and service share the work, and how the user recovers from failure. |
@@ -188,6 +192,10 @@ The [quality report](plugins/software-development-framework/skills/software-deve
 Design review checks requirement coverage, syntax, and logic. Checks require Python 3.10 or later. SQL checks also require the dependencies bundled with the skill. Independent review needs a working Codex CLI that can sign in. See [review and environment requirements](plugins/software-development-framework/skills/software-development-framework/references/syntax-review.md).
 
 Use [`$agent-rules`](plugins/software-development-framework/skills/agent-rules/SKILL.md) to maintain shared rules and their scope. Independent reviewers use dedicated configurations and isolated sessions.
+
+### Review a change
+
+Ask **@Software Development Framework** to “review this diff” or send `/review` to the plugin. The review is read-only. It reports privacy and security separately, cites the evidence without disclosing private values, and flags missing evidence. Design and development reviews use the same checks. A syntax pass alone cannot establish either result.
 
 ### Debugging and performance
 

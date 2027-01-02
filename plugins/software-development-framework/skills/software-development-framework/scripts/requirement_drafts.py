@@ -5,6 +5,7 @@ import re
 
 from design_file import read_markdown
 from draft_index import INDEX, LABEL, component, store
+from init_product import PRODUCT_PATH, product_parts
 from project_state import project_parser
 from requirement_graph import PRELIMINARY_FIELDS
 from review_io import digest, json_command, run_cli
@@ -200,9 +201,13 @@ def unchanged(project, checkpoint):
 
 def save_design(project, checkpoint, packet, name, analysis, groups, before_write):
     designs = reviewed_designs(packet, analysis)
+    product = None
     if analysis is not None:
         if not packet["design"].startswith(analysis):
             raise ValueError("analysis differs from the reviewed bytes")
+        chapter, analysis = product_parts(analysis)
+        if chapter and PRODUCT_PATH not in packet["project_context"]["files"]:
+            product = chapter.removeprefix("#").rstrip().encode() + b"\n"
         documents = analysis_documents(analysis, set(designs))
     else:
         documents = {item["id"]: {"wish": wish(item)} for item in packet["requirements"]}
@@ -210,7 +215,8 @@ def save_design(project, checkpoint, packet, name, analysis, groups, before_writ
         documents[key]["design"] = text
     export = (name, packet["design"].encode()) if isinstance(name, str) else None
     _, hashes = store(project, checkpoint["task"], checkpoint["revision"], documents,
-                      module_map(groups, documents), export, unchanged(project, checkpoint), before_write)
+                      module_map(groups, documents), export, unchanged(project, checkpoint), before_write,
+                      product=product)
     result = dict(design_file=name if export else next(iter(hashes)), design_revision=checkpoint["revision"])
     if len(hashes) > 1:
         result["design_files"] = hashes
@@ -229,7 +235,7 @@ def module_map(groups, keys):
     return result
 
 
-def legacy_parts(raw):
+def legacy_parts(raw, source):
     """Only explicitly selected, unambiguous, already numbered documents can be copied."""
     from design_markdown import markdown_parts
     text = raw.decode("utf-8")
@@ -259,6 +265,8 @@ def legacy_parts(raw):
         assigned.extend(owners)
     if not ids or len(ids) != len(set(ids)) or set(assigned) != set(ids):
         raise ValueError("请先核对需求编号和设计小节，一一对应后再拆分")
+    note = f"产品定义见原稿 {literal(' '.join(source.splitlines()))}。\n\n"
+    _, analysis = product_parts(analysis, reference=note)
     documents = analysis_documents(analysis, set(ids))
     for key, section in design_parts_by_id(design, {key: key for key in ids}).items():
         documents[key]["design"] = section
@@ -270,7 +278,7 @@ def selected_legacy(project, source):
     if not raw:
         raise ValueError("请指定已有的非空 Markdown 文稿")
     task = "legacy-" + digest(source.encode() + b"\0" + raw)[:16]
-    return task, legacy_parts(raw)
+    return task, legacy_parts(raw, source)
 
 
 def prepare(args):

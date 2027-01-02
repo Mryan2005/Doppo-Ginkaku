@@ -108,6 +108,8 @@ python3 "$SCRIPTS/verify_dev_repair.py" "$ORIGINAL_RECEIPT" "$REPAIRED_RECEIPT" 
 
 ## 提交评审
 
+所有角色只接收必要且允许送审的材料，分别填写[隐私与安全检查](privacy-security.md)。缺少有效依据时不进入通过状态。
+
 将下表材料汇入一个 JSON。只交原始证据，不附实现者结论或其他评语。Standard 启动一位独立需求验收员。用 `--developer` 传入开发会话实际标识，保留回执供[完整核验](verify.md)。使用交接包时改为追加[交接参数](handoff.md#开发验收与评审)。没有验收快照时省略 `--base` 并提供真实差异。
 
 ```sh

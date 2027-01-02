@@ -5,6 +5,7 @@
 ```text
 docs/requirements/
   INDEX.md
+  product.md
   <任务UUID>/
     B001/
       business.md
@@ -17,6 +18,8 @@ docs/requirements/
 已有项目用 [`/init`](../../init/references/as-built.md#反推业务建模) 反推时，每条业务流程在任务下独立保存一次。`B001/business.md` 的「关联需求」可以含多个 R 编号，`wish.md` 通过「业务流程」引用一个或多个 B 编号。跨模块共用，不在各需求中复制流程。业务稿保留送审时的关联，后续增改需求从当前 `wish.md` 的索引反查共用流程，不改原流程。保存时核对同一任务的流程文件与索引，失效引用先修正。旧两稿结构仍可读。
 
 ## 按需找稿
+
+[产品定义](../../product/SKILL.md)由项目共享。优先沿用项目约定，默认直接读 `docs/requirements/product.md`，无需遍历任务。单独获准保存时只修订这份原稿，按下文用 `reindex` 更新索引，保留人工修改。完整初始化随双审稿一次保存。产品定义不占用 B、R 编号。
 
 `DRAFTS` 指向 [requirement_drafts.py](../scripts/requirement_drafts.py)，`ROOT` 为项目根目录。知道任务时加 `--task "$TASK"`。只有功能名时先查关键词，确定 ID 后查同一目录的两稿。
 
@@ -53,4 +56,4 @@ python3 "$INTAKE" --project "$ROOT" revise-design "$TASK" "$REV"
 python3 "$DRAFTS" --project "$ROOT" split docs/design.md --no-save
 ```
 
-识别围栏外的 `## 需求分析（/wish）` 和 `## 建模与详细设计（/design）`，按 `- R001 · …` 条目和带对应编号的设计标题拆分。编号缺失、歧义或格式不符时按[旧稿编号](intake.md#旧稿需求编号)核对，不擅自补号、分派内容或改写。需要对照源码重新建模时另走[反推](../../init/references/as-built.md)。
+识别围栏外的 `## 需求分析（/wish）` 和 `## 建模与详细设计（/design）`，按 `- R001 · …` 条目和带对应编号的设计标题拆分。合稿中的产品定义仅指回原文，避免复制到每个业务和需求下。编号缺失、歧义或格式不符时按[旧稿编号](intake.md#旧稿需求编号)核对，不擅自补号、分派内容或改写。需要对照源码重新建模时另走[反推](../../init/references/as-built.md)。

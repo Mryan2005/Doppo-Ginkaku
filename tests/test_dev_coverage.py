@@ -12,9 +12,9 @@ from unittest.mock import patch
 
 
 if __package__:
-    from .project_cli import digest, run_script, script_path
+    from .project_cli import safeguards, digest, run_script, script_path
 else:
-    from project_cli import digest, run_script, script_path
+    from project_cli import safeguards, digest, run_script, script_path
 
 
 def new_intake(directory, env, entries):
@@ -334,7 +334,7 @@ class DevCoverageTests(unittest.TestCase):
             }},
         }
         output = io.StringIO()
-        verdict = {"verdict": "pass", "review_thread": "same-session", "diagnostics": []}
+        verdict = {"verdict": "pass", "review_thread": "same-session", "diagnostics": [], "safeguards": safeguards()}
         with (patch.object(review_dev_change, "run_reviewer", return_value=verdict) as reviewers,
               patch.object(sys, "argv", ["review_dev_change.py", "-"]),
               patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(packet).encode()))),
@@ -551,7 +551,7 @@ class DevCoverageTests(unittest.TestCase):
             args = ["review_dev_change.py", "--project", str(project), "--base", base, str(source)]
 
             def review(evidence, profile):
-                return {"verdict": "pass", "review_thread": profile.stem, "diagnostics": []}
+                return {"verdict": "pass", "review_thread": profile.stem, "diagnostics": [], "safeguards": safeguards()}
 
             def run_review(expected_exit):
                 output = io.StringIO()

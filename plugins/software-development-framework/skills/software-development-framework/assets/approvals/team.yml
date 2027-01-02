@@ -5,6 +5,8 @@ checks:
   requirements: required
   design: required
   code_review: required
+  privacy: required
+  security: required
   tests: required
   architecture: required
   reuse: advisory

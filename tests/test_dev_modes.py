@@ -8,9 +8,9 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .project_cli import SCRIPTS, temp_root
+    from .project_cli import safeguards, SCRIPTS, temp_root
 else:
-    from project_cli import SCRIPTS, temp_root
+    from project_cli import safeguards, SCRIPTS, temp_root
 
 sys.path.insert(0, str(SCRIPTS))
 
@@ -63,7 +63,7 @@ class DevelopmentModes(unittest.TestCase):
 
         def passed(packet, *, profile):
             self.reviews.append((profile.stem, packet))
-            return {"verdict": "pass", "diagnostics": [], "review_thread": reviewer or profile.stem}
+            return {"verdict": "pass", "diagnostics": [], "safeguards": safeguards(), "review_thread": reviewer or profile.stem}
 
         argv = ["review_dev_change.py", "--project", str(self.project), *options]
         output = io.StringIO()

@@ -98,12 +98,13 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ## 按任务选技能
 
-插件提供 28 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
+插件提供 29 个技能。可以直接选技能卡，或问 [`$software-development-framework`](plugins/software-development-framework/skills/software-development-framework/SKILL.md)「我想给词典加收藏，应该先用什么？」。只问用法时会得到命令建议和预期产物。`/` 写法是发给 Framework 的任务指令，`$` 表示技能。
 
-直接说想做什么，就能从对应阶段开始。测试、独立验收、发布版本和部署到目标环境各自按指令执行。
+首次接手项目时，先明确产品用途、使用者和边界。已有结论直接复用，小改仍可直接开发。测试、独立验收、发布版本和部署到目标环境各自按指令执行。
 
 | 阶段 | 技能 | 可以直接这样说 |
 | --- | --- | --- |
+| 产品定义 | [`$product`](plugins/software-development-framework/skills/product/SKILL.md) | 这个程序做什么、给谁用、负责到哪里？ |
 | 业务建模 | [`$business-model`](plugins/software-development-framework/skills/business-model/SKILL.md) | 收藏由谁发起，怎么流转，失败时怎么办？ |
 | 需求分析 | [`$wish`](plugins/software-development-framework/skills/wish/SKILL.md) | 明确要保存什么，给出初步方案。 |
 | 分析与设计 | [`$design`](plugins/software-development-framework/skills/design/SKILL.md) | 分析收藏归属和状态变化，再设计接口。 |
@@ -214,6 +215,10 @@ codex plugin add software-development-framework@mryan2005-framework
 
 项目地图提供[只读扫描命令](tools/project-map/README.md#软件体检)。Python 使用语法树和项目内导入关系，C/C++、Rust、QML 使用针对性文本匹配。其他语言可直接阅读源码。静态命中和未命中都需要结合实际行为核实。
 
+### 审查一次改动
+
+对 **@Software Development Framework** 说「review 一下这次改动」或向插件发送 `/review`。默认只读，分别说明隐私、安全的依据与缺口。设计和开发评审同样执行[这两项检查](plugins/software-development-framework/skills/software-development-framework/references/privacy-security.md)，语法通过不能代替它们。
+
 ### 从报错到修复
 
 先说「保存超时后草稿没了，保存按钮也点不了，帮我看看原因」，插件会只读排查。接着说「修好，我要自己点重试」，它会沿用原场景，核实草稿是否保留、按钮能否再点、点击前是否发生了自动提交。
@@ -322,9 +327,11 @@ codex plugin add software-development-framework@mryan2005-framework
 
 ### 从已有代码还原设计稿
 
-在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从当前代码反推业务流程、需求分析与详细设计，并建立索引。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
+在已有项目运行 [`/init`](plugins/software-development-framework/skills/init/SKILL.md)，缺少等价设计时，默认从现有文档和代码反推产品定义、业务流程、需求分析与详细设计，并建立索引。已有人工文档保持原样，空项目不生成占位稿。`/init no-save` 只预览。
 
 旧合稿仅在指定文件并要求拆分时另存，原文保留。也可选择检查、只补缺失部分或按新版架构重写。用 `/init rewrite docs/design.md no-save` 预览，逐项关联旧稿并标出与源码的差异。
+
+新项目可直接描述想法，或用 `/product` 梳理定位。只想知道已有程序做什么、谁在用、负责到哪里，可用 `/init check product`。它会区分文档目标和代码现状，标出冲突与待确认项。完整初始化通过审查后，项目共用一份 `docs/requirements/product.md`，可从需求索引直接打开。
 
 用 `/init check business` 只读查看参与者、业务对象、触发条件、规则、例外、结果和源码依据。每条业务流程在 `docs/requirements/<任务UUID>/B001/business.md` 这样的独立文件中保存一次。多条需求可引用同一流程，按流程编号或需求编号都能找到对方。
 
@@ -332,6 +339,7 @@ codex plugin add software-development-framework@mryan2005-framework
 
 | 阶段与文件 | 以词典收藏为例 |
 | --- | --- |
+| `/product` 产品定义 · `product.md` | 读者通过词典查词和回看收藏，词条由外部编辑系统维护。 |
 | `/business-model` 业务建模 · `business.md` | 从发起收藏到列表读回，标明参与者、业务规则、异常结果及相关需求。 |
 | [`/wish`](plugins/software-development-framework/skills/wish/SKILL.md) 需求分析 · `wish.md` | 谁在什么场景收藏词条？重复点击、保存失败时应看到什么结果？ |
 | `/wish` 初步设计 · `wish.md` | 从词条页发起收藏，在收藏列表查看。说明两个页面和收藏服务的分工、失败后的去向与取舍。 |

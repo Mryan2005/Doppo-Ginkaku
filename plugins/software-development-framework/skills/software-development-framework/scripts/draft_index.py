@@ -9,12 +9,14 @@ from urllib.parse import quote, unquote
 
 from design_file import design_target, read_markdown, replace_markdown
 from init_business import FLOW_FIELD
+from init_product import PRODUCT_PATH
 from requirement_graph import PRELIMINARY_FIELDS
 from review_io import digest
 
 
 ROOT = "docs/requirements"
 INDEX = f"{ROOT}/INDEX.md"
+PRODUCT_LINK = "\n[产品定义](product.md)\n"
 LABEL = {"business": "业务建模", "wish": "需求分析", "design": "详细设计"}
 BUSINESS_LABELS = tuple(f"**{name}**" for name in ("关联需求", "参与者", "触发", "业务对象", "流程", "规则与例外", "结果"))
 STAGE_LABELS = tuple(f"**{name}**" for name in (*PRELIMINARY_FIELDS.values(), "初步设计", "建模", "详细设计"))
@@ -113,13 +115,15 @@ def describe(key, raw, stage):
     return " · ".join(hints), tuple(flows)
 
 
-def render(entries):
+def render(entries, *, product=False):
     lines = [HEADER]
     for row in sorted(entries.values(), key=lambda e: (e.task, e.module, e.key, e.stage != "wish")):
         if row.stage == "design":
             wish = entries.get((row.task, row.key, "wish"))
             row = replace(row, outdated=not wish or row.revision != wish.revision)
         lines.append(row.row())
+    if product:
+        lines.append(PRODUCT_LINK)
     body = "".join(lines)
     return (MARK.format(digest(body.encode())) + body).encode()
 
@@ -128,7 +132,7 @@ def rows(raw):
     first, _, body = raw.decode("utf-8-sig").replace("\r\n", "\n").partition("\n")
     if first + "\n" != MARK.format(digest(body.encode())) or not body.startswith(HEADER):
         raise ValueError(f"{INDEX} 有人工内容或已被修改，请先核对，未覆盖")
-    return body[len(HEADER):].splitlines()
+    return body[len(HEADER):].removesuffix(PRODUCT_LINK).splitlines()
 
 
 def parse_line(line):
@@ -366,7 +370,7 @@ def check_flow_links(project, entries, task, documents):
 
 
 def store(project, task=None, revision=None, documents=None, modules=None, export=None,
-          same_item=None, before_write=None):
+          same_item=None, before_write=None, *, product=None):
     with index_lock(project):
         before = read_markdown(project, INDEX)
         entries = parse(before)
@@ -382,7 +386,12 @@ def store(project, task=None, revision=None, documents=None, modules=None, expor
                 raise ValueError(f"{path}: saved design differs from the reviewed bytes")
             changes[path] = original, source
             paths[path] = digest(source)
-        changes[INDEX] = before, render(entries)
+        if product is not None:
+            # The create-only write is part of the same rollback batch as the reviewed drafts.
+            changes[PRODUCT_PATH] = None, product
+        path = project / PRODUCT_PATH
+        linked = product is not None or (not path.is_symlink() and path.is_file())
+        changes[INDEX] = before, render(entries, product=linked)
         if before_write:
             before_write(changes)
         updated = flush(project, changes)

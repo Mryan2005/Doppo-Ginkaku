@@ -11,7 +11,7 @@ description: "Doppo-Ginkaku /wish 需求分析与初步设计。梳理场景和�
 
 ## 需求分析
 
-已有[业务模型](../business-model/SKILL.md)时，沿流程编号核对参与者、触发、约束与例外，确定哪些步骤由系统支持、哪些仍在系统外。沿用同一任务，在需求的 `business_flows` 引用已登记的流程编号，不复制全文。当前做法、推测目的与用户要求分开。没有模型时可直接从原句开始，只有业务边界不清才补查。
+先沿用[产品定义](../product/SKILL.md)核对谁受益、哪些责任属于当前产品。定位变化时先澄清受影响的边界。已有[业务模型](../business-model/SKILL.md)时，沿流程编号核对参与者、触发、约束与例外，确定哪些步骤由系统支持、哪些仍在系统外。沿用同一任务，在需求的 `business_flows` 引用已登记的流程编号，不复制全文。当前做法、推测目的与用户要求分开。没有模型时可直接从原句开始，只有业务边界不清才补查。
 
 1. 说明谁在何条件下做什么、现状和预期。按可独立验收的结果分项，区分新增、保留和排除。Bug 分开触发步骤、实际、预期和假设。从原话找最易被破坏的约束，改变一个真实条件核对成败。「失败不能清空草稿」是必验限制。
 2. 核对项目、指令、分支和改动。先[检索需求目录](../software-development-framework/references/requirement-drafts.md#按需找稿)，按[清单](../software-development-framework/references/intake.md)沿用任务 UUID。旧稿缺号先问。允许保存时用 `design_intake.py` 读取或创建一次。更正先查[对象与版本](../software-development-framework/references/intake.md#更正对象与答复)。补充和更正同一目标沿用原 ID。保留原话、前置、选项、例外、否定、数值、单位、性能与资源上限和指定做法。
@@ -26,6 +26,8 @@ description: "Doppo-Ginkaku /wish 需求分析与初步设计。梳理场景和�
 同一 ID 用 [`preliminary`](../software-development-framework/references/intake.md#愿望初稿) 单列方案。待定、暂缓、排除项不展开。用户指定的实现限制照录，类、字段、接口签名、算法和骨架留给[建模与详细设计](../design/SKILL.md)。
 
 ## 交付
+
+评审需求时执行[隐私与安全检查](../software-development-framework/references/privacy-security.md)，从目的、对象、数据去向和角色权限找缺口，未确认的约束留待确认。
 
 交付前在允许保存时执行 [`save-wish TASK REV`](../software-development-framework/references/requirement-drafts.md)，按需求写入 `wish.md` 并回读，更新索引。普通纠正修订原稿，只有需要独立展开的新目标才另建需求目录。
 
